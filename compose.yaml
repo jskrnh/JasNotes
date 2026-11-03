@@ -1,0 +1,16 @@
+# jasNotes stack for Dockge (TrueNAS SCALE).
+# Paste this into a new Dockge stack called "jasnotes".
+services:
+  jasnotes:
+    image: ghcr.io/jskrnh/jasnotes:latest
+    container_name: jasnotes
+    restart: unless-stopped
+    ports:
+      - "3080:3000"          # LAN test address: http://<truenas-ip>:3080
+    environment:
+      - ALLOW_SIGNUP=false   # true lets others create their own accounts
+      - SESSION_DAYS=30      # how long you stay signed in on a device
+      - COOKIE_SECURE=auto   # leave on auto behind Cloudflare Tunnel
+    volumes:
+      # CHANGE the left side to a dataset on your pool, e.g. /mnt/tank/apps/jasnotes
+      - /mnt/POOL/apps/jasnotes:/data

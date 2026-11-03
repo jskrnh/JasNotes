@@ -1,0 +1,319 @@
+'use strict';
+// jasNotes server — login, sessions, board + image storage on local disk.
+// All data lives in DATA_DIR (map it to a dataset on your home server).
+
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = +process.env.PORT || 3000;
+const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP === 'true';
+const SESSION_DAYS = +process.env.SESSION_DAYS || 30;
+const COOKIE_SECURE = process.env.COOKIE_SECURE || 'auto'; // auto | true | false
+const MAX_BOARD_MB = +process.env.MAX_BOARD_MB || 50;
+const MAX_IMAGE_MB = +process.env.MAX_IMAGE_MB || 20;
+
+fs.mkdirSync(path.join(DATA, 'boards'), { recursive: true });
+fs.mkdirSync(path.join(DATA, 'images'), { recursive: true });
+
+// ---------- tiny JSON file store (atomic writes) ----------
+function readJSON(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+}
+function writeJSON(file, obj) {
+  const tmp = file + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(obj));
+  fs.renameSync(tmp, file);
+}
+
+const USERS_FILE = path.join(DATA, 'users.json');
+const SESS_FILE = path.join(DATA, 'sessions.json');
+let users = readJSON(USERS_FILE, {});      // username -> { hash, created }
+let sessions = readJSON(SESS_FILE, {});    // sha256(token) -> { user, exp }
+
+function saveUsers() { writeJSON(USERS_FILE, users); }
+function saveSessions() { writeJSON(SESS_FILE, sessions); }
+function pruneSessions() {
+  const now = Date.now(); let changed = false;
+  for (const k in sessions) if (sessions[k].exp < now) { delete sessions[k]; changed = true; }
+  if (changed) saveSessions();
+}
+pruneSessions();
+setInterval(pruneSessions, 60 * 60 * 1000).unref();
+
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const USER_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
+const ID_RE = /^[a-z0-9]{6,40}$/;
+const IMG_RE = /^[a-f0-9]{32}\.(png|jpg|webp|gif)$/;
+
+function userDir(kind, user) {
+  const d = path.join(DATA, kind, user.toLowerCase());
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+
+// ---------- app ----------
+const app = express();
+app.set('trust proxy', true);
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+    'Content-Security-Policy':
+      "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+  });
+  next();
+});
+
+function getCookie(req, name) {
+  const h = req.headers.cookie || '';
+  for (const part of h.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+function isSecure(req) {
+  if (COOKIE_SECURE === 'true') return true;
+  if (COOKIE_SECURE === 'false') return false;
+  return req.secure || req.headers['x-forwarded-proto'] === 'https';
+}
+function setSession(req, res, user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions[sha(token)] = { user, exp: Date.now() + SESSION_DAYS * 864e5 };
+  saveSessions();
+  res.setHeader('Set-Cookie',
+    `jn_sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}` + (isSecure(req) ? '; Secure' : ''));
+}
+function currentUser(req) {
+  const t = getCookie(req, 'jn_sid');
+  if (!t) return null;
+  const s = sessions[sha(t)];
+  if (!s || s.exp < Date.now() || !users[s.user]) return null;
+  return s.user;
+}
+
+// Block cross-site writes: state-changing requests must come from our own origin.
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      if (new URL(origin).host !== req.headers.host) return res.status(403).json({ error: 'Bad origin' });
+    } catch { return res.status(403).json({ error: 'Bad origin' }); }
+  }
+  next();
+});
+
+// Simple login rate limit: 8 failures per 15 min per IP.
+const fails = new Map();
+function ipOf(req) { return req.headers['cf-connecting-ip'] || req.ip; }
+function limited(req) {
+  const f = fails.get(ipOf(req));
+  return f && f.n >= 8 && Date.now() - f.t < 15 * 60e3;
+}
+function failed(req) {
+  const ip = ipOf(req), f = fails.get(ip);
+  if (!f || Date.now() - f.t > 15 * 60e3) fails.set(ip, { n: 1, t: Date.now() });
+  else f.n++;
+}
+
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(8).toString('hex'), 12);
+const json = express.json({ limit: MAX_BOARD_MB + 'mb' });
+
+// ---------- auth routes ----------
+app.get('/api/state', (req, res) => {
+  res.json({ setupNeeded: Object.keys(users).length === 0, allowSignup: ALLOW_SIGNUP, user: currentUser(req) });
+});
+
+function createUser(req, res, { username, password }) {
+  if (typeof username !== 'string' || !USER_RE.test(username))
+    return res.status(400).json({ error: 'Username: 3–32 letters, numbers, . _ -' });
+  if (typeof password !== 'string' || password.length < 8)
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  const key = username.toLowerCase();
+  if (users[key]) return res.status(409).json({ error: 'That username is taken' });
+  users[key] = { name: username, hash: bcrypt.hashSync(password, 12), created: Date.now() };
+  saveUsers();
+  setSession(req, res, key);
+  res.json({ ok: true, user: key });
+}
+
+app.post('/api/setup', json, (req, res) => {
+  if (Object.keys(users).length) return res.status(403).json({ error: 'Already set up' });
+  createUser(req, res, req.body || {});
+});
+
+app.post('/api/signup', json, (req, res) => {
+  if (!ALLOW_SIGNUP) return res.status(403).json({ error: 'Sign-up is disabled' });
+  createUser(req, res, req.body || {});
+});
+
+app.post('/api/login', json, (req, res) => {
+  if (limited(req)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+  const { username, password } = req.body || {};
+  const key = typeof username === 'string' ? username.toLowerCase() : '';
+  const u = users[key];
+  // compare against a dummy hash when user missing, so timing doesn't reveal usernames
+  const ok = bcrypt.compareSync(typeof password === 'string' ? password : '',
+    u ? u.hash : DUMMY_HASH);
+  if (!u || !ok) { failed(req); return res.status(401).json({ error: 'Wrong username or password' }); }
+  fails.delete(ipOf(req));
+  setSession(req, res, key);
+  res.json({ ok: true, user: key });
+});
+
+app.post('/api/logout', (req, res) => {
+  const t = getCookie(req, 'jn_sid');
+  if (t) { delete sessions[sha(t)]; saveSessions(); }
+  res.setHeader('Set-Cookie', 'jn_sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+  res.json({ ok: true });
+});
+
+function auth(req, res, next) {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ error: 'Not logged in' });
+  req.user = u;
+  next();
+}
+
+app.post('/api/password', auth, json, (req, res) => {
+  const { current, next: nw } = req.body || {};
+  const u = users[req.user];
+  if (!bcrypt.compareSync(String(current || ''), u.hash)) return res.status(401).json({ error: 'Current password is wrong' });
+  if (typeof nw !== 'string' || nw.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters' });
+  u.hash = bcrypt.hashSync(nw, 12);
+  saveUsers();
+  // sign out every other device
+  for (const k in sessions) if (sessions[k].user === req.user) delete sessions[k];
+  setSession(req, res, req.user);
+  res.json({ ok: true });
+});
+
+// ---------- boards ----------
+function indexFile(user) { return path.join(userDir('boards', user), 'index.json'); }
+function loadIndex(user) { return readJSON(indexFile(user), {}); }
+function saveIndex(user, idx) { writeJSON(indexFile(user), idx); }
+function boardFile(user, id) { return path.join(userDir('boards', user), id + '.json'); }
+
+app.get('/api/boards', auth, (req, res) => {
+  const idx = loadIndex(req.user);
+  const list = Object.entries(idx).map(([id, m]) => ({ id, ...m }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  res.json(list);
+});
+
+app.post('/api/boards', auth, json, (req, res) => {
+  const name = String((req.body && req.body.name) || 'Untitled').slice(0, 120);
+  const id = crypto.randomBytes(8).toString('hex');
+  const now = Date.now();
+  const board = { id, name, bg: (req.body && req.body.bg) || 'dots', items: [], version: 1, updatedAt: now };
+  writeJSON(boardFile(req.user, id), board);
+  const idx = loadIndex(req.user);
+  idx[id] = { name, created: now, updatedAt: now };
+  saveIndex(req.user, idx);
+  res.json(board);
+});
+
+app.get('/api/boards/:id', auth, (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
+  const b = readJSON(boardFile(req.user, req.params.id), null);
+  if (!b) return res.status(404).json({ error: 'Not found' });
+  res.json(b);
+});
+
+app.put('/api/boards/:id', auth, json, (req, res) => {
+  const id = req.params.id;
+  if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
+  const file = boardFile(req.user, id);
+  const cur = readJSON(file, null);
+  if (!cur) return res.status(404).json({ error: 'Not found' });
+  const body = req.body || {};
+  if (!body.force && body.baseVersion !== cur.version)
+    return res.status(409).json({ error: 'Changed on another device', version: cur.version });
+  if (!Array.isArray(body.items)) return res.status(400).json({ error: 'items must be an array' });
+  const now = Date.now();
+  const next = {
+    id,
+    name: String(body.name || cur.name).slice(0, 120),
+    bg: ['dots', 'grid', 'lines', 'blank'].includes(body.bg) ? body.bg : cur.bg,
+    items: body.items,
+    version: cur.version + 1,
+    updatedAt: now,
+  };
+  writeJSON(file, next);
+  const idx = loadIndex(req.user);
+  idx[id] = { ...(idx[id] || { created: now }), name: next.name, updatedAt: now };
+  saveIndex(req.user, idx);
+  res.json({ ok: true, version: next.version, updatedAt: now });
+});
+
+app.patch('/api/boards/:id', auth, json, (req, res) => {
+  // rename only (used from the board list)
+  const id = req.params.id;
+  if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
+  const file = boardFile(req.user, id);
+  const cur = readJSON(file, null);
+  if (!cur) return res.status(404).json({ error: 'Not found' });
+  cur.name = String((req.body && req.body.name) || cur.name).slice(0, 120);
+  cur.version++; cur.updatedAt = Date.now();
+  writeJSON(file, cur);
+  const idx = loadIndex(req.user);
+  idx[id] = { ...(idx[id] || {}), name: cur.name, updatedAt: cur.updatedAt };
+  saveIndex(req.user, idx);
+  res.json({ ok: true, version: cur.version });
+});
+
+app.delete('/api/boards/:id', auth, (req, res) => {
+  const id = req.params.id;
+  if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
+  const file = boardFile(req.user, id);
+  // move to a trash folder instead of deleting outright
+  const trash = userDir('boards', req.user + '/.trash');
+  if (fs.existsSync(file)) fs.renameSync(file, path.join(trash, id + '-' + Date.now() + '.json'));
+  const idx = loadIndex(req.user);
+  delete idx[id];
+  saveIndex(req.user, idx);
+  res.json({ ok: true });
+});
+
+// ---------- images ----------
+const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+app.post('/api/images', auth,
+  express.raw({ type: Object.keys(EXT), limit: MAX_IMAGE_MB + 'mb' }),
+  (req, res) => {
+    const ext = EXT[(req.headers['content-type'] || '').split(';')[0]];
+    if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a PNG, JPEG, WebP or GIF' });
+    const name = crypto.createHash('md5').update(req.body).digest('hex') + '.' + ext;
+    const file = path.join(userDir('images', req.user), name);
+    if (!fs.existsSync(file)) fs.writeFileSync(file, req.body);
+    res.json({ url: '/api/images/' + name });
+  });
+
+app.get('/api/images/:name', auth, (req, res) => {
+  if (!IMG_RE.test(req.params.name)) return res.status(400).end();
+  const file = path.join(userDir('images', req.user), req.params.name);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  res.sendFile(file);
+});
+
+// ---------- static front end ----------
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, p) {
+    if (p.endsWith('.html') || p.endsWith('sw.js')) res.set('Cache-Control', 'no-cache');
+  },
+}));
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+app.listen(PORT, () => {
+  console.log(`jasNotes listening on :${PORT} — data in ${DATA}`);
+  if (!Object.keys(users).length) console.log('No users yet: open the app to create the first account.');
+});

@@ -1,0 +1,41 @@
+'use strict';
+(async () => {
+  const $ = id => document.getElementById(id);
+  let mode = 'login'; // login | setup | signup
+  const st = await fetch('/api/state').then(r => r.json());
+  if (st.user) { location.replace('/'); return; }
+
+  function setMode(m) {
+    mode = m;
+    const creating = m !== 'login';
+    $('title').textContent = m === 'setup' ? 'Create your account' : m === 'signup' ? 'Create an account' : 'Sign in';
+    $('sub').textContent = m === 'setup'
+      ? 'First run: this becomes the owner account. Pick a strong password.'
+      : 'Your boards are stored on your own server.';
+    $('go').textContent = creating ? 'Create account' : 'Sign in';
+    $('p2wrap').hidden = !creating;
+    $('p').autocomplete = creating ? 'new-password' : 'current-password';
+    $('toggle').hidden = !st.allowSignup || m === 'setup';
+    $('toggle').textContent = m === 'signup' ? 'I already have an account' : 'Create an account';
+    $('err').textContent = '';
+  }
+  setMode(st.setupNeeded ? 'setup' : 'login');
+  $('toggle').onclick = e => { e.preventDefault(); setMode(mode === 'signup' ? 'login' : 'signup'); };
+
+  $('form').onsubmit = async e => {
+    e.preventDefault();
+    $('err').textContent = '';
+    const username = $('u').value.trim(), password = $('p').value;
+    if (mode !== 'login' && password !== $('p2').value) { $('err').textContent = 'Passwords don’t match'; return; }
+    $('go').disabled = true;
+    try {
+      const url = mode === 'login' ? '/api/login' : mode === 'setup' ? '/api/setup' : '/api/signup';
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong');
+      location.replace('/');
+    } catch (err) {
+      $('err').textContent = err.message;
+    } finally { $('go').disabled = false; }
+  };
+})();
