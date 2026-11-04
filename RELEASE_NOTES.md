@@ -2,6 +2,28 @@
 
 **Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*
 
+## v1.3.0 — 3 November 2026
+
+### New
+- **Colour spectrum** — a rainbow swatch at the end of every colour row opens your device's full colour picker. The last six colours you picked stay in the row. Works for pen, highlighter, text, shape fills, sticky notes and selected items.
+- **Fountain pen** — Pen → Fountain. Lines go thick and thin with the stroke direction, like a real nib, and still respond to pressure.
+- **Lasso select** — new tool under the arrow (shortcut O). Draw a loop around things to select them; drag inside the selection to move it, or use the corner handles to resize.
+- **Crop and rotate pictures** — select a picture: ⟲ / ⟳ rotate by 90°, Crop opens a crop box with corner handles. "Whole picture" undoes a crop.
+- **Hold to unlock** — press and hold a locked picture or PDF page for 3 seconds (select or lasso tool, or a finger) to unlock it. A ring shows the progress.
+- **Remove any page** — ⋯ → Remove this page… removes the page in the middle of the screen and everything on it; pages below move up. Undo brings it back. Pages are now numbered.
+- **New board on startup** — opening jasNotes starts a fresh board using your last paper and size. If you don't put anything on it, it's cleaned up automatically. ⋯ → When jasNotes opens → Last board switches back to the old behaviour.
+- **Scale to fit page sizes** — on page boards, pictures shrink to fit the page and each PDF page fills one board page (pages are added as needed). ⋯ → Scale everything to fit the page shrinks existing work to the page width. Endless boards can now be exported as PDF too, scaled onto Letter, A4 or any size — fitted to the width over several pages, or onto one page.
+- **Cut** — next to Copy in the selection bar.
+
+### Fixed
+- **Clipboard** — Copy then Paste now always works inside jasNotes, even when the browser blocks clipboard access or the site is opened over plain http. The message explains what to do when a browser blocks pasting from other apps.
+- **S-Pen button** — the side button now erases however the browser reports it (right, middle or eraser button), including when pressed in the middle of a stroke. ⋯ → Test your pen button… shows exactly what your pen sends, and the button can be turned off.
+
+### Changed
+- **Top bar** — on phones both bars now sit on one line with smaller buttons. The zoom percentage is hidden there; ⋯ → Zoom to 100% replaces it.
+
+---
+
 ## v1.2.0 — 3 November 2026
 
 ### New

@@ -37,7 +37,7 @@ const SHAPES = [
 ];
 
 // ---------- prefs ----------
-let prefs = { penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false };
+let prefs = { penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [] };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
 function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(prefs)); } catch {} }
@@ -273,15 +273,30 @@ function autoGrow(it) {
 
 const geo = new WeakMap();
 const strokeWidth = (it, p) => it.pr ? it.size * (0.4 + 1.2 * p) : it.size;
+const NIB = -0.7; // fountain-pen nib angle (radians): thin on up-right strokes, broad on down-right
+// Per-point half-widths for outlined strokes: pressure for the ballpoint, nib angle (+pressure) for the fountain pen.
+function strokeHalfWidths(it) {
+  const P = it.pts, n = P.length, raw = [];
+  for (let i = 0; i < n; i++) {
+    const pp = (P[Math.max(i - 1, 0)][2] + 2 * P[i][2] + P[Math.min(i + 1, n - 1)][2]) / 4;
+    if (!it.nib) { raw.push(strokeWidth(it, pp) / 2); continue; }
+    const a = P[Math.max(i - 2, 0)], b = P[Math.min(i + 2, n - 1)];
+    const th = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const pf = it.pr ? 0.55 + 0.9 * pp : 1;
+    raw.push(it.size * (0.28 + 1.25 * Math.abs(Math.sin(th - NIB))) * pf / 2);
+  }
+  if (!it.nib) return raw;
+  return raw.map((w, i) => (raw[Math.max(i - 1, 0)] + 2 * w + raw[Math.min(i + 1, n - 1)]) / 4); // smooth nib transitions
+}
 function strokeGeom(it) {
   const P = it.pts, n = P.length;
   const g0 = geo.get(it);
   if (g0 && g0.pts === P && g0.n === n) return g0;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, mw = 0;
-  for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); mw = Math.max(mw, strokeWidth(it, p[2])); }
+  for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); mw = Math.max(mw, it.nib ? it.size * 1.6 : strokeWidth(it, p[2])); }
   const pad = mw / 2 + 1;
   const path = new Path2D(); let fill = false;
-  if (!it.pr || n < 3) {
+  if (!(it.pr || it.nib) || n < 3) {
     path.moveTo(P[0][0], P[0][1]);
     if (n === 1) path.lineTo(P[0][0] + 0.01, P[0][1]);
     else {
@@ -290,11 +305,7 @@ function strokeGeom(it) {
     }
   } else {
     fill = true;
-    const ws = [], L = [], R = [];
-    for (let i = 0; i < n; i++) {
-      const pp = (P[Math.max(i - 1, 0)][2] + 2 * P[i][2] + P[Math.min(i + 1, n - 1)][2]) / 4;
-      ws.push(strokeWidth(it, pp) / 2);
-    }
+    const ws = strokeHalfWidths(it), L = [], R = [];
     for (let i = 0; i < n; i++) {
       const a = P[Math.max(i - 1, 0)], b = P[Math.min(i + 1, n - 1)];
       const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
@@ -479,9 +490,16 @@ function getImg(src) {
   }
   return r;
 }
+const FULL = { x: 0, y: 0, w: 1, h: 1 };
 function drawImageItem(c, it) {
   const r = getImg(it.src);
-  if (r.ok) { c.drawImage(r.img, it.x, it.y, it.w, it.h); return; }
+  if (r.ok) {
+    const iw = r.img.naturalWidth, ih = r.img.naturalHeight, cr = it.crop || FULL, rot = it.rot || 0;
+    const dw = rot % 180 ? it.h : it.w, dh = rot % 180 ? it.w : it.h;
+    c.save(); c.translate(it.x + it.w / 2, it.y + it.h / 2); if (rot) c.rotate(rot * Math.PI / 180);
+    c.drawImage(r.img, cr.x * iw, cr.y * ih, cr.w * iw, cr.h * ih, -dw / 2, -dh / 2, dw, dh);
+    c.restore(); return;
+  }
   c.save(); c.fillStyle = tc('#eceae4'); c.fillRect(it.x, it.y, it.w, it.h);
   c.strokeStyle = tc('#d6d3ca'); c.lineWidth = 1; c.strokeRect(it.x, it.y, it.w, it.h);
   fillLines(c, [r.err ? 'Picture missing' : 'Loading…'], it.x, it.y + it.h / 2 - 10, it.w, 14, 'center', '#8a8d93');
@@ -593,6 +611,7 @@ function drawBg(c) {
     c.save(); c.shadowColor = 'rgba(0,0,0,.18)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
     c.fillStyle = paper(); c.fillRect(R.x, R.y, R.w, R.h); c.restore();
     c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip(); drawPattern(c, R); c.restore();
+    if (G.count > 1 && !paperOverride) fillLines(c, [`${i + 1}`], R.x, R.y + R.h + 6, R.w, 12, 'center', uiDark ? '#6b6f76' : '#8a8d93');
   }
   const b = addPageBtn();
   if (b && !paperOverride) {
@@ -604,8 +623,47 @@ function drawBg(c) {
 }
 function addPage() {
   if (!board || !board.page) return;
+  pushUndo();
   board.page.count = Math.min(500, (board.page.count || 1) + 1);
   markDirty(); requestRender(); syncMenu();
+}
+const pageOf = (G, y) => clamp(Math.floor(y / (G.h + G.gap)), 0, G.count - 1);
+async function removePageInView() {
+  const G = pageGeom(); if (!G || G.count < 2) return;
+  const i = pageOf(G, viewCenter().y);
+  if (!await confirmDialog(`Remove page ${i + 1}?`, 'Everything on this page is deleted and the pages below move up. You can undo this.', 'Remove page', true)) return;
+  commitEdit(); pushUndo();
+  const r = pageRect(i, G), step = G.h + G.gap, del = new Set();
+  for (const it of items) {
+    const b = bbox(it), cy = b.y + b.h / 2;
+    if (cy >= r.y - G.gap / 2 && cy < r.y + r.h + G.gap / 2) del.add(it.id);
+  }
+  for (const it of items) {
+    if (del.has(it.id)) continue;
+    if (it.type === 'line') { // keep arrows that pointed at removed things, ending where they were
+      const P = linePts(it);
+      if (it.a.id && del.has(it.a.id)) it.a = { x: rd(P[0].x), y: rd(P[0].y) };
+      if (it.b.id && del.has(it.b.id)) it.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
+    }
+    const b = bbox(it);
+    if (b.y + b.h / 2 >= r.y + r.h) translateFrom(it, clone(it), 0, -step);
+  }
+  items = items.filter(it => !del.has(it.id)); index(); selection.clear();
+  board.page.count--; changed(); syncMenu();
+  toast(`Removed page ${i + 1}`, 1800);
+}
+// Shrink (never enlarge) everything to fit the page width, starting at the top of page 1.
+function fitContentToPages() {
+  const G = pageGeom(); if (!G) return;
+  if (!items.length) return toast('Nothing to fit yet');
+  const B = unionBBox(items), m = 36, k = Math.min(1, (G.w - 2 * m) / B.w);
+  const N = { x: m, y: m, w: B.w * k, h: B.h * k };
+  commitEdit(); pushUndo();
+  const orig = items.map(it => [it, clone(it), bbox(it)]);
+  for (const [it, o, ob] of orig) scaleFrom(it, o, ob, B, N, false);
+  board.page.count = Math.max(board.page.count, Math.min(500, Math.ceil((N.y + N.h + m) / (G.h + G.gap))));
+  changed(); syncMenu(); fitAll();
+  toast(k < 1 ? `Scaled to ${Math.round(k * 100)}% to fit the page width` : 'Moved onto the page', 2200);
 }
 
 // handles (screen space)
@@ -649,6 +707,15 @@ function drawOverlay() {
       const P = linePts(it); c.save(); c.globalAlpha = 0.25; c.lineWidth = (it.sw || 2) + 8 / z; c.lineCap = 'round'; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(P[0].x, P[0].y); for (const p of P.slice(1)) c.lineTo(p.x, p.y); c.stroke(); c.restore();
     } else { const b = bbox(it); c.strokeRect(b.x, b.y, b.w, b.h); }
+  }
+  if (lasso && lasso.length > 1) {
+    c.save(); c.setLineDash([5 / z, 4 / z]); c.fillStyle = uiDark ? 'rgba(125,151,245,.10)' : 'rgba(49,87,213,.07)';
+    c.beginPath(); c.moveTo(lasso[0][0], lasso[0][1]); for (const q of lasso) c.lineTo(q[0], q[1]); c.closePath(); c.fill(); c.stroke(); c.restore();
+  }
+  if (holdUnlock) { // progress ring for press-and-hold unlock
+    const t = Math.min(1, (performance.now() - holdUnlock.t0) / HOLD_MS), w = toWorld(holdUnlock.x, holdUnlock.y);
+    c.save(); c.lineWidth = 4 / z; c.globalAlpha = 0.25; c.beginPath(); c.arc(w.x, w.y, 26 / z, 0, Math.PI * 2); c.stroke();
+    c.globalAlpha = 1; c.beginPath(); c.arc(w.x, w.y, 26 / z, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2); c.stroke(); c.restore();
   }
   if (marquee) {
     const x = Math.min(marquee.x0, marquee.x1), y = Math.min(marquee.y0, marquee.y1);
@@ -755,11 +822,16 @@ function pastePoint() { return hoverPos && Date.now() - hoverTime < 60000 && hov
 
 // ---------- undo ----------
 const undoStack = [], redoStack = [];
-const snapshot = () => JSON.stringify(items);
+const snapshot = () => JSON.stringify({ items, page: board ? board.page : null });
+function applySnapshot(str) {
+  const o = JSON.parse(str);
+  items = Array.isArray(o) ? o : o.items; // (older entries were a bare item list)
+  if (!Array.isArray(o) && o.page && board) { board.page = o.page; syncMenu(); }
+}
 function pushUndoRaw(s) { undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; updateUndo(); }
 function pushUndo() { pushUndoRaw(snapshot()); }
-function undo() { commitEdit(); if (!undoStack.length) return; redoStack.push(snapshot()); items = JSON.parse(undoStack.pop()); restoreState(); }
-function redo() { commitEdit(); if (!redoStack.length) return; undoStack.push(snapshot()); items = JSON.parse(redoStack.pop()); restoreState(); }
+function undo() { commitEdit(); if (!undoStack.length) return; redoStack.push(snapshot()); applySnapshot(undoStack.pop()); restoreState(); }
+function redo() { commitEdit(); if (!redoStack.length) return; undoStack.push(snapshot()); applySnapshot(redoStack.pop()); restoreState(); }
 function restoreState() {
   index();
   for (const id of [...selection]) if (!byId.has(id)) selection.delete(id);
@@ -845,6 +917,7 @@ function strokeGesture(e, hl) {
   const pr = e.pointerType === 'pen' && !hl ? 1 : 0;
   const it = { id: uid(), type: 'stroke', color: hl ? prefs.hlColor : prefs.penColor, size: hl ? prefs.hlSize : prefs.penSize, pts: [] };
   if (hl) it.hl = 1; if (pr) it.pr = 1;
+  if (!hl && prefs.penType === 'fountain') it.nib = 1;
   const minD = 0.75 / cam.z;
   let last = null, lastP = 0.35;
   const add = ev => {
@@ -970,6 +1043,56 @@ function marqueeGesture(e, wp, additive) {
     },
     cancel() { marquee = null; requestRender(); },
   };
+}
+
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+let lasso = null; // world-space polygon being drawn
+function lassoGesture(e, wp, additive) {
+  lasso = [[wp.x, wp.y]];
+  const base = additive ? new Set(selection) : new Set();
+  return {
+    pid: e.pointerId, kind: 'lasso', touch: e.pointerType === 'touch',
+    move(ev) {
+      const list = ev.getCoalescedEvents ? ev.getCoalescedEvents() : null;
+      for (const ce of (list && list.length ? list : [ev])) { const w = evWorld(ce), l = lasso[lasso.length - 1]; if (Math.hypot(w.x - l[0], w.y - l[1]) * cam.z > 3) lasso.push([w.x, w.y]); }
+      requestRender();
+    },
+    up() {
+      const poly = lasso; lasso = null;
+      selection = new Set(base);
+      if (poly.length > 2) for (const it of items) {
+        if (it.locked) continue;
+        if (it.type === 'stroke') { // most of the stroke inside the loop
+          const P = it.pts, step = Math.max(1, Math.floor(P.length / 40)); let a = 0, n = 0;
+          for (let i = 0; i < P.length; i += step) { n++; if (pointInPoly(P[i][0], P[i][1], poly)) a++; }
+          if (a / n >= 0.5) selection.add(it.id);
+        } else if (it.type === 'line') {
+          const P = linePts(it), m = polyMid(P);
+          if (pointInPoly(m.x, m.y, poly)) selection.add(it.id);
+        } else { const b = bbox(it); if (pointInPoly(b.x + b.w / 2, b.y + b.h / 2, poly)) selection.add(it.id); }
+      }
+      updateSubbar(); requestRender();
+    },
+    cancel() { lasso = null; requestRender(); },
+  };
+}
+function lassoToolDown(e, wp) {
+  // with something selected, drag inside the selection (or its handles) to move / resize it
+  if (selection.size) {
+    const sp = { x: e.clientX, y: e.clientY };
+    const h = hitHandle(sp, e.pointerType); if (h != null) return resizeGesture(e, h);
+    const B = selBBox();
+    if (B && contains(B, wp, 6 / cam.z)) return moveGesture(e);
+  }
+  if (!e.shiftKey && selection.size) { selection.clear(); updateSubbar(); }
+  return lassoGesture(e, wp, e.shiftKey);
 }
 
 function selectGesture(e, wp) {
@@ -1131,6 +1254,28 @@ function movePinch() {
   camChanged();
 }
 
+// ---------- pen side button ----------
+// Browsers report a stylus side/barrel button (S-Pen, Surface, Wacom) as right-button (2), sometimes
+// middle (4), and a pen's eraser end as button 5 / buttons 32. Any of them erases unless turned off.
+const penButtonErases = e => prefs.penButton === 'erase' && e.pointerType === 'pen' && ((e.buttons & 0b100110) !== 0 || e.button === 2 || e.button === 5);
+function penButtonTest() {
+  openDialog(`<h2>Test your pen button</h2><p class="muted" style="margin:0">Touch the box with the pen tip, then press and hold the side button while touching. If a button shows up below, jasNotes can use it for erasing.</p>
+    <div id="penPad" style="height:160px;border:1px dashed var(--line);border-radius:10px;touch-action:none;display:grid;place-items:center;font-size:13px" class="muted">Touch here</div>
+    <p id="penOut" style="margin:0;font:13px ui-monospace,monospace">—</p>
+    <div class="btns"><button class="btn primary" data-ok>Done</button></div>`, (card, close) => {
+    const pad = card.querySelector('#penPad'), out = card.querySelector('#penOut');
+    const show = e => {
+      e.preventDefault();
+      const btn = penButtonErases({ ...e, pointerType: e.pointerType, buttons: e.buttons, button: e.button }) ? ' → erases' : '';
+      out.textContent = `${e.type.replace('pointer', '')}: ${e.pointerType}, button ${e.button}, buttons ${e.buttons}, pressure ${e.pressure.toFixed(2)}${btn}`;
+      pad.textContent = btn ? 'Side button detected ✓' : (e.pointerType === 'pen' ? 'Pen tip' : e.pointerType);
+    };
+    ['pointerdown', 'pointermove', 'pointerup'].forEach(t => pad.addEventListener(t, show));
+    pad.addEventListener('contextmenu', e => { e.preventDefault(); out.textContent += ' (context menu)'; });
+    card.querySelector('[data-ok]').onclick = () => close(true);
+  });
+}
+
 // ---------- pen mode ----------
 // Like GoodNotes / Samsung Notes: while the pen is in use, fingers pan & zoom (palm rejection).
 // In "auto" mode fingers go back to drawing a few seconds after the pen was last used.
@@ -1171,8 +1316,7 @@ cv.addEventListener('pointerdown', e => {
   if (ab && e.clientX >= ab.x && e.clientX <= ab.x + ab.w && e.clientY >= ab.y && e.clientY <= ab.y + ab.h) { pointers.delete(e.pointerId); addPage(); return; }
   const wp = evWorld(e);
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
-  const eraserBtn = e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2) || e.button === 5 || e.button === 2);
-  if (eraserBtn) { gesture = eraseGesture(e); return; }
+  if (penButtonErases(e)) { gesture = eraseGesture(e); return; }
   if (e.button === 2) return;
   const fingerPans = e.pointerType === 'touch' && penMode() && tool !== 'select';
   if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = panGesture(e); return; }
@@ -1184,9 +1328,41 @@ cv.addEventListener('pointerdown', e => {
     case 'sticky': gesture = shapeGesture(e, wp, true); break;
     case 'text': gesture = textToolDown(e, wp); break;
     case 'connector': gesture = connectorGesture(e, wp, null); break;
+    case 'lasso': gesture = lassoToolDown(e, wp); break;
     default: gesture = selectGesture(e, wp);
   }
+  // press and hold for 3 s on a locked picture / PDF page to unlock it
+  if (!gesture || ['pan', 'marquee', 'lasso'].includes(gesture.kind)) startHoldUnlock(e, wp);
 });
+
+// ---------- press-and-hold to unlock ----------
+const HOLD_MS = 3000;
+let holdUnlock = null;
+function lockedAt(wp) {
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].locked && contains(bbox(items[i]), wp)) return items[i];
+  return null;
+}
+function startHoldUnlock(e, wp) {
+  const it = lockedAt(wp); if (!it || hitItem(wp, e.pointerType)) return; // an unlocked item on top wins
+  holdUnlock = { pid: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), id: it.id };
+  const tick = () => {
+    if (!holdUnlock) return;
+    if (performance.now() - holdUnlock.t0 >= HOLD_MS) return finishHoldUnlock();
+    requestRender(); requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function cancelHoldUnlock() { if (holdUnlock) { holdUnlock = null; requestRender(); } }
+function finishHoldUnlock() {
+  const it = byId.get(holdUnlock.id); holdUnlock = null;
+  if (gesture) { gesture.cancel(); gesture = null; }
+  if (!it) return;
+  pushUndo(); delete it.locked;
+  if (tool !== 'select' && tool !== 'lasso') setTool('select');
+  selection = new Set([it.id]); changed(); syncMenu();
+  if (navigator.vibrate) navigator.vibrate(30);
+  toast('Unlocked — you can move, resize or delete it now', 2200);
+}
 
 cv.addEventListener('pointermove', e => {
   if (e.pointerType === 'pen') { lastPenTime = Date.now(); if (!pillShown) updatePenPill(); }
@@ -1194,7 +1370,10 @@ cv.addEventListener('pointermove', e => {
   if (p) { p.x = e.clientX; p.y = e.clientY; }
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
   if (ignored.has(e.pointerId)) return;
+  if (holdUnlock && holdUnlock.pid === e.pointerId && Math.hypot(e.clientX - holdUnlock.x, e.clientY - holdUnlock.y) > 10) cancelHoldUnlock();
   if (pinch) { if (pinch.ids.includes(e.pointerId)) movePinch(); return; }
+  // S-Pen / stylus button pressed in the middle of a stroke: switch to erasing
+  if (gesture && gesture.pid === e.pointerId && gesture.kind === 'stroke' && penButtonErases(e)) { gesture.cancel(); gesture = eraseGesture(e); }
   if (gesture && gesture.pid === e.pointerId) gesture.move(e);
   else if (!gesture && e.pointerType !== 'touch') updateHover(e);
   if (tool === 'eraser') requestRender();
@@ -1203,6 +1382,7 @@ cv.addEventListener('pointermove', e => {
 function endPointer(e, cancel) {
   if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); updatePenPill(); }
   pointers.delete(e.pointerId);
+  if (holdUnlock && holdUnlock.pid === e.pointerId) cancelHoldUnlock();
   if (ignored.delete(e.pointerId)) return;
   if (pinch) {
     if (pinch.ids.includes(e.pointerId)) {
@@ -1414,7 +1594,8 @@ async function insertImages(files, at) {
     try {
       const { blob, w, h } = await prepImage(f);
       const url = await uploadBlob(blob);
-      const s = Math.min(1, (Math.min(W, H) * 0.6 / cam.z) / Math.max(w, h));
+      const G = pageGeom();
+      const s = G ? Math.min(1, (G.w - 96) / w, (G.h - 96) / h) : Math.min(1, (Math.min(W, H) * 0.6 / cam.z) / Math.max(w, h));
       added.push({ id: uid(), type: 'image', x: rd(at.x - w * s / 2 + off), y: rd(at.y - h * s / 2 + off), w: rd(w * s), h: rd(h * s), src: url });
       off += 30 / cam.z;
     } catch (err) { toast('Couldn’t add picture: ' + err.message, 4000); return; }
@@ -1459,6 +1640,10 @@ async function importPDF(file) {
   openDialog(`<h2>Importing “${esc(name)}”</h2><p class="muted" style="margin:0" id="pdfMsg">Page 0 of ${n}</p><div class="progress"><i id="pdfBar"></i></div><div class="btns"><button class="btn" data-x>Stop</button></div>`,
     (card, close) => { card.querySelector('[data-x]').onclick = () => { cancelled = true; close(null); }; });
   const all = items.length ? unionBBox(items) : null;
+  const G = pageGeom();
+  // page boards: start on the first page after the last one with something on it, adding pages as needed
+  let firstPage = 0;
+  if (G) for (const it of items) { const b = bbox(it); firstPage = Math.max(firstPage, pageOf({ ...G, count: 1e6 }, b.y + b.h / 2) + 1); }
   let x = null, y = all ? all.y : toWorld(0, 100).y, done = 0;
   pushUndo();
   try {
@@ -1476,8 +1661,14 @@ async function importPDF(file) {
       c.width = c.height = 0;
       const url = await uploadBlob(blob);
       const it = { id: uid(), type: 'image', x: rd(x), y: rd(y), w: rd(vp1.width), h: rd(vp1.height), src: url, locked: 1, pdf: name, page: i };
+      if (G) { // scale the PDF page to fit the board's page size
+        const r = pageRect(firstPage + i - 1, G), k = Math.min(G.w / vp1.width, G.h / vp1.height);
+        it.w = rd(vp1.width * k); it.h = rd(vp1.height * k); it.x = rd(r.x + (G.w - it.w) / 2); it.y = rd(r.y + (G.h - it.h) / 2);
+        board.page.count = Math.min(500, Math.max(board.page.count, firstPage + i));
+      }
       items.unshift(it); byId.set(it.id, it);
-      if (i === 1) { // bring the first page into view, fitted to the screen width
+      if (i === 1 && G) { cam.z = clamp(Math.min((W - 80) / G.w, 1.6), ZMIN, ZMAX); cam.x = G.w / 2 - W / 2 / cam.z; cam.y = pageRect(firstPage, G).y - 70 / cam.z; camChanged(); }
+      else if (i === 1) { // bring the first page into view, fitted to the screen width
         cam.z = clamp(Math.min((W - 120) / it.w, 1.5), ZMIN, ZMAX);
         cam.x = it.x + it.w / 2 - W / 2 / cam.z; cam.y = it.y - 90 / cam.z; camChanged();
       }
@@ -1495,7 +1686,7 @@ async function importPDF(file) {
   if (!done) { undoStack.pop(); updateUndo(); return; }
   syncMenu(); updateSubbar();
   const more = doc.numPages > MAX ? ` (first ${MAX} of ${doc.numPages})` : '';
-  toast(`Imported ${done} page${done > 1 ? 's' : ''}${more}. Pages are locked so you can write on them — unlock from the ⋯ menu.`, 5000);
+  toast(`Imported ${done} page${done > 1 ? 's' : ''}${more}. Pages are locked so you can write on them — press and hold one for 3 s to unlock it.`, 5000);
 }
 
 // ---------- clipboard ----------
@@ -1555,22 +1746,26 @@ document.addEventListener('paste', e => {
   if (files.length) return insertFiles(files, pastePoint());
   pasteContent(dt.getData('text/html'), dt.getData('text/plain'));
 });
+// Paste button: system clipboard first; if the browser blocks it (or it holds what jasNotes copied),
+// fall back to jasNotes' own clipboard so copy → paste always works inside the app.
 $('#btnPaste').addEventListener('click', async () => {
+  const clip = storedClip(), at = viewCenter();
+  let html = '', text = '', blocked = false;
   try {
     if (navigator.clipboard && navigator.clipboard.read) {
-      const list = await navigator.clipboard.read();
-      for (const ci of list) {
+      for (const ci of await navigator.clipboard.read()) {
         const img = ci.types.find(t => t.startsWith('image/'));
-        if (img) { const b = await ci.getType(img); return insertImages([new File([b], 'pasted', { type: img })], viewCenter()); }
-        const html = ci.types.includes('text/html') ? await (await ci.getType('text/html')).text() : '';
-        const text = ci.types.includes('text/plain') ? await (await ci.getType('text/plain')).text() : '';
-        if (html || text) return pasteContent(html, text, viewCenter());
+        if (img) { const b = await ci.getType(img); return insertImages([new File([b], 'pasted', { type: img })], at); }
+        if (ci.types.includes('text/html')) html = await (await ci.getType('text/html')).text();
+        if (ci.types.includes('text/plain')) text = await (await ci.getType('text/plain')).text();
+        if (html || text) break;
       }
-    } else if (navigator.clipboard && navigator.clipboard.readText) {
-      const t = await navigator.clipboard.readText(); if (t) return pasteContent('', t, viewCenter());
-    }
-    toast('Clipboard is empty');
-  } catch { toast('Clipboard access was blocked — try Ctrl/⌘+V instead', 3500); }
+    } else if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
+    else blocked = true;
+  } catch { blocked = true; }
+  if (html || text) return pasteContent(html, text, at);
+  if (clip && clip.data) { pasteItems(clip.data, at); if (blocked) toast('Pasted what you last copied in jasNotes', 1800); return; }
+  toast(blocked ? (window.isSecureContext ? 'The browser blocked the clipboard — allow clipboard access for this site, or use Ctrl/⌘+V' : 'The clipboard needs the https:// address — use Ctrl/⌘+V here') : 'Clipboard is empty', 3500);
 });
 cv.addEventListener('dragover', e => e.preventDefault());
 cv.addEventListener('drop', e => {
@@ -1620,6 +1815,76 @@ function applyProp(prop, v) {
   savePrefs(); changed();
   if (editing) layoutEditor();
 }
+// crop rectangles are stored in source-image fractions; the crop dialog works in the rotated view
+function srcToView(c, rot) {
+  if (rot === 90) return { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w };
+  if (rot === 180) return { x: 1 - (c.x + c.w), y: 1 - (c.y + c.h), w: c.w, h: c.h };
+  if (rot === 270) return { x: c.y, y: 1 - (c.x + c.w), w: c.h, h: c.w };
+  return { ...c };
+}
+function viewToSrc(v, rot) {
+  if (rot === 90) return { x: v.y, y: 1 - (v.x + v.w), w: v.h, h: v.w };
+  if (rot === 180) return { x: 1 - (v.x + v.w), y: 1 - (v.y + v.h), w: v.w, h: v.h };
+  if (rot === 270) return { x: 1 - (v.y + v.h), y: v.x, w: v.h, h: v.w };
+  return { ...v };
+}
+function rotateImages(dir) {
+  const imgs = selItems().filter(i => i.type === 'image'); if (!imgs.length) return;
+  pushUndo();
+  for (const it of imgs) {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    it.rot = ((it.rot || 0) + (dir > 0 ? 90 : 270)) % 360; if (!it.rot) delete it.rot;
+    [it.w, it.h] = [it.h, it.w]; it.x = rd(cx - it.w / 2); it.y = rd(cy - it.h / 2);
+  }
+  changed();
+}
+async function cropImage(it) {
+  const r = getImg(it.src); if (!r.ok) return toast('The picture is still loading');
+  const iw = r.img.naturalWidth, ih = r.img.naturalHeight, rot = it.rot || 0;
+  const VW = rot % 180 ? ih : iw, VH = rot % 180 ? iw : ih;
+  const v0 = srcToView(it.crop || FULL, rot);
+  const v = await openDialog(`<h2>Crop picture</h2><div class="crop-wrap" id="cropWrap"><canvas id="cropCv"></canvas><div class="crop-box" id="cropBox"><i data-h="0"></i><i data-h="1"></i><i data-h="2"></i><i data-h="3"></i></div></div>
+    <div class="btns"><button class="btn" data-reset>Whole picture</button><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Crop</button></div>`, (card, close) => {
+    const cvs = card.querySelector('#cropCv'), box = card.querySelector('#cropBox'), wrap = card.querySelector('#cropWrap');
+    const k = Math.min(1, 1400 / Math.max(VW, VH));
+    cvs.width = Math.round(VW * k); cvs.height = Math.round(VH * k);
+    const cx = cvs.getContext('2d'); cx.translate(cvs.width / 2, cvs.height / 2); cx.rotate(rot * Math.PI / 180);
+    const dw = (rot % 180 ? cvs.height : cvs.width), dh = (rot % 180 ? cvs.width : cvs.height);
+    cx.drawImage(r.img, -dw / 2, -dh / 2, dw, dh);
+    let c = { ...v0 }, drag = null;
+    const place = () => Object.assign(box.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%' });
+    place();
+    wrap.addEventListener('pointerdown', e => {
+      e.preventDefault(); const h = e.target.dataset.h;
+      drag = { h: h == null ? (e.target === box ? 'move' : null) : +h, sx: e.clientX, sy: e.clientY, s: { ...c } };
+      if (drag.h === null) drag = null; else wrap.setPointerCapture(e.pointerId);
+    });
+    wrap.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = (e.clientX - drag.sx) / wrap.clientWidth, dy = (e.clientY - drag.sy) / wrap.clientHeight, s0 = drag.s, MIN = 0.04;
+      if (drag.h === 'move') { c.x = clamp(s0.x + dx, 0, 1 - s0.w); c.y = clamp(s0.y + dy, 0, 1 - s0.h); }
+      else {
+        let l = s0.x, t = s0.y, rr = s0.x + s0.w, b = s0.y + s0.h;
+        if (drag.h === 0 || drag.h === 3) l = clamp(l + dx, 0, rr - MIN); else rr = clamp(rr + dx, l + MIN, 1);
+        if (drag.h === 0 || drag.h === 1) t = clamp(t + dy, 0, b - MIN); else b = clamp(b + dy, t + MIN, 1);
+        c = { x: l, y: t, w: rr - l, h: b - t };
+      }
+      place();
+    });
+    wrap.addEventListener('pointerup', () => { drag = null; });
+    card.querySelector('[data-reset]').onclick = () => { c = { ...FULL }; place(); };
+    card.querySelector('[data-x]').onclick = () => close(null);
+    card.querySelector('[data-ok]').onclick = () => close(c);
+  });
+  if (!v) return;
+  const k = it.w / (v0.w * VW); // world units per source pixel, unchanged by cropping
+  pushUndo();
+  it.x = rd(it.x + (v.x - v0.x) * VW * k); it.y = rd(it.y + (v.y - v0.y) * VH * k);
+  it.w = rd(v.w * VW * k); it.h = rd(v.h * VH * k);
+  const sc = viewToSrc(v, rot), q = n => Math.round(n * 10000) / 10000;
+  if (sc.w > 0.999 && sc.h > 0.999) delete it.crop; else it.crop = { x: q(sc.x), y: q(sc.y), w: q(sc.w), h: q(sc.h) };
+  changed();
+}
 function tableOp(op) {
   const t = selItems()[0]; if (!t || t.type !== 'table') return;
   commitEdit(); pushUndo();
@@ -1656,11 +1921,12 @@ function setTool(t) {
   if (t === 'image') { closePopups(); $('#fileInput').click(); return; }
   commitEdit();
   tool = t; prefs.lastTool = t; savePrefs();
-  if (t !== 'select') selection.clear();
+  if (t !== 'select' && t !== 'lasso') selection.clear();
   hoverTarget = null;
   $$('#toolbar .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   cv.className = { hand: 'c-hand', text: 'c-text', select: '' }[t] ?? 'c-cross';
   closePopups(); updateSubbar(); requestRender();
+  if (t === 'lasso' && !prefs.lassoSeen) { prefs.lassoSeen = true; savePrefs(); toast('Draw a loop around things to select them, then drag inside the selection to move it', 3500); }
 }
 function updateDots() {
   for (const [t, col] of [['pen', prefs.penColor], ['highlighter', prefs.hlColor], ['sticky', prefs.stickyColor]]) {
@@ -1670,6 +1936,13 @@ function updateDots() {
   }
 }
 const section = (label, inner) => `<div class="lbl">${label}</div><div class="row">${inner}</div>`;
+// colour row = palette + your recent custom colours + a spectrum button that opens the device colour picker
+const colorRow = (attr, key, palette, cur) => {
+  const extra = (prefs.customColors || []).filter(c => !palette.includes(c));
+  if (cur && cur !== 'none' && !palette.includes(cur) && !extra.includes(cur)) extra.unshift(cur);
+  return palette.concat(extra.slice(0, 6)).map(v => swatch(attr, key, v, cur)).join('')
+    + `<button class="sw spectrum" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`;
+};
 const swatch = (attr, key, v, cur) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}" ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v}" aria-label="${v}"></button>`;
 const sizeBtn = (key, v, cur, d) => `<button class="sz${v === cur ? ' on' : ''}" data-set="${key}" data-v="${v}" aria-label="Size ${v}"><i style="width:${d}px;height:${d}px"></i></button>`;
 const chip = (label, attrs, on, extra = '') => `<button class="chip${on ? ' on' : ''}${extra}" ${attrs}>${label}</button>`;
@@ -1679,25 +1952,26 @@ function updateSubbar() {
   const sb = $('#subbar'); let h = '';
   switch (tool) {
     case 'pen':
-      h = section('Color', INK.map(v => swatch('data-set', 'penColor', v, prefs.penColor)).join(''))
-        + section('Thickness', PEN_SIZES.map(v => sizeBtn('penSize', v, prefs.penSize, Math.max(3, v * 2))).join('')); break;
+      h = section('Color', colorRow('data-set', 'penColor', INK, prefs.penColor))
+        + section('Thickness', PEN_SIZES.map(v => sizeBtn('penSize', v, prefs.penSize, Math.max(3, v * 2))).join(''))
+        + section('Pen', chip('Ballpoint', 'data-set="penType" data-v="ball"', prefs.penType !== 'fountain') + chip('Fountain', 'data-set="penType" data-v="fountain"', prefs.penType === 'fountain')); break;
     case 'highlighter':
-      h = section('Color', HL.map(v => swatch('data-set', 'hlColor', v, prefs.hlColor)).join(''))
+      h = section('Color', colorRow('data-set', 'hlColor', HL, prefs.hlColor))
         + section('Thickness', HL_SIZES.map(v => sizeBtn('hlSize', v, prefs.hlSize, v * 0.7)).join('')); break;
     case 'eraser':
       h = section('Eraser size', ER_SIZES.map(v => sizeBtn('eraserSize', v, prefs.eraserSize, v * 0.45)).join('')); break;
     case 'text':
-      h = section('Color', INK.map(v => swatch('data-set', 'textColor', v, prefs.textColor)).join(''))
+      h = section('Color', colorRow('data-set', 'textColor', INK, prefs.textColor))
         + section('Size', chip('A−', 'data-act="tfs-"') + `<span class="chip">${prefs.textSize}</span>` + chip('A+', 'data-act="tfs+"')); break;
     case 'shape':
       h = section('Shape', SHAPES.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join(''))
-        + section('Fill', FILLS.map(v => swatch('data-set', 'shapeFill', v, prefs.shapeFill)).join('')); break;
+        + section('Fill', colorRow('data-set', 'shapeFill', FILLS, prefs.shapeFill)); break;
     case 'sticky':
-      h = section('Note color', STICKY.map(v => swatch('data-set', 'stickyColor', v, prefs.stickyColor)).join('')); break;
+      h = section('Note color', colorRow('data-set', 'stickyColor', STICKY, prefs.stickyColor)); break;
     case 'connector':
       h = section('Path', chip('Elbow', 'data-set="route" data-v="elbow"', prefs.route === 'elbow') + chip('Straight', 'data-set="route" data-v="straight"', prefs.route === 'straight'))
         + section('Arrow', chip('None', 'data-set="arrow" data-v="none"', prefs.arrow === 'none') + chip('→', 'data-set="arrow" data-v="end"', prefs.arrow === 'end') + chip('↔', 'data-set="arrow" data-v="both"', prefs.arrow === 'both')); break;
-    case 'select':
+    case 'select': case 'lasso':
       if (selection.size) h = selectionProps(); break;
   }
   sb.innerHTML = h; sb.hidden = !h;
@@ -1709,12 +1983,12 @@ function selectionProps() {
   const lines = sel.filter(i => i.type === 'line');
   let h = '';
   const colored = sel.filter(i => i.type !== 'image' && !(i.type === 'shape' && i.kind === 'sticky'));
-  if (colored.length) h += section('Color', INK.map(v => swatch('data-prop', 'color', v, colored[0].color)).join(''));
+  if (colored.length) h += section('Color', colorRow('data-prop', 'color', INK, colored[0].color));
   if (norm.length) {
-    h += section('Fill', FILLS.map(v => swatch('data-prop', 'fill', v, norm[0].fill)).join(''));
+    h += section('Fill', colorRow('data-prop', 'fill', FILLS, norm[0].fill));
     if (norm.length === sel.length) h += section('Shape', SHAPES.map(([k, n, ic]) => shapeBtn('data-prop', k, norm[0].kind, n, ic)).join(''));
   }
-  if (sticky.length) h += section('Note color', STICKY.map(v => swatch('data-prop', 'stickyfill', v, sticky[0].fill)).join(''));
+  if (sticky.length) h += section('Note color', colorRow('data-prop', 'stickyfill', STICKY, sticky[0].fill));
   const texty = sel.find(i => ['text', 'shape', 'table', 'line'].includes(i.type));
   if (texty) h += section('Text size', chip('A−', 'data-act="fs-"') + `<span class="chip">${Math.round(texty.fs || (texty.type === 'line' ? 14 : 16))}</span>` + chip('A+', 'data-act="fs+"'));
   if (lines.length) {
@@ -1727,12 +2001,19 @@ function selectionProps() {
   if (sel.length === 1 && first.type === 'table')
     h += section('Table', chip('+ Row', 'data-act="row+"') + chip('+ Column', 'data-act="col+"') + chip('− Row', 'data-act="row-"') + chip('− Column', 'data-act="col-"') + chip('Header', 'data-act="hdr"', !!first.hdr));
   if (sel.length === 1 && editable(first) && !editing && first.type !== 'line') h += section('Edit', chip('Edit text', 'data-act="edit"'));
-  h += section('Arrange', chip('Copy', 'data-act="copy"') + chip('Duplicate', 'data-act="dup"') + chip('Front', 'data-act="front"') + chip('Back', 'data-act="back"') + chip('Lock', 'data-act="lock"') + chip('Delete', 'data-act="del"', false, ' danger'));
+  if (sel.every(i => i.type === 'image'))
+    h += section('Picture', chip('⟲ Rotate', 'data-act="rotl"') + chip('⟳ Rotate', 'data-act="rotr"') + (sel.length === 1 ? chip('Crop', 'data-act="crop"') : ''));
+  h += section('Arrange', chip('Copy', 'data-act="copy"') + chip('Cut', 'data-act="cut"') + chip('Duplicate', 'data-act="dup"') + chip('Front', 'data-act="front"') + chip('Back', 'data-act="back"') + chip('Lock', 'data-act="lock"') + chip('Delete', 'data-act="del"', false, ' danger'));
   return h;
 }
 $('#subbar').addEventListener('mousedown', e => e.preventDefault()); // keep text editor focused
+let pickTarget = null;
 $('#subbar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pick) {
+    pickTarget = { kind: b.dataset.pick, key: b.dataset.key };
+    const ci = $('#colorInput'); ci.value = /^#[0-9a-f]{6}$/i.test(b.dataset.cur) ? b.dataset.cur : '#3157d5'; ci.click(); return;
+  }
   if (b.dataset.set) {
     const key = b.dataset.set; let v = b.dataset.v; if (NUMERIC.has(key)) v = +v;
     prefs[key] = v; savePrefs(); updateSubbar(); updateDots(); requestRender(); return;
@@ -1742,13 +2023,28 @@ $('#subbar').addEventListener('click', e => {
   if (a === 'fs+' || a === 'fs-') return applyProp('fs', a === 'fs+' ? 1 : -1);
   if (a === 'tfs+' || a === 'tfs-') { prefs.textSize = stepFs(prefs.textSize, a === 'tfs+' ? 1 : -1); savePrefs(); return updateSubbar(); }
   if (a === 'dup') return duplicate();
-  if (a === 'copy') { const c = copyData(); if (c) { rememberClip(c); navigator.clipboard?.writeText(c.human).catch(() => {}); toast('Copied — use Paste on any board', 1800); } return; }
+  if (a === 'copy') {
+    const c = copyData(); if (!c) return;
+    rememberClip(c);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.human).catch(() => {});
+    toast('Copied — tap Paste on any board', 1800); return;
+  }
+  if (a === 'cut') { const c = copyData(); if (!c) return; rememberClip(c); deleteSelection(); toast('Cut — tap Paste to put it back', 1800); return; }
   if (a === 'front' || a === 'back') return reorder(a === 'front');
   if (a === 'del') return deleteSelection();
-  if (a === 'lock') { pushUndo(); for (const it of selItems()) it.locked = 1; selection.clear(); changed(); syncMenu(); toast('Locked — unlock from the ⋯ menu', 2000); return; }
+  if (a === 'lock') { pushUndo(); for (const it of selItems()) it.locked = 1; selection.clear(); changed(); syncMenu(); toast('Locked — press and hold it for 3 s to unlock', 2200); return; }
   if (a === 'edit') { const it = selItems()[0]; if (it) startEdit(it, null); return; }
+  if (a === 'rotl' || a === 'rotr') return rotateImages(a === 'rotr' ? 1 : -1);
+  if (a === 'crop') { const it = selItems()[0]; if (it && it.type === 'image') cropImage(it); return; }
   if (a === 'label') { const it = selItems().find(i => i.type === 'line'); if (it) { selection = new Set([it.id]); startEdit(it, null); } return; }
   tableOp(a);
+});
+$('#colorInput').addEventListener('change', e => {
+  const v = e.target.value.toLowerCase(); if (!pickTarget) return;
+  prefs.customColors = [v].concat((prefs.customColors || []).filter(c => c !== v)).slice(0, 6);
+  if (pickTarget.kind === 'set') { prefs[pickTarget.key] = v; savePrefs(); updateSubbar(); updateDots(); }
+  else { savePrefs(); applyProp(pickTarget.key, v); }
+  pickTarget = null;
 });
 $('#toolbar').addEventListener('mousedown', e => e.preventDefault());
 $('#toolbar').addEventListener('click', e => { const b = e.target.closest('.tool'); if (b) setTool(b.dataset.tool); });
@@ -1789,7 +2085,7 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ') { if (!spaceDown) { spaceDown = true; cv.className = 'c-hand'; } e.preventDefault(); return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
-  if (mod && k === 'a') { e.preventDefault(); setTool('select'); selection = new Set(items.filter(i => !i.locked).map(i => i.id)); updateSubbar(); requestRender(); return; }
+  if (mod && k === 'a') { e.preventDefault(); setTool('select'); if (tool !== 'lasso') setTool('select'); selection = new Set(items.filter(i => !i.locked).map(i => i.id)); updateSubbar(); requestRender(); return; }
   if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
   if (mod && k === '0') { e.preventDefault(); zoomTo(1); return; }
   if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(1.25); return; }
@@ -1806,7 +2102,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.shiftKey && k === '!') { fitAll(); return; }
   if (k === 'd' && e.shiftKey) { $('#btnTheme').click(); return; }
-  const map = { v: 'select', h: 'hand', p: 'pen', m: 'highlighter', e: 'eraser', t: 'text', n: 'sticky', r: 'shape', l: 'connector', i: 'image' };
+  const map = { v: 'select', o: 'lasso', h: 'hand', p: 'pen', m: 'highlighter', e: 'eraser', t: 'text', n: 'sticky', r: 'shape', l: 'connector', i: 'image' };
   if (map[k]) setTool(map[k]);
   if (k === 'b') toggleDrawer();
 });
@@ -1939,9 +2235,28 @@ $('#boardList').addEventListener('click', async e => {
     entry.name = name; renderBoardList();
   } else { await openBoard(id); closeDrawer(); }
 });
-async function newBoard(meta) {
+// Boards opened automatically at startup are "scratch" boards: if you never put anything on them,
+// they are removed quietly instead of piling up in the list.
+const autoIds = () => { try { return JSON.parse(localStorage.getItem('jn-auto') || '[]'); } catch { return []; } };
+const setAutoIds = a => { try { localStorage.setItem('jn-auto', JSON.stringify(a.slice(-50))); } catch {} };
+async function dropIfUntouched(id) {
+  if (!autoIds().includes(id)) return false;
+  setAutoIds(autoIds().filter(x => x !== id));
+  try {
+    const b = await store.get(id);
+    if ((b.items || []).length) return false;
+    await store.del(id); boardsList = boardsList.filter(x => x.id !== id); return true;
+  } catch { return false; }
+}
+function lastNewBoardMeta() {
+  let last = {}; try { last = JSON.parse(localStorage.getItem('jn-newboard') || '{}'); } catch {}
+  const size = PAGE_SIZES[last.size] ? last.size : 'infinite';
+  return { paper: PAPERS[last.paper] ? last.paper : 'auto', page: size === 'infinite' ? { size } : { size, landscape: !!last.landscape, count: 1 }, bg: size === 'infinite' ? 'dots' : 'lines' };
+}
+async function newBoard(meta, auto) {
   const b = await store.create(meta);
   boardsList.unshift({ id: b.id, name: b.name, updatedAt: b.updatedAt });
+  if (auto) setAutoIds(autoIds().concat(b.id));
   await openBoard(b.id);
 }
 // New board: name, paper colour and page size
@@ -1979,8 +2294,10 @@ $('#btnNewBoard').addEventListener('click', async () => {
 async function openBoard(id, skipFlush) {
   commitEdit();
   if (!skipFlush && dirty && board) await save();
+  const prev = board && board.id !== id && !items.length ? board.id : null;
   let b;
   try { b = await store.get(id); } catch (err) { toast('Couldn’t open board: ' + err.message, 4000); return; }
+  if (prev) dropIfUntouched(prev).then(gone => { if (gone) renderBoardList(); });
   board = boardMeta(b); updateInk();
   items = normalize(b.items || []); index();
   selection.clear(); undoStack.length = 0; redoStack.length = 0; updateUndo(); dirty = false;
@@ -2007,6 +2324,7 @@ $('#boardName').addEventListener('click', async () => {
   const name = await promptDialog('Rename board', board.name); if (!name) return;
   board.name = name; $('#boardName').textContent = name; document.title = name + ' — jasNotes';
   const e = boardsList.find(x => x.id === board.id); if (e) e.name = name;
+  setAutoIds(autoIds().filter(x => x !== board.id)); // a named board is a keeper
   markDirty(); renderBoardList();
 });
 
@@ -2066,11 +2384,15 @@ function syncMenu() {
     const paged = board.page.size !== 'infinite';
     $('#orientSeg').hidden = !paged;
     $$('#orientSeg button').forEach(b => b.classList.toggle('on', +b.dataset.o === +!!board.page.landscape));
-    $('#exportPdfBtn').hidden = !paged;
     $('#removePageBtn').hidden = !paged || board.page.count < 2;
+    $('#fitPageBtn').hidden = !paged;
   }
   $('#signInMenu').hidden = !!account;
+  $$('#startupSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === prefs.startup));
+  $$('#penBtnSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === prefs.penButton));
 }
+$('#startupSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.startup = b.dataset.s; savePrefs(); syncMenu(); });
+$('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
 $('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
 $('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); updatePenPill(); });
 $('#penTimeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penTimeout = +b.dataset.sec; savePrefs(); syncMenu(); });
@@ -2099,8 +2421,11 @@ $('#moreMenu').addEventListener('click', e => {
   closePopups();
   if (a.dataset.act === 'fit') fitAll();
   if (a.dataset.act === 'export') exportPNG();
-  if (a.dataset.act === 'exportpdf') exportPDF();
-  if (a.dataset.act === 'removepage' && board && board.page.count > 1) { board.page.count--; markDirty(); requestRender(); syncMenu(); toast('Removed the last page (anything drawn there is kept)', 2500); }
+  if (a.dataset.act === 'exportpdf') exportPDFDialog();
+  if (a.dataset.act === 'removepage') removePageInView();
+  if (a.dataset.act === 'fitpage') fitContentToPages();
+  if (a.dataset.act === 'zoom100') zoomTo(1);
+  if (a.dataset.act === 'pentest') penButtonTest();
   if (a.dataset.act === 'signin') goSignIn();
   if (a.dataset.act === 'help') showHelp();
   if (a.dataset.act === 'pdf') $('#pdfInput').click();
@@ -2145,30 +2470,67 @@ function waitForImages(list) {
     r.img.addEventListener('load', res, { once: true }); r.img.addEventListener('error', res, { once: true });
   })));
 }
-// Page boards export as a real PDF at the chosen paper size (each page is an image at ~144 dpi).
-async function exportPDF() {
-  const G = pageGeom(); if (!G) return;
+// PDF export. Page boards export page for page. Infinite boards are scaled onto a standard
+// paper size: either fitted to the page width (as many pages as needed) or onto one page.
+function pdfPageSpecs(opt) {
+  const G = pageGeom();
+  if (G) return Array.from({ length: G.count }, (_, i) => { const r = pageRect(i, G); return { wPt: G.w, hPt: G.h, z: 1, camX: r.x, camY: r.y, rect: r }; });
+  let [w, h] = PAGE_SIZES[opt.size]; if (opt.landscape) [w, h] = [h, w];
+  const B = unionBBox(items), m = 36;
+  const spec = (k, camX, camY) => ({ wPt: w, hPt: h, z: k, camX, camY, rect: { x: camX, y: camY, w: w / k, h: h / k } });
+  if (opt.fit === 'one') {
+    const k = Math.min((w - 2 * m) / B.w, (h - 2 * m) / B.h, 2);
+    return [spec(k, B.x + B.w / 2 - w / 2 / k, B.y + B.h / 2 - h / 2 / k)];
+  }
+  const k = Math.min((w - 2 * m) / B.w, 2), stepH = (h - 2 * m) / k;
+  const n = Math.min(300, Math.max(1, Math.ceil(B.h / stepH)));
+  return Array.from({ length: n }, (_, i) => spec(k, B.x - m / k, B.y + i * stepH - m / k));
+}
+async function exportPDFDialog() {
+  if (pageGeom()) return exportPDF({});
+  if (!items.length) return toast('Nothing to export yet');
+  const last = (() => { try { return JSON.parse(localStorage.getItem('jn-pdfexport') || '{}'); } catch { return {}; } })();
+  const opt = await openDialog(`<h2>Export PDF</h2><p class="muted" style="margin:0">This board is an endless canvas, so it will be scaled to fit a standard paper size.</p>
+    <div style="display:flex;gap:8px"><select id="exSize" class="select">${Object.entries(PAGE_SIZES).map(([k, v]) => `<option value="${k}"${k === (last.size || 'letter') ? ' selected' : ''}>${v[2]}</option>`).join('')}</select>
+    <div class="seg" id="exOrient" style="padding:0;flex:1"><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div></div>
+    <div class="seg" id="exFit" style="padding:0"><button data-f="width">Fit width (more pages)</button><button data-f="one">Fit on one page</button></div>
+    <div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Export</button></div>`, (card, close) => {
+    let land = !!last.landscape, fit = last.fit || 'width';
+    const sync = () => {
+      card.querySelectorAll('#exOrient button').forEach(b => b.classList.toggle('on', +b.dataset.o === +land));
+      card.querySelectorAll('#exFit button').forEach(b => b.classList.toggle('on', b.dataset.f === fit));
+    };
+    sync();
+    card.querySelector('#exOrient').onclick = e => { const b = e.target.closest('button'); if (b) { land = b.dataset.o === '1'; sync(); } };
+    card.querySelector('#exFit').onclick = e => { const b = e.target.closest('button'); if (b) { fit = b.dataset.f; sync(); } };
+    card.querySelector('[data-x]').onclick = () => close(null);
+    card.querySelector('[data-ok]').onclick = () => close({ size: card.querySelector('#exSize').value, landscape: land, fit });
+  });
+  if (!opt) return;
+  try { localStorage.setItem('jn-pdfexport', JSON.stringify(opt)); } catch {}
+  exportPDF(opt);
+}
+async function exportPDF(opt) {
   commitEdit();
   await waitForImages(items);
-  const scale = 2, pages = [];
+  const specs = pdfPageSpecs(opt), scale = 2, pages = [];
   const saved = { W, H, dpr, x: cam.x, y: cam.y, z: cam.z };
   toast('Making PDF…', 60000);
   exporting = true;
   try {
-    for (let i = 0; i < G.count; i++) {
-      const r = pageRect(i, G);
-      const c = document.createElement('canvas'); c.width = Math.round(G.w * scale); c.height = Math.round(G.h * scale);
+    for (const sp of specs) {
+      const c = document.createElement('canvas'); c.width = Math.round(sp.wPt * scale); c.height = Math.round(sp.hPt * scale);
       const x = c.getContext('2d');
-      // draw this page through the normal renderer, with the camera parked on the page
-      W = G.w; H = G.h; dpr = scale; cam.x = r.x; cam.y = r.y; cam.z = 1;
+      // draw through the normal renderer, with the camera parked on this page
+      W = sp.wPt; H = sp.hPt; dpr = scale; cam.x = sp.camX; cam.y = sp.camY; cam.z = sp.z;
       asExported(bgColor => {
         x.setTransform(scale, 0, 0, scale, 0, 0); x.fillStyle = bgColor; x.fillRect(0, 0, W, H);
         drawPattern(x, { x: 0, y: 0, w: W, h: H });
         setWorld(x);
-        for (const it of items) if (inter(bbox(it), r)) drawItem(x, it);
+        for (const it of items) if (inter(bbox(it), sp.rect)) drawItem(x, it);
       });
       const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
-      pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: c.width, ph: c.height, wPt: G.w, hPt: G.h });
+      pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: c.width, ph: c.height, wPt: sp.wPt, hPt: sp.hPt });
     }
   } finally { W = saved.W; H = saved.H; dpr = saved.dpr; cam.x = saved.x; cam.y = saved.y; cam.z = saved.z; exporting = false; requestRender(); }
   download(buildPdf(pages), '.pdf');
@@ -2199,16 +2561,21 @@ function showHelp() {
     ['Pen / Apple Pencil / S-Pen', 'Pressure-sensitive ink. While you’re using the pen, fingers pan & zoom so your palm won’t draw; a few seconds after you put it down, fingers draw again. Tap the “Pen mode” pill to end it straight away, or change it under ⋯ → Fingers.'],
     ['PDFs', 'Import from ⋯ → Import PDF, the picture button, or drag a PDF onto the board. Pages are locked so you can write on them; unlock from the ⋯ menu.'],
     ['Dark mode', 'The moon button switches the app theme; ⋯ → Theme → Auto follows your device. Boards on Auto paper follow the theme; exports of Auto paper come out white.'],
+    ['Lasso (O)', 'Draw a loop around strokes, text or shapes to select them, then drag inside the selection to move it or use the corner handles to resize.'],
+    ['Fountain pen', 'Pen → Fountain: lines get thick and thin with the stroke direction (and pressure), like a real nib.'],
+    ['Any colour', 'The rainbow swatch opens a full colour picker; colours you pick are kept in the row.'],
+    ['Locked pictures & PDF pages', 'Press and hold for 3 seconds (with the select or lasso tool, or a finger) to unlock one.'],
+    ['Pictures', 'Select a picture to rotate or crop it.'],
     ['Paper & pages', 'Pick paper colour and size when creating a board, or change it under ⋯ → Paper. Page sizes (Letter, A4, …) show real pages with “+ Add page”, and export as a PDF.'],
     ['Erase with the pen', 'Hold the S-Pen side button, or flip a pen that has an eraser end.'],
     ['Two fingers', 'Pinch to zoom, drag to pan, quick two-finger tap to undo.'],
     ['Flowcharts', 'Pick a shape (R), tap to place it and type its label. Select a shape and tap a blue + to add the next connected step, or drag from + to another shape.'],
     ['Connectors (L)', 'Drag from one shape to another — the arrow stays attached when you move shapes. Drag an arrow’s end dot to re-attach it.'],
     ['Tables', 'Insert from the toolbar, or paste cells copied from Excel / Google Sheets / a web page. Double-tap a cell to edit; Tab and Enter move between cells.'],
-    ['Pictures', 'Insert, paste, or drag a picture onto the board.'],
+    ['Adding pictures', 'Insert, paste, or drag a picture onto the board. On page boards pictures and PDFs are scaled to fit the page.'],
     ['Text', 'Double-tap empty space (or use T) to start typing anywhere. Paste plain text to drop it on the board.'],
   ];
-  const keys = [['V', 'Select'], ['H / Space', 'Pan'], ['P', 'Pen'], ['M', 'Highlighter'], ['E', 'Eraser'], ['T', 'Text'], ['N', 'Sticky note'], ['R', 'Shapes'], ['L', 'Connector'], ['I', 'Picture'], ['B', 'Boards'], ['Shift D', 'Dark / light mode'], ['Ctrl/⌘ Z · Shift Z', 'Undo · Redo'], ['Ctrl/⌘ D', 'Duplicate'], ['Ctrl/⌘ 0', 'Zoom 100%'], ['Shift 1', 'Zoom to fit'], ['Delete', 'Delete selection'], ['Enter', 'Edit selected text']];
+  const keys = [['V', 'Select'], ['O', 'Lasso'], ['H / Space', 'Pan'], ['P', 'Pen'], ['M', 'Highlighter'], ['E', 'Eraser'], ['T', 'Text'], ['N', 'Sticky note'], ['R', 'Shapes'], ['L', 'Connector'], ['I', 'Picture'], ['B', 'Boards'], ['Shift D', 'Dark / light mode'], ['Ctrl/⌘ Z · Shift Z', 'Undo · Redo'], ['Ctrl/⌘ D', 'Duplicate'], ['Ctrl/⌘ 0', 'Zoom 100%'], ['Shift 1', 'Zoom to fit'], ['Delete', 'Delete selection'], ['Enter', 'Edit selected text']];
   openDialog(`<h2>Tips</h2><table>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="muted">${r[1]}</td></tr>`).join('')}</table><h2>Keyboard</h2><table>${keys.map(k => `<tr><td><kbd>${k[0]}</kbd></td><td>${k[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn primary" data-ok>Got it</button></div>`,
     (card, close) => { card.querySelector('[data-ok]').onclick = () => close(true); });
 }
@@ -2269,11 +2636,17 @@ async function init() {
     if (store.local) { toast('This browser is blocking storage (private mode?) — boards won’t be kept', 5000); }
     else throw err;
   }
+  for (const aid of autoIds()) if (boardsList.find(b => b.id === aid)) await dropIfUntouched(aid);
   let id = localStorage.getItem('jn-last');
   if (!boardsList.find(b => b.id === id)) id = boardsList[0] && boardsList[0].id;
-  if (id) await openBoard(id); else await newBoard({ name: 'My first board' });
+  if (prefs.startup === 'new' || !id) {
+    const now = new Date();
+    const name = 'Notes ' + now.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    await newBoard({ name, ...lastNewBoardMeta() }, true);
+  } else await openBoard(id);
+  renderBoardList();
   if (!account && !prefs.welcomed) { prefs.welcomed = true; savePrefs(); showWelcome(); }
-  setTool(['select', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
+  setTool(['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 init();
