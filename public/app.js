@@ -404,7 +404,12 @@ function bbox(it) {
       if (lab) { const u = unionRect(b, lab.b); return u; }
       return b;
     }
-    default: return { x: it.x, y: it.y, w: it.w, h: it.h };
+    default: {
+      if (!it.ang) return { x: it.x, y: it.y, w: it.w, h: it.h };
+      const a = it.ang * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+      const w = it.w * c + it.h * s, h = it.w * s + it.h * c;
+      return { x: it.x + it.w / 2 - w / 2, y: it.y + it.h / 2 - h / 2, w, h };
+    }
   }
 }
 function unionRect(a, b) { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; }
@@ -556,6 +561,11 @@ function drawLine(c, it) {
   c.restore();
 }
 function drawItem(c, it) {
+  if (it.ang && (it.type === 'image' || it.type === 'shape')) {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    c.save(); c.translate(cx, cy); c.rotate(it.ang * Math.PI / 180); c.translate(-cx, -cy);
+    try { return it.type === 'image' ? drawImageItem(c, it) : drawShape(c, it); } finally { c.restore(); }
+  }
   switch (it.type) {
     case 'stroke': return drawStroke(c, it);
     case 'shape': return drawShape(c, it);
@@ -690,7 +700,13 @@ function lineEnds() {
   const it = sel[0], P = linePts(it), a = toScreen(P[0].x, P[0].y), b = toScreen(P[P.length - 1].x, P[P.length - 1].y);
   return [{ end: 'a', it, ...a }, { end: 'b', it, ...b }];
 }
+function rotHandle() {
+  const B = handleBox(); if (!B || (tool !== 'select' && tool !== 'lasso')) return null;
+  const a = toScreen(B.x + B.w / 2, B.y);
+  return { x: a.x, y: a.y - 56, base: a.y };
+}
 const near = (sp, h, r) => Math.hypot(sp.x - h.x, sp.y - h.y) <= r;
+function hitRotate(sp, pt) { const h = rotHandle(); return h && near(sp, h, pt === 'touch' ? 20 : 14) ? h : null; }
 const hitR = t => (t === 'touch' ? 22 : 12);
 function hitHandle(sp, pt) { const B = handleBox(); if (!B) return null; const hs = handlesOf(B); for (let i = 0; i < 4; i++) if (near(sp, hs[i], hitR(pt))) return i; return null; }
 function hitQuick(sp, pt) { return quickTargets().find(q => near(sp, q, hitR(pt))) || null; }
@@ -727,9 +743,25 @@ function drawOverlay() {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.lineWidth = 1.5;
   const B = handleBox();
-  if (B && !(gesture && gesture.kind === 'move')) {
+  if (B && !(gesture && (gesture.kind === 'move' || gesture.kind === 'rotate'))) {
+    const rh = rotHandle();
+    if (rh) {
+      c.beginPath(); c.moveTo(rh.x, rh.base); c.lineTo(rh.x, rh.y + 12); c.stroke();
+      c.fillStyle = paper(); c.beginPath(); c.arc(rh.x, rh.y, 12, 0, Math.PI * 2); c.fill(); c.stroke();
+      // two curved arrows inside the circle
+      for (const a0 of [-2.6, 0.55]) {
+        c.beginPath(); c.arc(rh.x, rh.y, 6.5, a0, a0 + 2.1); c.stroke();
+        const ax = rh.x + 6.5 * Math.cos(a0 + 2.1), ay = rh.y + 6.5 * Math.sin(a0 + 2.1), t = a0 + 2.1 + Math.PI / 2;
+        c.beginPath(); c.moveTo(ax + 3 * Math.cos(t - 2.4), ay + 3 * Math.sin(t - 2.4)); c.lineTo(ax, ay); c.lineTo(ax + 3 * Math.cos(t + 2.6), ay + 3 * Math.sin(t + 2.6)); c.stroke();
+      }
+    }
     if (sel.length > 1) { const a = toScreen(B.x, B.y); c.setLineDash([4, 4]); c.strokeRect(a.x - 4, a.y - 4, B.w * z + 8, B.h * z + 8); c.setLineDash([]); }
     for (const h of handlesOf(B)) { c.fillStyle = paper(); c.fillRect(h.x - 5, h.y - 5, 10, 10); c.strokeRect(h.x - 5, h.y - 5, 10, 10); }
+  }
+  if (gesture && gesture.kind === 'rotate' && gesture.label) { // live angle readout
+    const g = gesture.label; c.font = font(13, true); const tw = c.measureText(g.text).width;
+    c.fillStyle = acc; const p = new Path2D(); roundRectPath(p, g.x - tw / 2 - 8, g.y - 34, tw + 16, 24, 12); c.fill(p);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(g.text, g.x, g.y - 22);
   }
   for (const h of lineEnds()) { c.fillStyle = paper(); c.beginPath(); c.arc(h.x, h.y, 6, 0, Math.PI * 2); c.fill(); c.stroke(); }
   if (!gesture) for (const q of quickTargets()) {
@@ -998,6 +1030,48 @@ function moveGesture(e) {
   };
 }
 
+// Rotate the selection around its centre. Ink, arrows and pictures/shapes turn; text and tables
+// keep reading upright and just swing around the centre. Snaps to 0/90/180/270°; Shift = 15° steps.
+function rotateFrom(it, o, cx, cy, deg) {
+  const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const rot = (x, y) => [rd(cx + (x - cx) * cs - (y - cy) * sn), rd(cy + (x - cx) * sn + (y - cy) * cs)];
+  if (it.type === 'stroke') it.pts = o.pts.map(p => [...rot(p[0], p[1]), p[2]]);
+  else if (it.type === 'line') {
+    it.a = o.a.id ? o.a : (([x, y]) => ({ x, y }))(rot(o.a.x, o.a.y));
+    it.b = o.b.id ? o.b : (([x, y]) => ({ x, y }))(rot(o.b.x, o.b.y));
+  } else {
+    const ob = bbox(o), [nx, ny] = rot(ob.x + ob.w / 2, ob.y + ob.h / 2);
+    if (it.type === 'image' || it.type === 'shape') {
+      it.x = rd(nx - o.w / 2); it.y = rd(ny - o.h / 2);
+      let ang = (((o.ang || 0) + deg) % 360 + 540) % 360 - 180;
+      ang = Math.round(ang * 10) / 10; if (Math.abs(ang) < 0.05) delete it.ang; else it.ang = ang;
+    } else { it.x = rd(o.x + nx - (ob.x + ob.w / 2)); it.y = rd(o.y + ny - (ob.y + ob.h / 2)); }
+  }
+}
+function rotateGesture(e) {
+  const sel = selItems(), B = selBBox(), cx = B.x + B.w / 2, cy = B.y + B.h / 2;
+  const orig = new Map(sel.map(it => [it.id, clone(it)]));
+  const ang = ev => { const w = evWorld(ev); return Math.atan2(w.y - cy, w.x - cx) * 180 / Math.PI; };
+  const a0 = ang(e); let moved = false;
+  const g = {
+    pid: e.pointerId, kind: 'rotate', touch: e.pointerType === 'touch', label: null,
+    move(ev) {
+      let d = ang(ev) - a0;
+      d = ((d % 360) + 540) % 360 - 180;
+      if (ev.shiftKey) d = Math.round(d / 15) * 15;
+      else { const sn = Math.round(d / 90) * 90; if (Math.abs(d - sn) < 5) d = sn; }
+      if (!moved && Math.abs(d) < 0.5) return;
+      if (!moved) { pushUndo(); moved = true; }
+      for (const it of sel) rotateFrom(it, orig.get(it.id), cx, cy, d);
+      g.label = { x: ev.clientX, y: ev.clientY, text: `${Math.round(d)}°` };
+      requestRender();
+    },
+    up() { g.label = null; if (moved) changed(); else requestRender(); },
+    cancel() { for (const it of sel) Object.assign(it, orig.get(it.id)); if (moved) undoStack.pop(); g.label = null; requestRender(); },
+  };
+  return g;
+}
+
 function resizeGesture(e, hi) {
   const sel = selItems(), B = selBBox();
   const single = sel.length === 1;
@@ -1087,6 +1161,7 @@ function lassoToolDown(e, wp) {
   // with something selected, drag inside the selection (or its handles) to move / resize it
   if (selection.size) {
     const sp = { x: e.clientX, y: e.clientY };
+    if (hitRotate(sp, e.pointerType)) return rotateGesture(e);
     const h = hitHandle(sp, e.pointerType); if (h != null) return resizeGesture(e, h);
     const B = selBBox();
     if (B && contains(B, wp, 6 / cam.z)) return moveGesture(e);
@@ -1099,6 +1174,7 @@ function selectGesture(e, wp) {
   const sp = { x: e.clientX, y: e.clientY };
   const q = hitQuick(sp, e.pointerType); if (q) return quickGesture(e, q);
   const end = hitEnd(sp, e.pointerType); if (end) return endpointGesture(e, end);
+  if (hitRotate(sp, e.pointerType)) return rotateGesture(e);
   const h = hitHandle(sp, e.pointerType); if (h != null) return resizeGesture(e, h);
   const it = hitItem(wp, e.pointerType);
   const now = Date.now();
@@ -1406,11 +1482,12 @@ addEventListener('blur', () => { spaceDown = false; if (gesture) { gesture.cance
 
 function updateHover(e) {
   const sp = { x: e.clientX, y: e.clientY };
-  if (tool === 'select') {
+  if (tool === 'select' || tool === 'lasso') {
     let cls = '';
     const h = hitHandle(sp, e.pointerType);
     if (h != null) cls = h % 2 === 0 ? 'c-nwse' : 'c-nesw';
     else if (hitQuick(sp, e.pointerType) || hitEnd(sp, e.pointerType)) cls = 'c-cross';
+    else if (hitRotate(sp, e.pointerType)) cls = 'c-rotate';
     else if (hitItem(toWorld(sp.x, sp.y), e.pointerType)) cls = 'c-move';
     if (spaceDown) cls = 'c-hand';
     if (cv.className !== cls) cv.className = cls;
@@ -2566,6 +2643,7 @@ function showHelp() {
     ['Any colour', 'The rainbow swatch opens a full colour picker; colours you pick are kept in the row.'],
     ['Locked pictures & PDF pages', 'Press and hold for 3 seconds (with the select or lasso tool, or a finger) to unlock one.'],
     ['Pictures', 'Select a picture to rotate or crop it.'],
+    ['Rotate anything', 'Drag the round handle above any selection to turn it; it clicks into place at 0°, 90°, 180° and 270° (hold Shift for 15° steps).'],
     ['Paper & pages', 'Pick paper colour and size when creating a board, or change it under ⋯ → Paper. Page sizes (Letter, A4, …) show real pages with “+ Add page”, and export as a PDF.'],
     ['Erase with the pen', 'Hold the S-Pen side button, or flip a pen that has an eraser end.'],
     ['Two fingers', 'Pinch to zoom, drag to pan, quick two-finger tap to undo.'],
@@ -2652,5 +2730,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox };
 })();

@@ -37,7 +37,7 @@ input, textarea { font: inherit; color: inherit; }
 #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; display: block; }
 #cv.c-hand { cursor: grab; } #cv.c-grabbing { cursor: grabbing; }
 #cv.c-cross { cursor: crosshair; } #cv.c-text { cursor: text; }
-#cv.c-move { cursor: move; } #cv.c-nwse { cursor: nwse-resize; } #cv.c-nesw { cursor: nesw-resize; }
+#cv.c-move { cursor: move; } #cv.c-rotate { cursor: grab; } #cv.c-nwse { cursor: nwse-resize; } #cv.c-nesw { cursor: nesw-resize; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
 

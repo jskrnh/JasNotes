@@ -14,7 +14,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
 - **Text and sticky notes** — double-tap empty space to start typing anywhere.
 - **Tables** — insert any size, or paste cells straight from Excel, Google Sheets or a web page. Tab / Enter move between cells.
-- **Pictures** — insert, paste or drag in; rotate and crop. Large phone photos are shrunk before upload; on page boards pictures and PDFs are scaled to fit the page.
+- **Pictures** — insert, paste or drag in; rotate (free rotation handle on any selection) and crop. Large phone photos are shrunk before upload; on page boards pictures and PDFs are scaled to fit the page.
 - **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere", no public sign-up by default. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.
 - **Your storage** — every board and picture lives in one folder on your server.
 - Undo/redo, copy/paste between boards, export to PNG (and PDF for page boards), autosave with offline retry, conflict handling when two devices edit the same board.

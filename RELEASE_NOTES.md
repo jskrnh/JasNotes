@@ -9,6 +9,7 @@
 - **Fountain pen** — Pen → Fountain. Lines go thick and thin with the stroke direction, like a real nib, and still respond to pressure.
 - **Lasso select** — new tool under the arrow (shortcut O). Draw a loop around things to select them; drag inside the selection to move it, or use the corner handles to resize.
 - **Crop and rotate pictures** — select a picture: ⟲ / ⟳ rotate by 90°, Crop opens a crop box with corner handles. "Whole picture" undoes a crop.
+- **Rotation handle** — like Samsung Notes: drag the round handle above any selection to turn it. Ink, arrows, pictures and shapes turn freely and click into place at 0°, 90°, 180° and 270° (Shift for 15° steps); text and tables stay upright and swing with the group. A live angle readout shows while you turn.
 - **Hold to unlock** — press and hold a locked picture or PDF page for 3 seconds (select or lasso tool, or a finger) to unlock it. A ring shows the progress.
 - **Remove any page** — ⋯ → Remove this page… removes the page in the middle of the screen and everything on it; pages below move up. Undo brings it back. Pages are now numbered.
 - **New board on startup** — opening jasNotes starts a fresh board using your last paper and size. If you don't put anything on it, it's cleaned up automatically. ⋯ → When jasNotes opens → Last board switches back to the old behaviour.
