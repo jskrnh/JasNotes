@@ -2718,8 +2718,16 @@ function updateSubbar() {
     case 'select': case 'lasso':
       if (selection.size) h = selectionProps(); break;
   }
+  if (optsTucked && !((tool === 'select' || tool === 'lasso') && selection.size)) h = '';
   sb.innerHTML = h; sb.hidden = !h;
 }
+// Touching the page tucks the tool options (and an expanded toolbar) away; tapping the tool brings them back.
+let optsTucked = false;
+cv.addEventListener('pointerdown', () => {
+  const bar = $('#toolbar');
+  if (bar.classList.contains('expanded')) { bar.classList.remove('expanded'); fitToolbar(); }
+  if (!optsTucked && !$('#subbar').hidden) { optsTucked = true; $('#colorPop').hidden = true; updateSubbar(); }
+}, true);
 function selectionProps() {
   const sel = selItems(); if (!sel.length) return '';
   const first = sel[0], shapes = sel.filter(i => i.type === 'shape');
@@ -2949,7 +2957,11 @@ applyDock();
   });
 })();
 $('#toolbar').addEventListener('mousedown', e => e.preventDefault());
-$('#toolbar').addEventListener('click', e => { const b = e.target.closest('.tool'); if (b) setTool(b.dataset.tool); });
+$('#toolbar').addEventListener('click', e => {
+  const b = e.target.closest('.tool'); if (!b || !b.dataset.tool) return;
+  if (b.dataset.tool === tool) { optsTucked = false; return updateSubbar(); } // tap the active tool to bring its options back
+  optsTucked = false; setTool(b.dataset.tool);
+});
 
 // table size picker
 (() => {
@@ -3012,7 +3024,7 @@ document.addEventListener('keydown', e => {
   if (k === 'd' && e.shiftKey) { $('#btnTheme').click(); return; }
   if (k === 'z' && !e.shiftKey) { zoomOn ? closeZoom() : openZoom(); return; }
   const map = { v: 'select', o: 'lasso', h: 'hand', p: 'pen', m: 'highlighter', e: 'eraser', t: 'text', n: 'sticky', r: 'shape', l: 'connector', i: 'image' };
-  if (map[k]) setTool(map[k]);
+  if (map[k]) { optsTucked = false; setTool(map[k]); }
   if (k === 'b') toggleDrawer();
 });
 document.addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.className = { hand: 'c-hand', text: 'c-text', select: '' }[tool] ?? 'c-cross'; } });

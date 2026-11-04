@@ -3,6 +3,13 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.6.1 — 4 November 2026
+
+### Changed
+- **Tool options tuck away while you work** — as soon as you touch the page (start writing, circle, tap empty space), the options panel for the current tool closes, and an expanded toolbar folds back up. This works for every tool. Tap the tool's button again (or switch tools) to bring the options back. Options for a selection (after a lasso or tap on an item) still appear, since those are what you'll want next.
+
+---
+
 ## v1.6.0 — 4 November 2026
 
 ### Changed
