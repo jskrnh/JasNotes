@@ -4,10 +4,11 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 
 ## What it does
 
-- **Infinite canvas** — pan and zoom forever. Dots, grid, lined or blank background per board.
+- **Start without an account** — the site opens straight into a board, saved in that browser. Sign in and those boards move to your server.
+- **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank.
 - **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
 - **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported.
-- **Dark mode** — moon button, or Auto to follow your device. Exports are always light.
+- **Dark mode** — moon button, or Auto to follow your device. Boards on Auto paper follow it.
 - **Highlighter and stroke eraser.**
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
 - **Text and sticky notes** — double-tap empty space to start typing anywhere.
@@ -15,7 +16,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Pictures** — insert, paste or drag in. Large phone photos are shrunk before upload.
 - **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere", no public sign-up by default. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.
 - **Your storage** — every board and picture lives in one folder on your server.
-- Undo/redo, copy/paste between boards, export to PNG, autosave with offline retry, conflict handling when two devices edit the same board.
+- Undo/redo, copy/paste between boards, export to PNG (and PDF for page boards), autosave with offline retry, conflict handling when two devices edit the same board.
 
 ## Deploy on TrueNAS SCALE (Dockge + Cloudflare Tunnel)
 
@@ -35,7 +36,7 @@ In TrueNAS: **Datasets** → pick your pool → **Add Dataset** → name it `jas
 4. **Deploy**.
 
 ### 4. Test on your home network first
-Open `http://<your-truenas-ip>:3080` on your laptop. The first screen asks you to **create your account** — that becomes the owner account. Draw something, add a shape and a table, reload, and check it's all still there.
+Open `http://<your-truenas-ip>:3080` on your laptop. The app opens straight into a board. Tap **☰ → Sign in**: the first time, this creates your **owner account** — do this before step 5, so nobody else can claim it. Draw something, add a shape and a table, reload, and check it's all still there.
 
 > On plain `http://` the **Paste** button and "Install app" are disabled by the browser. Ctrl/⌘+V still works. Both start working once you're on the HTTPS address in step 5.
 
@@ -44,8 +45,6 @@ Open `http://<your-truenas-ip>:3080` on your laptop. The first screen asks you t
 2. Subdomain `notes`, domain `jskrnh.xyz` (or whatever you prefer).
 3. Service: **HTTP** → `<your-truenas-ip>:3080`.
 4. Save, then open `https://notes.jskrnh.xyz` and sign in.
-
-Optional extra lock: add a **Cloudflare Access** application for that hostname (email one-time code) so nobody can even reach the login page.
 
 ### 6. Install it on your devices
 - **iPad / iPhone (Safari):** Share → **Add to Home Screen**.
@@ -64,6 +63,8 @@ The app has its own login, but you can also hide the whole site behind Cloudflar
 2. Application domain: `notes.jskrnh.xyz`. Session duration: 1 month.
 3. Policy: **Allow** → Include → **Emails** → your email address.
 4. Save. Now opening the site first asks for a one-time code sent to your email (once a month per device), then shows the jasNotes login.
+
+Without Access, visitors can still open the app and use it with boards stored in *their own* browser — nothing is saved on your server unless they sign in, and sign-up is off.
 
 ## Settings (environment variables)
 | Variable | Default | Meaning |

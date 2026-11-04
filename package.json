@@ -1,6 +1,6 @@
 {
   "name": "jasnotes",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Self-hosted infinite-canvas notes, sketching and flowcharts with pen support",
   "main": "server.js",
   "license": "MIT",

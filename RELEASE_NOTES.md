@@ -2,6 +2,26 @@
 
 **Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*
 
+## v1.2.0 — 3 November 2026
+
+### New
+- **Paper colours** — White, Ivory, Gray and Black, plus Auto (follows light/dark mode). Choose when creating a board or change any time under ⋯ → Paper. Ink stays readable: black ink shows light on black paper.
+- **Page sizes** — Letter, A4, A5, Legal, A3 and Tabloid, portrait or landscape, alongside the infinite canvas. Pages sit on a desk background with a **+ Add page** button under the last page; ⋯ → Remove last page takes one away.
+- **Export PDF** — page boards export as a real PDF at the chosen paper size, one page per page.
+- **New board dialog** — name, paper colour and size in one step; remembers your last choice.
+- **Start without signing in** — the site now opens straight into a board, like wtrline.com. Boards and pictures are saved in that browser. A welcome card explains this on the first visit.
+- **Sign in to keep it** — after signing in, boards made in that browser can be moved into your account in one tap (pictures included). Empty starter boards are cleaned up quietly. Signing out returns to browser-only mode.
+
+### Fixed
+- New page boards now open showing the first page.
+- Moving boards into an account no longer leaves picture copies behind in the browser.
+
+### Housekeeping
+- Code checked with a linter (no unused or undefined code); the test hook only loads with `?debug`.
+- README updated for the new start flow; duplicate Cloudflare Access note removed.
+
+---
+
 ## v1.1.0 — 3 November 2026
 
 ### New

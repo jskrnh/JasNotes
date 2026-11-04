@@ -90,6 +90,13 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .seg { display: flex; gap: 4px; padding: 2px 8px 6px; }
 .seg button { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 5px 0; font-size: 12px; }
 .seg button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.small-seg button { font-size: 11px; padding: 5px 0; }
+.menu-row { padding: 2px 8px 6px; }
+.select { width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 7px 8px; font-size: 13px; }
+.dialog-card .select { flex: 1; }
+.guest-only { display: none; }
+body.guest .guest-only { display: inline-block; }
+body.guest #btnPassword, body.guest #btnLogout, body.guest #btnLogoutAll { display: none; }
 .check { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; font-size: 14px; cursor: pointer; }
 .check input { margin-top: 3px; }
 .pop { position: fixed; z-index: 20; padding: 8px; }

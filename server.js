@@ -221,6 +221,14 @@ app.post('/api/password', auth, json, (req, res) => {
 });
 
 // ---------- boards ----------
+const PAPERS = ['auto', 'white', 'ivory', 'gray', 'black'];
+const PAGE_SIZES = ['letter', 'a4', 'a5', 'legal', 'a3', 'tabloid'];
+const BGS = ['dots', 'grid', 'lines', 'blank'];
+function cleanPage(p, fallback) {
+  if (!p || typeof p !== 'object') return fallback || { size: 'infinite' };
+  if (!PAGE_SIZES.includes(p.size)) return { size: 'infinite' };
+  return { size: p.size, landscape: !!p.landscape, count: Math.max(1, Math.min(500, parseInt(p.count, 10) || 1)) };
+}
 function indexFile(user) { return path.join(userDir('boards', user), 'index.json'); }
 function loadIndex(user) { return readJSON(indexFile(user), {}); }
 function saveIndex(user, idx) { writeJSON(indexFile(user), idx); }
@@ -237,7 +245,12 @@ app.post('/api/boards', auth, json, (req, res) => {
   const name = String((req.body && req.body.name) || 'Untitled').slice(0, 120);
   const id = crypto.randomBytes(8).toString('hex');
   const now = Date.now();
-  const board = { id, name, bg: (req.body && req.body.bg) || 'dots', items: [], version: 1, updatedAt: now };
+  const body = req.body || {};
+  const board = {
+    id, name, bg: BGS.includes(body.bg) ? body.bg : 'dots',
+    paper: PAPERS.includes(body.paper) ? body.paper : 'auto', page: cleanPage(body.page),
+    items: [], version: 1, updatedAt: now,
+  };
   writeJSON(boardFile(req.user, id), board);
   const idx = loadIndex(req.user);
   idx[id] = { name, created: now, updatedAt: now };
@@ -266,7 +279,9 @@ app.put('/api/boards/:id', auth, json, (req, res) => {
   const next = {
     id,
     name: String(body.name || cur.name).slice(0, 120),
-    bg: ['dots', 'grid', 'lines', 'blank'].includes(body.bg) ? body.bg : cur.bg,
+    bg: BGS.includes(body.bg) ? body.bg : cur.bg,
+    paper: PAPERS.includes(body.paper) ? body.paper : (cur.paper || 'auto'),
+    page: cleanPage(body.page, cur.page),
     items: body.items,
     version: cur.version + 1,
     updatedAt: now,

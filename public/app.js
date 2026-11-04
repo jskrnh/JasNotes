@@ -44,21 +44,37 @@ function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(pre
 
 // ---------- theme ----------
 // Stored colors never change; dark mode only changes how they are displayed. Exports always use light colors.
-let dark = false;
+// `uiDark` = app chrome theme. `dark` = the current paper is dark, so stored ink colours are shown lightened.
+let dark = false, uiDark = false, paperOverride = null;
+const PAPERS = { white: '#ffffff', ivory: '#faf5e6', gray: '#e6e7ea', black: '#17181b' };
+const PAPER_NAMES = [['auto', 'Auto'], ['white', 'White'], ['ivory', 'Ivory'], ['gray', 'Gray'], ['black', 'Black']];
+const PAGE_SIZES = { letter: [612, 792, 'Letter'], a4: [595, 842, 'A4'], a5: [420, 595, 'A5'], legal: [612, 1008, 'Legal'], a3: [842, 1191, 'A3'], tabloid: [792, 1224, 'Tabloid'] };
+const paperIsDark = (p, ui) => p === 'black' || ((!p || p === 'auto') && ui);
 const DARK_MAP = {
   '#1f2328': '#e7e6e3', '#5c6370': '#a7abb3', '#ffffff': '#26282c', '#fff': '#26282c', '#f1f3f5': '#31343a',
   '#fff3bf': '#4b4322', '#d3f9d8': '#21402a', '#d0ebff': '#1e3a52', '#e5dbff': '#362b56', '#ffe3e3': '#512b2b',
   '#c9cdd2': '#3c3f46', '#868e96': '#5f646d', '#eceae4': '#2a2b2f', '#d6d3ca': '#3a3c41',
 };
 const tc = c => (dark && typeof c === 'string' && DARK_MAP[c.toLowerCase()]) || c;
-const paper = () => dark ? PAPER_DARK : PAPER_LIGHT;
+function paper() {
+  if (paperOverride) return paperOverride;
+  const p = board && board.paper;
+  return p && PAPERS[p] ? PAPERS[p] : (uiDark ? PAPER_DARK : PAPER_LIGHT);
+}
+function updateInk() { dark = paperIsDark(board && board.paper, uiDark); requestRender(); }
+// Run `fn` drawing as it should look when exported (auto paper exports as white).
+function asExported(fn) {
+  const p = board && board.paper, was = dark;
+  dark = p === 'black'; paperOverride = p && PAPERS[p] ? PAPERS[p] : '#ffffff';
+  try { return fn(paperOverride); } finally { dark = was; paperOverride = null; }
+}
 const darkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
 function applyTheme() {
-  dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && !!(darkMQ && darkMQ.matches));
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#18191c' : '#f6f5f1';
-  if (typeof syncMenu === 'function' && board) syncMenu();
-  requestRender();
+  uiDark = prefs.theme === 'dark' || (prefs.theme === 'auto' && !!(darkMQ && darkMQ.matches));
+  document.documentElement.dataset.theme = uiDark ? 'dark' : 'light';
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = uiDark ? '#18191c' : '#f6f5f1';
+  if (board) syncMenu();
+  updateInk();
 }
 if (darkMQ) darkMQ.addEventListener('change', () => { if (prefs.theme === 'auto') applyTheme(); });
 
@@ -71,6 +87,67 @@ async function api(url, opts = {}) {
   return d;
 }
 const send = (method, url, body) => api(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+// ---------- storage ----------
+// Signed in: boards and pictures live on your server. Not signed in: they live in this
+// browser (IndexedDB) until you sign in, when they can be moved into your account.
+const idb = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('jasnotes', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('boards', { keyPath: 'id' }); r.result.createObjectStore('images'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => { dbp = null; rej(r.error); };
+  }));
+  const run = async (name, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(name, mode), req = fn(t.objectStore(name));
+      t.oncomplete = () => res(req && req.result); t.onerror = t.onabort = () => rej(t.error);
+    });
+  };
+  return {
+    get: (n, k) => run(n, 'readonly', st => st.get(k)),
+    all: n => run(n, 'readonly', st => st.getAll()),
+    keys: n => run(n, 'readonly', st => st.getAllKeys()),
+    put: (n, v, k) => run(n, 'readwrite', st => (k === undefined ? st.put(v) : st.put(v, k))),
+    del: (n, k) => run(n, 'readwrite', st => st.delete(k)),
+  };
+})();
+const notFound = () => Object.assign(new Error('Board not found'), { status: 404 });
+const browserStore = {
+  local: true,
+  async list() { return (await idb.all('boards')).map(b => ({ id: b.id, name: b.name, updatedAt: b.updatedAt })).sort((a, b) => b.updatedAt - a.updatedAt); },
+  async create(meta) {
+    const b = { id: (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 16), name: meta.name || 'Untitled', bg: meta.bg || 'dots', paper: meta.paper || 'auto', page: meta.page || { size: 'infinite' }, items: [], version: 1, updatedAt: Date.now() };
+    await idb.put('boards', b); return b;
+  },
+  async get(id) { const b = await idb.get('boards', id); if (!b) throw notFound(); return b; },
+  async put(id, p) {
+    const cur = await idb.get('boards', id); if (!cur) throw notFound();
+    const b = { id, name: p.name, bg: p.bg, paper: p.paper, page: p.page, items: p.items, version: cur.version + 1, updatedAt: Date.now() };
+    await idb.put('boards', b); return { version: b.version, updatedAt: b.updatedAt };
+  },
+  async rename(id, name) { const b = await this.get(id); b.name = name; b.updatedAt = Date.now(); await idb.put('boards', b); },
+  del: id => idb.del('boards', id),
+  async image(blob) { const key = uid() + uid(); await idb.put('images', blob, key); return 'local:' + key; },
+};
+const serverStore = {
+  local: false,
+  list: () => api('/api/boards'),
+  create: meta => send('POST', '/api/boards', meta),
+  get: id => api('/api/boards/' + id),
+  put: (id, p) => send('PUT', '/api/boards/' + id, p),
+  rename: (id, name) => send('PATCH', '/api/boards/' + id, { name }),
+  del: id => send('DELETE', '/api/boards/' + id),
+  async image(blob) {
+    const r = await fetch('/api/images', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
+    if (r.status === 401) { location.href = '/login.html'; throw new Error('signed out'); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'upload failed');
+    return d.url;
+  },
+};
+let store = browserStore, account = null;
 
 // ---------- state ----------
 let board = null;          // { id, name, bg, version }
@@ -394,7 +471,11 @@ function getImg(src) {
     r = { img: new Image(), ok: false, err: false };
     r.img.onload = () => { r.ok = true; requestRender(); };
     r.img.onerror = () => { r.err = true; requestRender(); };
-    r.img.src = src; imgCache.set(src, r);
+    imgCache.set(src, r);
+    if (src.startsWith('local:')) {
+      const fail = () => { r.err = true; requestRender(); };
+      idb.get('images', src.slice(6)).then(b => { if (b) r.img.src = URL.createObjectURL(b); else fail(); }, fail);
+    } else r.img.src = src;
   }
   return r;
 }
@@ -467,24 +548,64 @@ function drawItem(c, it) {
   }
 }
 
-function drawBg(c) {
-  c.fillStyle = paper(); c.fillRect(0, 0, W, H);
+function pageGeom() {
+  const pg = board && board.page;
+  if (!pg || !PAGE_SIZES[pg.size]) return null;
+  let [w, h] = PAGE_SIZES[pg.size];
+  if (pg.landscape) [w, h] = [h, w];
+  return { w, h, gap: 40, count: Math.max(1, pg.count || 1) };
+}
+const pageRect = (i, G) => ({ x: 0, y: i * (G.h + G.gap), w: G.w, h: G.h });
+function addPageBtn() { // screen rect of the "+ Add page" button under the last page
+  const G = pageGeom(); if (!G) return null;
+  const r = pageRect(G.count - 1, G), a = toScreen(r.x + r.w / 2, r.y + r.h);
+  const b = { x: a.x - 66, y: a.y + 14, w: 132, h: 34 };
+  return b.y < H && b.y + b.h > 0 ? b : null;
+}
+// Dots / grid / lines inside a screen-space rectangle.
+function drawPattern(c, R) {
   const bg = board ? board.bg : 'dots';
   if (bg === 'blank') return;
-  const z = cam.z;
+  const z = cam.z, x1 = R.x + R.w, y1 = R.y + R.h;
   let s = bg === 'lines' ? 32 : 24;
   while (s * z < 14) s *= 2;
-  const x0 = Math.floor(cam.x / s) * s, y0 = Math.floor(cam.y / s) * s;
+  const w0 = toWorld(R.x, R.y);
+  const x0 = Math.floor(w0.x / s) * s, y0 = Math.floor(w0.y / s) * s;
   if (bg === 'dots') {
     c.fillStyle = dark ? '#3b3d42' : '#cfccc2'; const r = clamp(1.6 * Math.sqrt(z), 1, 2.2);
-    for (let wx = x0; (wx - cam.x) * z < W + s; wx += s)
-      for (let wy = y0; (wy - cam.y) * z < H + s; wy += s) c.fillRect((wx - cam.x) * z - r / 2, (wy - cam.y) * z - r / 2, r, r);
+    for (let wx = x0; (wx - cam.x) * z < x1 + s; wx += s)
+      for (let wy = y0; (wy - cam.y) * z < y1 + s; wy += s) c.fillRect((wx - cam.x) * z - r / 2, (wy - cam.y) * z - r / 2, r, r);
   } else {
-    c.strokeStyle = bg === 'grid' ? (dark ? '#26282c' : '#e7e4db') : (dark ? '#232c38' : '#dbe4ef'); c.lineWidth = 1; c.beginPath();
-    if (bg === 'grid') for (let wx = x0; (wx - cam.x) * z < W + s; wx += s) { const sx = Math.round((wx - cam.x) * z) + 0.5; c.moveTo(sx, 0); c.lineTo(sx, H); }
-    for (let wy = y0; (wy - cam.y) * z < H + s; wy += s) { const sy = Math.round((wy - cam.y) * z) + 0.5; c.moveTo(0, sy); c.lineTo(W, sy); }
+    c.strokeStyle = bg === 'grid' ? (dark ? '#2a2c31' : '#e2dfd6') : (dark ? '#26303d' : '#d6e0ec'); c.lineWidth = 1; c.beginPath();
+    if (bg === 'grid') for (let wx = x0; (wx - cam.x) * z < x1 + s; wx += s) { const sx = Math.round((wx - cam.x) * z) + 0.5; c.moveTo(sx, R.y); c.lineTo(sx, y1); }
+    for (let wy = y0; (wy - cam.y) * z < y1 + s; wy += s) { const sy = Math.round((wy - cam.y) * z) + 0.5; c.moveTo(R.x, sy); c.lineTo(x1, sy); }
     c.stroke();
   }
+}
+function drawBg(c) {
+  const G = pageGeom();
+  if (!G) { c.fillStyle = paper(); c.fillRect(0, 0, W, H); drawPattern(c, { x: 0, y: 0, w: W, h: H }); return; }
+  c.fillStyle = uiDark ? '#0e0f11' : '#dedcd5'; c.fillRect(0, 0, W, H);
+  const z = cam.z;
+  for (let i = 0; i < G.count; i++) {
+    const r = pageRect(i, G), a = toScreen(r.x, r.y), R = { x: a.x, y: a.y, w: r.w * z, h: r.h * z };
+    if (R.y > H || R.y + R.h < 0 || R.x > W || R.x + R.w < 0) continue;
+    c.save(); c.shadowColor = 'rgba(0,0,0,.18)'; c.shadowBlur = 10; c.shadowOffsetY = 2;
+    c.fillStyle = paper(); c.fillRect(R.x, R.y, R.w, R.h); c.restore();
+    c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip(); drawPattern(c, R); c.restore();
+  }
+  const b = addPageBtn();
+  if (b && !paperOverride) {
+    c.save(); c.fillStyle = uiDark ? '#222327' : '#ffffff'; c.strokeStyle = uiDark ? '#2f3136' : '#cfcdc6';
+    const p = new Path2D(); roundRectPath(p, b.x, b.y, b.w, b.h, 17); c.fill(p); c.stroke(p);
+    fillLines(c, ['+  Add page'], b.x, b.y + (b.h - 14 * LH) / 2, b.w, 14, 'center', uiDark ? '#e7e6e3' : '#1f2328', true);
+    c.restore();
+  }
+}
+function addPage() {
+  if (!board || !board.page) return;
+  board.page.count = Math.min(500, (board.page.count || 1) + 1);
+  markDirty(); requestRender(); syncMenu();
 }
 
 // handles (screen space)
@@ -520,7 +641,7 @@ function hitEnd(sp, pt) { return lineEnds().find(q => near(sp, q, hitR(pt))) || 
 function drawOverlay() {
   const z = cam.z, c = ctx;
   c.save();
-  const acc = dark ? '#7d97f5' : ACCENT;
+  const acc = uiDark ? '#7d97f5' : ACCENT;
   c.lineWidth = 1.5 / z; c.strokeStyle = acc;
   const sel = selItems();
   for (const it of sel) {
@@ -531,7 +652,7 @@ function drawOverlay() {
   }
   if (marquee) {
     const x = Math.min(marquee.x0, marquee.x1), y = Math.min(marquee.y0, marquee.y1);
-    c.fillStyle = dark ? 'rgba(125,151,245,.12)' : 'rgba(49,87,213,.08)'; c.fillRect(x, y, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
+    c.fillStyle = uiDark ? 'rgba(125,151,245,.12)' : 'rgba(49,87,213,.08)'; c.fillRect(x, y, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
     c.strokeRect(x, y, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
   }
   if (hoverTarget) { const b = bbox(hoverTarget); c.save(); c.globalAlpha = 0.45; c.lineWidth = 4 / z; c.strokeRect(b.x - 4 / z, b.y - 4 / z, b.w + 8 / z, b.h + 8 / z); c.restore(); }
@@ -568,8 +689,10 @@ function renderBase() {
     try { if (inter(bbox(it), view)) drawItem(ctx, it); } catch (err) { console.warn('draw failed', it, err); }
   }
 }
+let exporting = false;
 function render() {
   raf = 0;
+  if (exporting) return;
   if (fastSnap && live) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fastSnap, 0, 0);
     setWorld(ctx); drawItem(ctx, live); return;
@@ -616,6 +739,10 @@ const zoomBy = f => zoomAt(W / 2, H / 2, f);
 const zoomTo = z => zoomAt(W / 2, H / 2, z / cam.z);
 function fitAll() {
   const list = selection.size ? selItems() : items;
+  const G = pageGeom();
+  if (!list.length && G) { // fit the first page's width
+    cam.z = clamp(Math.min((W - 80) / G.w, 1.6), ZMIN, ZMAX); cam.x = G.w / 2 - W / 2 / cam.z; cam.y = -70 / cam.z; return camChanged();
+  }
   if (!list.length) { cam.z = 1; cam.x = -W / 2; cam.y = -H / 2; return camChanged(); }
   const B = unionBBox(list), pad = 80;
   cam.z = clamp(Math.min((W - pad * 2) / Math.max(B.w, 1), (H - pad * 2) / Math.max(B.h, 1)), ZMIN, 2);
@@ -1040,6 +1167,8 @@ cv.addEventListener('pointerdown', e => {
     startPinch(); return;
   }
   if (pinch || gesture) return;
+  const ab = addPageBtn();
+  if (ab && e.clientX >= ab.x && e.clientX <= ab.x + ab.w && e.clientY >= ab.y && e.clientY <= ab.y + ab.h) { pointers.delete(e.pointerId); addPage(); return; }
   const wp = evWorld(e);
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
   const eraserBtn = e.pointerType === 'pen' && ((e.buttons & 32) || (e.buttons & 2) || e.button === 5 || e.button === 2);
@@ -1267,13 +1396,7 @@ async function prepImage(file) {
   const blob = await new Promise(r => c.toBlob(r, type, 0.88));
   return { blob, w, h };
 }
-async function uploadBlob(blob) {
-  const r = await fetch('/api/images', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
-  if (r.status === 401) { location.href = '/login.html'; throw new Error('signed out'); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || 'upload failed');
-  return d.url;
-}
+const uploadBlob = blob => store.image(blob);
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 async function insertFiles(files, at) {
   const list = [...files];
@@ -1734,14 +1857,14 @@ async function save() {
   saving = true; dirty = false; setSave('Saving…');
   const b = board;
   try {
-    const r = await send('PUT', '/api/boards/' + b.id, { name: b.name, bg: b.bg, items, baseVersion: b.version, force: forceNext });
+    const r = await store.put(b.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, baseVersion: b.version, force: forceNext });
     b.version = r.version; forceNext = false; clearLocal(b.id);
-    if (!dirty) setSave('Saved');
+    if (!dirty) setSave(store.local ? 'Saved in this browser' : 'Saved');
     const e = boardsList.find(x => x.id === b.id); if (e) { e.updatedAt = r.updatedAt; e.name = b.name; }
   } catch (err) {
     if (b === board) dirty = true;
     if (err.status === 409) { setSave('Conflict', true); resolveConflict(b); }
-    else if (err.status !== 401) { setSave('Offline — will retry', true); if (b === board) writeLocal(b); scheduleSave(5000); }
+    else if (err.status !== 401) { setSave(store.local ? 'Couldn’t save — retrying' : 'Offline — will retry', true); if (b === board && !store.local) writeLocal(b); scheduleSave(5000); }
   } finally {
     saving = false;
     if (again) { again = false; if (dirty) save(); }
@@ -1754,20 +1877,20 @@ async function resolveConflict(b) {
   if (b !== board) return;
   if (choice === 'mine') { forceNext = true; dirty = true; save(); }
   else if (choice === 'copy') {
-    const nb = await send('POST', '/api/boards', { name: b.name + ' (copy)', bg: b.bg });
-    await send('PUT', '/api/boards/' + nb.id, { name: nb.name, bg: b.bg, items, baseVersion: nb.version });
+    const nb = await store.create({ name: b.name + ' (copy)', bg: b.bg, paper: b.paper, page: b.page });
+    await store.put(nb.id, { name: nb.name, bg: b.bg, paper: b.paper, page: b.page, items, baseVersion: nb.version });
     dirty = false; clearLocal(b.id); await loadBoards(); await openBoard(nb.id); toast('Saved as a copy');
   } else { dirty = false; clearLocal(b.id); await openBoard(b.id, true); }
 }
-addEventListener('pagehide', () => { if (dirty && board) writeLocal(board); });
-addEventListener('beforeunload', e => { if (dirty && board) { writeLocal(board); save(); e.preventDefault(); e.returnValue = ''; } });
+addEventListener('pagehide', () => { if (dirty && board && !store.local) writeLocal(board); });
+addEventListener('beforeunload', e => { if (dirty && board) { if (!store.local) writeLocal(board); save(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) { commitEdit(); if (dirty) { writeLocal(board); save(); } return; }
-  if (!board || dirty || saving || gesture) return;
+  if (document.hidden) { commitEdit(); if (dirty) { if (!store.local) writeLocal(board); save(); } return; }
+  if (!board || dirty || saving || gesture || store.local) return;
   try {
-    const b = await api('/api/boards/' + board.id);
+    const b = await store.get(board.id);
     if (b.version !== board.version && !dirty) {
-      board.version = b.version; board.name = b.name; board.bg = b.bg;
+      Object.assign(board, boardMeta(b)); updateInk();
       items = normalize(b.items || []); index(); selection.clear();
       $('#boardName').textContent = board.name; updateSubbar(); requestRender();
       toast('Updated from another device');
@@ -1785,7 +1908,11 @@ function fmtDate(t) {
   return d.toDateString() === now.toDateString() ? 'Today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
 }
-async function loadBoards() { boardsList = await api('/api/boards'); renderBoardList(); }
+async function loadBoards() { boardsList = await store.list(); renderBoardList(); }
+function boardMeta(b) {
+  const page = b.page && PAGE_SIZES[b.page.size] ? { size: b.page.size, landscape: !!b.page.landscape, count: Math.max(1, b.page.count || 1) } : { size: 'infinite' };
+  return { id: b.id, name: b.name, bg: b.bg || 'dots', paper: PAPERS[b.paper] ? b.paper : 'auto', page, version: b.version };
+}
 function renderBoardList() {
   const q = $('#boardSearch').value.trim().toLowerCase();
   const list = boardsList.filter(b => b.name.toLowerCase().includes(q));
@@ -1797,39 +1924,67 @@ $('#boardList').addEventListener('click', async e => {
   const li = e.target.closest('li[data-id]'); if (!li) return;
   const id = li.dataset.id, entry = boardsList.find(b => b.id === id);
   if (e.target.closest('[data-del]')) {
-    if (!await confirmDialog('Delete board?', `“${entry.name}” will be removed. (A backup is kept in the server's trash folder.)`, 'Delete', true)) return;
-    await send('DELETE', '/api/boards/' + id);
+    if (!await confirmDialog('Delete board?', store.local ? `“${entry.name}” will be removed from this browser.` : `“${entry.name}” will be removed. (A backup is kept in the server's trash folder.)`, 'Delete', true)) return;
+    await store.del(id);
     boardsList = boardsList.filter(b => b.id !== id); clearLocal(id);
     if (board && board.id === id) {
       board = null; dirty = false;
-      if (boardsList.length) await openBoard(boardsList[0].id); else await newBoard('Untitled board');
+      if (boardsList.length) await openBoard(boardsList[0].id); else await newBoard({ name: 'Untitled board' });
     }
     renderBoardList();
   } else if (e.target.closest('[data-ren]')) {
     const name = await promptDialog('Rename board', entry.name); if (!name) return;
     if (board && board.id === id) { board.name = name; $('#boardName').textContent = name; document.title = name + ' — jasNotes'; markDirty(); }
-    else await send('PATCH', '/api/boards/' + id, { name });
+    else await store.rename(id, name);
     entry.name = name; renderBoardList();
   } else { await openBoard(id); closeDrawer(); }
 });
-async function newBoard(name) {
-  const b = await send('POST', '/api/boards', { name });
+async function newBoard(meta) {
+  const b = await store.create(meta);
   boardsList.unshift({ id: b.id, name: b.name, updatedAt: b.updatedAt });
   await openBoard(b.id);
 }
+// New board: name, paper colour and page size
+const paperChips = (cur, attr) => PAPER_NAMES.map(([k, n]) => `<button class="${k === cur ? 'on' : ''}" ${attr}="${k}">${n}</button>`).join('');
+const sizeOptions = cur => [['infinite', 'Infinite canvas']].concat(Object.entries(PAGE_SIZES).map(([k, v]) => [k, `${v[2]} page`]))
+  .map(([k, n]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${n}</option>`).join('');
 $('#btnNewBoard').addEventListener('click', async () => {
-  const name = await promptDialog('New board', 'Untitled board', 'Create'); if (!name) return;
-  await newBoard(name); closeDrawer();
+  const last = (() => { try { return JSON.parse(localStorage.getItem('jn-newboard') || '{}'); } catch { return {}; } })();
+  const meta = await openDialog(`<h2>New board</h2>
+    <input id="nbName" maxlength="120" value="Untitled board">
+    <div class="menu-label" style="padding:0">Paper</div><div class="seg" id="nbPaper" style="padding:0">${paperChips(last.paper || 'auto', 'data-p')}</div>
+    <div class="menu-label" style="padding:0">Size</div>
+    <div style="display:flex;gap:8px"><select id="nbSize" class="select">${sizeOptions(last.size || 'infinite')}</select>
+    <div class="seg" id="nbOrient" style="padding:0;flex:1"><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div></div>
+    <div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Create</button></div>`, (card, close) => {
+    let paperSel = last.paper || 'auto', land = !!last.landscape;
+    const syncO = () => { card.querySelectorAll('#nbOrient button').forEach(b => b.classList.toggle('on', +b.dataset.o === +land)); card.querySelector('#nbOrient').style.opacity = card.querySelector('#nbSize').value === 'infinite' ? .4 : 1; };
+    syncO();
+    card.querySelector('#nbPaper').onclick = e => { const b = e.target.closest('button'); if (!b) return; paperSel = b.dataset.p; card.querySelectorAll('#nbPaper button').forEach(x => x.classList.toggle('on', x === b)); };
+    card.querySelector('#nbOrient').onclick = e => { const b = e.target.closest('button'); if (!b) return; land = b.dataset.o === '1'; syncO(); };
+    card.querySelector('#nbSize').onchange = syncO;
+    const inp = card.querySelector('#nbName'); setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    const ok = () => {
+      const size = card.querySelector('#nbSize').value;
+      try { localStorage.setItem('jn-newboard', JSON.stringify({ paper: paperSel, size, landscape: land })); } catch {}
+      close({ name: inp.value.trim() || 'Untitled board', paper: paperSel, page: size === 'infinite' ? { size } : { size, landscape: land, count: 1 }, bg: size === 'infinite' ? 'dots' : 'lines' });
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    card.querySelector('[data-ok]').onclick = ok;
+    card.querySelector('[data-x]').onclick = () => close(null);
+  });
+  if (!meta) return;
+  await newBoard(meta); closeDrawer();
 });
 async function openBoard(id, skipFlush) {
   commitEdit();
   if (!skipFlush && dirty && board) await save();
   let b;
-  try { b = await api('/api/boards/' + id); } catch (err) { toast('Couldn’t open board: ' + err.message, 4000); return; }
-  board = { id: b.id, name: b.name, bg: b.bg || 'dots', version: b.version };
+  try { b = await store.get(id); } catch (err) { toast('Couldn’t open board: ' + err.message, 4000); return; }
+  board = boardMeta(b); updateInk();
   items = normalize(b.items || []); index();
   selection.clear(); undoStack.length = 0; redoStack.length = 0; updateUndo(); dirty = false;
-  const local = readLocal(b.id);
+  const local = store.local ? null : readLocal(b.id);
   if (local && Array.isArray(local.items)) {
     if (local.baseVersion === b.version) {
       items = normalize(local.items); index(); dirty = true; scheduleSave(300);
@@ -1840,11 +1995,11 @@ async function openBoard(id, skipFlush) {
   }
   let c = null; try { c = JSON.parse(localStorage.getItem('jn-cam-' + id) || 'null'); } catch {}
   if (c && isFinite(c.z)) Object.assign(cam, c);
-  else if (items.length) fitAll();
+  else if (items.length || pageGeom()) fitAll();
   else { cam.z = 1; cam.x = -W / 2; cam.y = -H / 2; }
   try { localStorage.setItem('jn-last', id); } catch {}
   $('#boardName').textContent = board.name; document.title = board.name + ' — jasNotes';
-  setSave(dirty ? 'Editing…' : 'Saved');
+  setSave(dirty ? 'Editing…' : store.local ? 'Saved in this browser' : 'Saved');
   syncMenu(); renderBoardList(); updateSubbar(); camChanged();
 }
 $('#boardName').addEventListener('click', async () => {
@@ -1862,16 +2017,20 @@ function toggleDrawer() { $('#drawer').hidden ? openDrawer() : closeDrawer(); }
 $('#btnMenu').addEventListener('click', () => { openDrawer(); loadBoards().catch(() => {}); });
 $('#btnCloseDrawer').addEventListener('click', closeDrawer);
 $('#scrim').addEventListener('click', closeDrawer);
+async function goSignIn() { commitEdit(); if (dirty) await save(); location.href = '/login.html'; }
+$('#btnSignIn').addEventListener('click', goSignIn);
 $('#btnLogout').addEventListener('click', async () => {
   commitEdit(); if (dirty) await save();
   await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
-  location.replace('/login.html');
+  try { localStorage.removeItem('jn-last'); } catch {}
+  location.replace('/');
 });
 $('#btnLogoutAll').addEventListener('click', async () => {
   if (!await confirmDialog('Sign out everywhere?', 'Every phone, tablet and computer signed in to jasNotes — including this one — will need your password again.', 'Sign out everywhere', true)) return;
   commitEdit(); if (dirty) await save();
   await fetch('/api/logout-all', { method: 'POST', credentials: 'same-origin' });
-  location.replace('/login.html');
+  try { localStorage.removeItem('jn-last'); } catch {}
+  location.replace('/');
 });
 $('#btnPassword').addEventListener('click', () => {
   openDialog(`<h2>Change password</h2><input id="pw0" type="password" placeholder="Current password" autocomplete="current-password"><input id="pw1" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="pw2" type="password" placeholder="Repeat new password" autocomplete="new-password"><p id="pwErr" class="err"></p><p class="muted small" style="margin:0">Other devices will be signed out.</p><div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Change</button></div>`, (card, close) => {
@@ -1901,11 +2060,35 @@ function syncMenu() {
   $$('#penTimeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.sec === prefs.penTimeout));
   $('#penTimeSeg').hidden = $('#penTimeLabel').hidden = prefs.fingerMode !== 'auto';
   $('#unlockBtn').hidden = !items.some(i => i.locked);
+  if (board) {
+    $('#paperSeg').innerHTML = paperChips(board.paper, 'data-paper');
+    $('#pageSel').innerHTML = sizeOptions(board.page.size);
+    const paged = board.page.size !== 'infinite';
+    $('#orientSeg').hidden = !paged;
+    $$('#orientSeg button').forEach(b => b.classList.toggle('on', +b.dataset.o === +!!board.page.landscape));
+    $('#exportPdfBtn').hidden = !paged;
+    $('#removePageBtn').hidden = !paged || board.page.count < 2;
+  }
+  $('#signInMenu').hidden = !!account;
 }
 $('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
 $('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); updatePenPill(); });
 $('#penTimeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penTimeout = +b.dataset.sec; savePrefs(); syncMenu(); });
-$('#btnTheme').addEventListener('click', () => { prefs.theme = dark ? 'light' : 'dark'; savePrefs(); applyTheme(); syncMenu(); });
+$('#paperSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !board) return;
+  board.paper = b.dataset.paper; updateInk(); syncMenu(); markDirty();
+});
+$('#pageSel').addEventListener('change', e => {
+  if (!board) return;
+  const size = e.target.value;
+  board.page = size === 'infinite' ? { size } : { size, landscape: !!board.page.landscape, count: board.page.count || 1 };
+  syncMenu(); markDirty(); fitAll();
+});
+$('#orientSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !board || board.page.size === 'infinite') return;
+  board.page.landscape = b.dataset.o === '1'; syncMenu(); markDirty(); requestRender();
+});
+$('#btnTheme').addEventListener('click', () => { prefs.theme = uiDark ? 'light' : 'dark'; savePrefs(); applyTheme(); syncMenu(); });
 $('#snapGrid').addEventListener('change', e => { prefs.snap = e.target.checked; savePrefs(); });
 $('#bgSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !board) return;
@@ -1916,6 +2099,9 @@ $('#moreMenu').addEventListener('click', e => {
   closePopups();
   if (a.dataset.act === 'fit') fitAll();
   if (a.dataset.act === 'export') exportPNG();
+  if (a.dataset.act === 'exportpdf') exportPDF();
+  if (a.dataset.act === 'removepage' && board && board.page.count > 1) { board.page.count--; markDirty(); requestRender(); syncMenu(); toast('Removed the last page (anything drawn there is kept)', 2500); }
+  if (a.dataset.act === 'signin') goSignIn();
   if (a.dataset.act === 'help') showHelp();
   if (a.dataset.act === 'pdf') $('#pdfInput').click();
   if (a.dataset.act === 'unlock') {
@@ -1934,31 +2120,86 @@ async function exportPNG() {
   const list = selection.size ? selItems() : items;
   if (!list.length) return toast('Nothing to export yet');
   commitEdit();
-  await Promise.all(list.filter(i => i.type === 'image').map(i => new Promise(res => {
-    const r = getImg(i.src); if (r.ok || r.err) return res();
-    r.img.addEventListener('load', res, { once: true }); r.img.addEventListener('error', res, { once: true });
-  })));
+  await waitForImages(list);
   const B = unionBBox(list), pad = 40;
   const scale = Math.min(2, 8000 / Math.max(B.w + pad * 2, B.h + pad * 2));
   const c = document.createElement('canvas');
   c.width = Math.ceil((B.w + pad * 2) * scale); c.height = Math.ceil((B.h + pad * 2) * scale);
   const x = c.getContext('2d');
-  x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
-  x.setTransform(scale, 0, 0, scale, (pad - B.x) * scale, (pad - B.y) * scale);
-  const wasDark = dark; dark = false;
-  try { for (const it of list) drawItem(x, it); } finally { dark = wasDark; }
-  c.toBlob(blob => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = (board ? board.name : 'board').replace(/[\\/:*?"<>|]/g, '_') + '.png';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }, 'image/png');
+  asExported(bgColor => {
+    x.fillStyle = bgColor; x.fillRect(0, 0, c.width, c.height);
+    x.setTransform(scale, 0, 0, scale, (pad - B.x) * scale, (pad - B.y) * scale);
+    for (const it of list) drawItem(x, it);
+  });
+  c.toBlob(blob => download(blob, '.png'), 'image/png');
+}
+function download(blob, ext) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = (board ? board.name : 'board').replace(/[\\/:*?"<>|]/g, '_') + ext;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function waitForImages(list) {
+  return Promise.all(list.filter(i => i.type === 'image').map(i => new Promise(res => {
+    const r = getImg(i.src); if (r.ok || r.err) return res();
+    r.img.addEventListener('load', res, { once: true }); r.img.addEventListener('error', res, { once: true });
+  })));
+}
+// Page boards export as a real PDF at the chosen paper size (each page is an image at ~144 dpi).
+async function exportPDF() {
+  const G = pageGeom(); if (!G) return;
+  commitEdit();
+  await waitForImages(items);
+  const scale = 2, pages = [];
+  const saved = { W, H, dpr, x: cam.x, y: cam.y, z: cam.z };
+  toast('Making PDF…', 60000);
+  exporting = true;
+  try {
+    for (let i = 0; i < G.count; i++) {
+      const r = pageRect(i, G);
+      const c = document.createElement('canvas'); c.width = Math.round(G.w * scale); c.height = Math.round(G.h * scale);
+      const x = c.getContext('2d');
+      // draw this page through the normal renderer, with the camera parked on the page
+      W = G.w; H = G.h; dpr = scale; cam.x = r.x; cam.y = r.y; cam.z = 1;
+      asExported(bgColor => {
+        x.setTransform(scale, 0, 0, scale, 0, 0); x.fillStyle = bgColor; x.fillRect(0, 0, W, H);
+        drawPattern(x, { x: 0, y: 0, w: W, h: H });
+        setWorld(x);
+        for (const it of items) if (inter(bbox(it), r)) drawItem(x, it);
+      });
+      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+      pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: c.width, ph: c.height, wPt: G.w, hPt: G.h });
+    }
+  } finally { W = saved.W; H = saved.H; dpr = saved.dpr; cam.x = saved.x; cam.y = saved.y; cam.z = saved.z; exporting = false; requestRender(); }
+  download(buildPdf(pages), '.pdf');
+  hideToast();
+}
+function buildPdf(pages) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (num, ...body) => { offs[num] = len; push(`${num} 0 obj\n`); body.forEach(push); push('\nendobj\n'); };
+  push('%PDF-1.4\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  pages.forEach((p, i) => {
+    const P = 3 + 3 * i, cs = `q ${p.wPt} 0 0 ${p.hPt} 0 0 cm /Im${i} Do Q`;
+    obj(P, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.wPt} ${p.hPt}] /Resources << /XObject << /Im${i} ${P + 1} 0 R >> >> /Contents ${P + 2} 0 R >>`);
+    obj(P + 1, `<< /Type /XObject /Subtype /Image /Width ${p.pw} /Height ${p.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`, p.jpg, '\nendstream');
+    obj(P + 2, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+  });
+  const total = 3 + 3 * pages.length, xref = len;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for (let k = 1; k < total; k++) push(String(offs[k]).padStart(10, '0') + ' 00000 n \n');
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
 }
 function showHelp() {
   const rows = [
     ['Pen / Apple Pencil / S-Pen', 'Pressure-sensitive ink. While you’re using the pen, fingers pan & zoom so your palm won’t draw; a few seconds after you put it down, fingers draw again. Tap the “Pen mode” pill to end it straight away, or change it under ⋯ → Fingers.'],
     ['PDFs', 'Import from ⋯ → Import PDF, the picture button, or drag a PDF onto the board. Pages are locked so you can write on them; unlock from the ⋯ menu.'],
-    ['Dark mode', 'The moon button switches themes; ⋯ → Theme → Auto follows your device. Exports are always light.'],
+    ['Dark mode', 'The moon button switches the app theme; ⋯ → Theme → Auto follows your device. Boards on Auto paper follow the theme; exports of Auto paper come out white.'],
+    ['Paper & pages', 'Pick paper colour and size when creating a board, or change it under ⋯ → Paper. Page sizes (Letter, A4, …) show real pages with “+ Add page”, and export as a PDF.'],
     ['Erase with the pen', 'Hold the S-Pen side button, or flip a pen that has an eraser end.'],
     ['Two fingers', 'Pinch to zoom, drag to pan, quick two-finger tap to undo.'],
     ['Flowcharts', 'Pick a shape (R), tap to place it and type its label. Select a shape and tap a blue + to add the next connected step, or drag from + to another shape.'],
@@ -1972,22 +2213,71 @@ function showHelp() {
     (card, close) => { card.querySelector('[data-ok]').onclick = () => close(true); });
 }
 
+// After signing in, offer to move boards made in this browser into the account.
+async function offerMove() {
+  let local = [];
+  try {
+    for (const meta of await browserStore.list()) {
+      const b = await browserStore.get(meta.id);
+      if ((b.items || []).length) local.push(meta); else await browserStore.del(b.id); // untouched starter boards
+    }
+  } catch { return; }
+  if (!local.length) return;
+  const go = await confirmDialog(`Move ${local.length} board${local.length > 1 ? 's' : ''} into your account?`,
+    `You made ${local.length > 1 ? 'these boards' : 'this board'} in this browser before signing in. Moving ${local.length > 1 ? 'them' : 'it'} saves ${local.length > 1 ? 'them' : 'it'} on your server so ${local.length > 1 ? 'they open' : 'it opens'} on all your devices.`, 'Move to my account');
+  if (!go) return;
+  toast('Moving boards…', 60000);
+  let moved = 0;
+  for (const meta of local) {
+    try {
+      const b = await browserStore.get(meta.id);
+      const its = normalize(b.items || []), keys = new Set(), urls = new Map();
+      for (const it of its) if (it.type === 'image' && String(it.src).startsWith('local:')) keys.add(it.src.slice(6));
+      for (const k of keys) { const blob = await idb.get('images', k); if (blob) urls.set(k, await serverStore.image(blob)); }
+      for (const it of its) if (it.type === 'image' && String(it.src).startsWith('local:')) it.src = urls.get(it.src.slice(6)) || it.src;
+      const nb = await serverStore.create({ name: b.name, bg: b.bg, paper: b.paper, page: b.page });
+      await serverStore.put(nb.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items: its, baseVersion: nb.version });
+      for (const k of keys) await idb.del('images', k);
+      await browserStore.del(b.id);
+      moved++;
+    } catch (err) { console.warn('move failed', err); }
+  }
+  hideToast();
+  toast(moved === local.length ? `Moved ${moved} board${moved > 1 ? 's' : ''} into your account` : `Moved ${moved} of ${local.length} boards — the rest are still in this browser`, 3500);
+}
+function showWelcome() {
+  openDialog(`<div class="brand"><img src="/icon.svg" alt="" width="34" height="34"><span>Welcome to jasNotes</span></div>
+    <p style="margin:0">An endless page for handwriting, brainstorming, flowcharts, tables, pictures and PDFs. Works with Apple Pencil and S-Pen.</p>
+    <p class="muted" style="margin:0">You can start right away — your boards are saved in this browser. Sign in to keep them on your server and open them on every device.</p>
+    <div class="btns"><button class="btn" data-signin>Sign in</button><button class="btn primary" data-ok>Start writing</button></div>`, (card, close) => {
+    card.querySelector('[data-ok]').onclick = () => close(true);
+    card.querySelector('[data-signin]').onclick = () => { close(false); goSignIn(); };
+  });
+}
+
 // ---------- start ----------
 async function init() {
   applyTheme(); resize(); updateDots(); updateUndo();
-  let st;
-  try { st = await api('/api/state'); } catch { setSave('Can’t reach the server', true); return; }
-  if (!st.user) { location.replace('/login.html'); return; }
-  $('#whoami').textContent = 'Signed in as ' + st.user;
-  await loadBoards();
+  let st = { user: null };
+  try { st = await api('/api/state'); } catch { /* offline: carry on with this browser's boards */ }
+  account = st.user || null;
+  store = account ? serverStore : browserStore;
+  document.body.classList.toggle('guest', !account);
+  $('#whoami').textContent = account ? 'Signed in as ' + account : 'Not signed in — boards are saved in this browser only.';
+  if (account) await offerMove();
+  try { await loadBoards(); } catch (err) {
+    if (store.local) { toast('This browser is blocking storage (private mode?) — boards won’t be kept', 5000); }
+    else throw err;
+  }
   let id = localStorage.getItem('jn-last');
   if (!boardsList.find(b => b.id === id)) id = boardsList[0] && boardsList[0].id;
-  if (id) await openBoard(id); else await newBoard('My first board');
+  if (id) await openBoard(id); else await newBoard({ name: 'My first board' });
+  if (!account && !prefs.welcomed) { prefs.welcomed = true; savePrefs(); showWelcome(); }
   setTool(['select', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 init();
 
-// exposed for automated tests only
-window.__jn = { get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool };
+// test hook — only when the page is opened with ?debug
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn };
 })();

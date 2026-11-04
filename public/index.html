@@ -39,8 +39,16 @@
   <button data-act="unlock" id="unlockBtn" hidden>Unlock PDF pages &amp; pictures</button>
   <button data-act="fit">Zoom to fit (selection or all)</button>
   <button data-act="export">Export PNG (selection or all)</button>
+  <button data-act="exportpdf" id="exportPdfBtn" hidden>Export PDF (pages)</button>
+  <button data-act="signin" id="signInMenu" hidden>Sign in to save on your server…</button>
   <div class="sep"></div>
-  <div class="menu-label">Background</div>
+  <div class="menu-label">Paper</div>
+  <div class="seg small-seg" id="paperSeg"></div>
+  <div class="menu-row"><select id="pageSel" class="select" aria-label="Page size"></select></div>
+  <div class="seg" id="orientSeg" hidden><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div>
+  <button data-act="removepage" id="removePageBtn" hidden>Remove last page</button>
+  <div class="sep"></div>
+  <div class="menu-label">Pattern</div>
   <div class="seg" id="bgSeg">
     <button data-bg="dots">Dots</button><button data-bg="grid">Grid</button><button data-bg="lines">Lines</button><button data-bg="blank">Blank</button>
   </div>
@@ -103,6 +111,7 @@
     <ul id="boardList"></ul>
     <div class="drawer-foot">
       <span id="whoami" class="muted small"></span>
+      <button class="btn small primary guest-only" id="btnSignIn">Sign in</button>
       <button class="btn small" id="btnPassword">Change password</button>
       <button class="btn small" id="btnLogout">Sign out</button>
       <button class="btn small" id="btnLogoutAll">Sign out everywhere</button>
