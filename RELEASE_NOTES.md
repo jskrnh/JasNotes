@@ -3,6 +3,14 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.7.0 — 4 November 2026
+
+### New
+- **Groups** — select two or more things and tap **Group** in the selection options (or press Ctrl/Cmd+G). Tapping any part of a group selects the whole group, and moving, rotating or scaling moves them together. **Ungroup** (or Ctrl/Cmd+Shift+G) splits them again. Copies you paste never join the original's group.
+- **Layers** — the new **Layers…** item in the ⋯ menu opens a simple layer manager. Add or delete layers, rename them, move them up or down, and use **Move selection here** to put things on a layer. Top layers are drawn in front.
+- **Hide a layer** — switch a layer to Hidden to hide everything on it. Hidden things can't be selected, erased or edited until you show the layer again.
+- **Opacity slider** — with a selection, the **Opacity** slider fades those items (one undo step per drag). Each layer also has its own opacity slider in the layer manager, so a whole layer can be faded for tracing or to sit it behind your writing.
+
 ## v1.6.2 — 4 November 2026
 
 ### New

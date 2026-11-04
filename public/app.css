@@ -307,3 +307,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; color:
   .ib svg { width: 18px; height: 18px; }
   .zoom, .save { display: none; }
 }
+
+/* layer manager */
+#dialogCard.wide { width: min(560px, 100%); }
+.lyr-list { display: grid; gap: 10px; max-height: 60vh; overflow: auto; margin: 12px 0; }
+.lyr { display: grid; gap: 8px; padding: 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.lyr.off .lyr-name { opacity: .55; }
+.lyr-top { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.lyr-name { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: transparent; color: inherit; }
+.lyr-acts { display: flex; gap: 6px; flex-wrap: wrap; }

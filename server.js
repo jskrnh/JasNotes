@@ -268,6 +268,15 @@ app.get('/api/boards/:id', auth, (req, res) => {
   res.json(b);
 });
 
+// layers: [{id, name, op 0.05..1, hidden}] — keep sane values only
+function cleanLayers(v, prev) {
+  if (!Array.isArray(v)) return prev;
+  const out = v.slice(0, 20).map((L, i) => ({
+    id: String((L && L.id) || 'L' + i).slice(0, 40), name: String((L && L.name) || 'Layer ' + (i + 1)).slice(0, 40),
+    op: Math.min(1, Math.max(0.05, Number(L && L.op) || 1)), hidden: !!(L && L.hidden),
+  }));
+  return out.length ? out : prev;
+}
 app.put('/api/boards/:id', auth, json, (req, res) => {
   const id = req.params.id;
   if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
@@ -286,6 +295,7 @@ app.put('/api/boards/:id', auth, json, (req, res) => {
     paper: PAPERS.includes(body.paper) ? body.paper : (cur.paper || 'auto'),
     page: cleanPage(body.page, cur.page),
     items: body.items,
+    layers: cleanLayers(body.layers, cur.layers),
     version: cur.version + 1,
     updatedAt: now,
   };

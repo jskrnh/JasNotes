@@ -164,7 +164,7 @@ const browserStore = {
   async get(id) { const b = await idb.get('boards', id); if (!b) throw notFound(); return b; },
   async put(id, p) {
     const cur = await idb.get('boards', id); if (!cur) throw notFound();
-    const b = { ...cur, name: p.name, bg: p.bg, paper: p.paper, page: p.page, items: p.items, version: cur.version + 1, updatedAt: Date.now() };
+    const b = { ...cur, name: p.name, bg: p.bg, paper: p.paper, page: p.page, items: p.items, layers: p.layers, version: cur.version + 1, updatedAt: Date.now() };
     await idb.put('boards', b); return { version: b.version, updatedAt: b.updatedAt };
   },
   async rename(id, name) { const b = await this.get(id); b.name = name; b.updatedAt = Date.now(); await idb.put('boards', b); },
@@ -235,6 +235,20 @@ function distSeg(p, a, b) {
 }
 function index() { byId = new Map(items.map(i => [i.id, i])); }
 const selItems = () => items.filter(i => selection.has(i.id));
+// ---------- layers, groups, opacity ----------
+const DEFAULT_LAYERS = () => [{ id: 'base', name: 'Layer 1', op: 1, hidden: false }];
+let layers = DEFAULT_LAYERS();
+const activeLayer = () => layers.slice().reverse().find(L => !L.hidden) || layers[layers.length - 1];
+const layerOf = it => layers.find(l => l.id === it.layer) || activeLayer();
+const visible = it => !layerOf(it).hidden;
+const drawOrder = () => layers.flatMap(L => L.hidden ? [] : items.filter(it => layerOf(it) === L));
+// selecting one member of a group selects the whole group
+function expandGroups(set) {
+  const g = new Set(items.filter(i => set.has(i.id) && i.grp).map(i => i.grp));
+  if (!g.size) return set;
+  const out = new Set(set); for (const i of items) if (g.has(i.grp)) out.add(i.id);
+  return out;
+}
 function unionBBox(list) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const it of list) { const b = bbox(it); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
@@ -551,7 +565,7 @@ const isEditing = (it, cell) => editing && editing.id === it.id && (!cell || (ed
 function drawStroke(c, it) {
   const g = strokeGeom(it);
   c.save();
-  if (it.hl) { c.globalAlpha = dark ? 0.38 : 0.42; c.globalCompositeOperation = dark ? 'source-over' : 'multiply'; }
+  if (it.hl) { c.globalAlpha *= dark ? 0.38 : 0.42; c.globalCompositeOperation = dark ? 'source-over' : 'multiply'; }
   const col = it.hl ? it.color : tc(it.color);
   if (g.fill) { c.fillStyle = col; c.fill(g.path); }
   else { c.strokeStyle = col; c.lineWidth = it.size; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(g.path); }
@@ -658,6 +672,12 @@ function drawLine(c, it) {
     fillLines(c, lab.lines, lab.m.x - 90, lab.m.y - lab.th / 2, 180, lab.fs, 'center', tc(it.color || INK[0]));
   }
   c.restore();
+}
+// layer opacity x item opacity
+function drawItemOp(c, it) {
+  const a = (layerOf(it).op ?? 1) * (it.op ?? 1);
+  if (a >= 0.999) return drawItem(c, it);
+  c.save(); c.globalAlpha = a; drawItem(c, it); c.restore();
 }
 function drawItem(c, it) {
   if (it.ang && angOK(it)) {
@@ -972,8 +992,8 @@ function paintScene(c, extra) {
   drawBg(c);
   setWorld(c);
   const view = { x: cam.x, y: cam.y, w: W / cam.z, h: H / cam.z };
-  for (const it of items) {
-    try { if (inter(bbox(it), view)) drawItem(c, it); } catch (err) { console.warn('draw failed', it, err); }
+  for (const it of drawOrder()) {
+    try { if (inter(bbox(it), view)) drawItemOp(c, it); } catch (err) { console.warn('draw failed', it, err); }
   }
   if (extra) drawItem(c, extra);
 }
@@ -1109,7 +1129,7 @@ function hitItem(wp, ptype) {
   const tol = (ptype === 'touch' ? 14 : ptype === 'pen' ? 8 : 6) / cam.z;
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (it.locked) continue;
+    if (it.locked || !visible(it)) continue;
     if (it.type === 'stroke') {
       const g = strokeGeom(it); if (!contains(g.bb, wp, tol)) continue;
       const P = it.pts, w = it.size * (it.pr ? 0.8 : 0.5);
@@ -1484,7 +1504,8 @@ function marqueeGesture(e, wp, additive) {
       marquee = null;
       if (r.w * cam.z > 4 || r.h * cam.z > 4) {
         selection = new Set(base);
-        for (const it of items) if (!it.locked && inter(bbox(it), r)) selection.add(it.id);
+        for (const it of items) if (!it.locked && visible(it) && inter(bbox(it), r)) selection.add(it.id);
+        selection = expandGroups(selection);
       }
       updateSubbar(); requestRender();
     },
@@ -1515,7 +1536,7 @@ function lassoGesture(e, wp, additive) {
       const poly = lasso; lasso = null;
       selection = new Set(base);
       if (poly.length > 2) for (const it of items) {
-        if (it.locked) continue;
+        if (it.locked || !visible(it)) continue;
         if (it.type === 'stroke') { // most of the stroke inside the loop
           const P = it.pts, step = Math.max(1, Math.floor(P.length / 40)); let a = 0, n = 0;
           for (let i = 0; i < P.length; i += step) { n++; if (pointInPoly(P[i][0], P[i][1], poly)) a++; }
@@ -1525,6 +1546,7 @@ function lassoGesture(e, wp, additive) {
           if (pointInPoly(m.x, m.y, poly)) selection.add(it.id);
         } else { const b = bbox(it); if (pointInPoly(b.x + b.w / 2, b.y + b.h / 2, poly)) selection.add(it.id); }
       }
+      selection = expandGroups(selection);
       updateSubbar(); requestRender();
     },
     cancel() { lasso = null; requestRender(); },
@@ -1568,8 +1590,9 @@ function selectGesture(e, wp) {
       if (editable(it)) { selection = new Set([it.id]); startEdit(it, wp); return null; }
     }
     lastTap = { id: it.id, t: now, x: sp.x, y: sp.y };
-    if (e.shiftKey) { selection.has(it.id) ? selection.delete(it.id) : selection.add(it.id); updateSubbar(); requestRender(); return null; }
-    if (!selection.has(it.id)) { selection = new Set([it.id]); updateSubbar(); }
+    const grp = expandGroups(new Set([it.id]));
+    if (e.shiftKey) { const on = selection.has(it.id); for (const id of grp) on ? selection.delete(id) : selection.add(id); updateSubbar(); requestRender(); return null; }
+    if (!selection.has(it.id)) { selection = grp; updateSubbar(); }
     requestRender();
     return moveGesture(e);
   }
@@ -2391,7 +2414,8 @@ function pasteItems(data, at, offset) {
   const src = (data.items || []).filter(i => i && i.type);
   if (!src.length) return;
   const map = new Map();
-  const out = src.map(i => { const c = clone(i), nid = uid(); map.set(c.id, nid); c.id = nid; return c; });
+  const gmap = new Map();
+  const out = src.map(i => { const c = clone(i), nid = uid(); map.set(c.id, nid); c.id = nid; if (c.grp) { if (!gmap.has(c.grp)) gmap.set(c.grp, uid()); c.grp = gmap.get(c.grp); } return c; });
   for (const c of out) if (c.type === 'line') for (const k of ['a', 'b']) if (c[k].id) c[k] = map.has(c[k].id) ? { id: map.get(c[k].id) } : { x: 0, y: 0 };
   out.forEach(c => byId.set(c.id, c));
   const B = unionBBox(out);
@@ -2518,6 +2542,81 @@ function deleteIds(ids) {
   selection.clear(); changed();
 }
 const deleteSelection = () => deleteIds([...selection]);
+function groupSel() {
+  if (selItems().length < 2) return;
+  pushUndo(); const g = uid();
+  for (const it of selItems()) it.grp = g;
+  changed(); toast('Grouped: tap any part to select them all', 1400);
+}
+function ungroupSel() {
+  const gs = new Set(selItems().map(i => i.grp).filter(Boolean)); if (!gs.size) return;
+  pushUndo(); for (const it of items) if (gs.has(it.grp)) delete it.grp;
+  changed();
+}
+// ---------- layer manager ----------
+function normLayers(a) {
+  if (!Array.isArray(a) || !a.length) return DEFAULT_LAYERS();
+  return a.slice(0, 20).map((L, i) => ({ id: String(L.id || uid()), name: String(L.name || 'Layer ' + (i + 1)).slice(0, 40), op: Math.min(1, Math.max(0.05, +L.op || 1)), hidden: !!L.hidden }));
+}
+function layerRow(L) {
+  const pct = Math.round(L.op * 100), sel = selItems().length > 0;
+  return `<div class="lyr${L.hidden ? ' off' : ''}" data-id="${esc(L.id)}">
+    <div class="lyr-top">
+      <button class="chip${L.hidden ? '' : ' on'}" data-lact="vis" aria-pressed="${!L.hidden}">${L.hidden ? 'Hidden' : 'Visible'}</button>
+      <input class="lyr-name" value="${esc(L.name)}" data-lact="name" maxlength="40" aria-label="Layer name">
+    </div>
+    <div class="slrow lyr-op"><input type="range" min="5" max="100" step="5" value="${pct}" data-lact="op" aria-label="${esc(L.name)} opacity"><span class="slval">${pct}%</span></div>
+    <div class="lyr-acts">
+      <button class="chip" data-lact="take"${sel ? '' : ' disabled'}>Move selection here</button>
+      <button class="chip" data-lact="up" aria-label="Move layer up">↑</button>
+      <button class="chip" data-lact="down" aria-label="Move layer down">↓</button>
+      <button class="chip" data-lact="del"${layers.length < 2 ? ' disabled' : ''}>Delete</button>
+    </div>
+  </div>`;
+}
+function layerDialogHTML() {
+  return `<h2>Layers</h2><p class="muted" style="margin:0">Top layer is in front. Hidden layers can't be selected or edited. Opacity applies to everything on a layer.</p>
+  <div class="lyr-list">${layers.slice().reverse().map(layerRow).join('')}</div>
+  <div class="btns" style="flex-wrap:wrap"><button class="btn" data-lact="add">+ Add layer</button><button class="btn primary" data-lact="done">Done</button></div>`;
+}
+function openLayers() {
+  $('#dialogCard').classList.add('wide');
+  openDialog(layerDialogHTML(), (card, close) => {
+    const repaint = () => { card.innerHTML = layerDialogHTML(); };
+    card.addEventListener('click', e => {
+      const b = e.target.closest('[data-lact]'); if (!b || b.disabled || b.type === 'range') return;
+      const L = layers.find(x => x.id === b.closest('.lyr')?.dataset.id), a = b.dataset.lact, i = L ? layers.indexOf(L) : -1;
+      if (a === 'done') return close();
+      if (a === 'add') layers.push({ id: uid(), name: 'Layer ' + (layers.length + 1), op: 1, hidden: false });
+      else if (!L) return;
+      else if (a === 'vis') {
+        L.hidden = !L.hidden;
+        if (L.hidden) selection = new Set([...selection].filter(id => { const it = byId.get(id); return !it || visible(it); }));
+      }
+      else if (a === 'take') { pushUndo(); for (const it of selItems()) it.layer = L.id; }
+      else if (a === 'up' && i < layers.length - 1) [layers[i], layers[i + 1]] = [layers[i + 1], layers[i]];
+      else if (a === 'down' && i > 0) [layers[i], layers[i - 1]] = [layers[i - 1], layers[i]];
+      else if (a === 'del' && layers.length > 1) {
+        pushUndo(); const to = layers.find(x => x !== L);
+        for (const it of items) if (it.layer === L.id) it.layer = to.id;
+        layers = layers.filter(x => x !== L);
+      }
+      else return;
+      markDirty(); updateSubbar(); requestRender(); repaint();
+    });
+    card.addEventListener('change', e => {
+      const t = e.target; if (t.dataset.lact !== 'name') return;
+      const L = layers.find(x => x.id === t.closest('.lyr')?.dataset.id); if (!L) return;
+      L.name = t.value.trim().slice(0, 40) || L.name; markDirty(); repaint();
+    });
+    card.addEventListener('input', e => {
+      const t = e.target; if (t.dataset.lact !== 'op') return;
+      const L = layers.find(x => x.id === t.closest('.lyr')?.dataset.id); if (!L) return;
+      L.op = +t.value / 100; t.nextElementSibling.textContent = t.value + '%';
+      markDirty(); requestRender();
+    });
+  }).then(() => $('#dialogCard').classList.remove('wide'));
+}
 function duplicate() { const c = copyData(); if (c) pasteItems(c.data, null, 24 / cam.z); }
 function reorder(front) {
   const sel = items.filter(i => selection.has(i.id)); if (!sel.length) return;
@@ -2739,6 +2838,10 @@ function selectionProps() {
   const sticky = shapes.filter(s => s.kind === 'sticky'), norm = shapes.filter(s => s.kind !== 'sticky');
   const lines = sel.filter(i => i.type === 'line');
   let h = '';
+  const grpChips = (sel.length > 1 ? chip('Group', 'data-act="group"', false) : '') + (sel.some(i => i.grp) ? chip('Ungroup', 'data-act="ungroup"', false) : '');
+  if (grpChips) h += section('Group', grpChips);
+  const avg = Math.round(100 * sel.reduce((a, i) => a + (i.op ?? 1), 0) / sel.length);
+  h += section('Opacity', `<div class="slrow"><input type="range" data-opacity min="5" max="100" step="5" value="${avg}" aria-label="Opacity"><span class="slval">${avg}%</span></div>`);
   const colored = sel.filter(i => i.type !== 'image' && !(i.type === 'shape' && i.kind === 'sticky'));
   if (colored.length) h += section('Color', colorRow('data-prop', 'color', colored[0].color));
   if (norm.length) {
@@ -2772,6 +2875,12 @@ $('#subbar').addEventListener('mousedown', e => { if (!e.target.closest('input')
 let slidePushed = false;
 $('#subbar').addEventListener('input', e => {
   const t = e.target; if (t.type !== 'range') return;
+  if (t.dataset.opacity !== undefined) {
+    const p = +t.value; t.nextElementSibling.textContent = p + '%';
+    if (!slidePushed) { pushUndo(); slidePushed = true; }
+    for (const it of selItems()) { if (p >= 100) delete it.op; else it.op = p / 100; }
+    markDirty(); requestRender(); return;
+  }
   const v = +t.value; t.nextElementSibling.textContent = +v.toFixed(1);
   if (t.dataset.slide) { prefs[t.dataset.slide] = v; savePrefs(); updateDots(); requestRender(); return; }
   if (t.dataset.slideprop === 'thick') { // live, one undo step per drag
@@ -2907,6 +3016,8 @@ $('#subbar').addEventListener('click', e => {
   if (a === 'edit') { const it = selItems()[0]; if (it) startEdit(it, null); return; }
   if (a === 'rotl' || a === 'rotr') return rotateImages(a === 'rotr' ? 1 : -1);
   if (a === 'crop') { const it = selItems()[0]; if (it && it.type === 'image') cropImage(it); return; }
+  if (a === 'group') return groupSel();
+  if (a === 'ungroup') return ungroupSel();
   if (a === 'label') { const it = selItems().find(i => i.type === 'line'); if (it) { selection = new Set([it.id]); startEdit(it, null); } return; }
   tableOp(a);
 });
@@ -3010,8 +3121,9 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ') { if (!spaceDown) { spaceDown = true; cv.className = 'c-hand'; } e.preventDefault(); return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
-  if (mod && k === 'a') { e.preventDefault(); if (tool !== 'lasso') autoSelect(); selection = new Set(items.filter(i => !i.locked).map(i => i.id)); updateSubbar(); requestRender(); return; }
+  if (mod && k === 'a') { e.preventDefault(); if (tool !== 'lasso') autoSelect(); selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); return; }
   if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
+  if (mod && k === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); return; }
   if (mod && k === '0') { e.preventDefault(); zoomTo(1); return; }
   if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(1.25); return; }
   if (mod && k === '-') { e.preventDefault(); zoomBy(0.8); return; }
@@ -3067,9 +3179,9 @@ function hideToast() { $('#toast').hidden = true; }
 let saveTimer = 0, saving = false, again = false, forceNext = false;
 function setSave(text, err) { const s = $('#saveState'); s.textContent = text; s.classList.toggle('err', !!err); }
 function scheduleSave(ms = 900) { clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); }
-function markDirty() { if (!board) return; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); }
+function markDirty() { if (!board) return; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); }
 const localKey = id => 'jn-unsaved-' + id;
-function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, items })); } catch {} }
+function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, items, layers })); } catch {} }
 function clearLocal(id) { try { localStorage.removeItem(localKey(id)); } catch {} }
 function readLocal(id) { try { return JSON.parse(localStorage.getItem(localKey(id)) || 'null'); } catch { return null; } }
 async function save() {
@@ -3079,7 +3191,7 @@ async function save() {
   saving = true; dirty = false; setSave('Saving…');
   const b = board;
   try {
-    const r = await store.put(b.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, baseVersion: b.version, force: forceNext });
+    const r = await store.put(b.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers, baseVersion: b.version, force: forceNext });
     b.version = r.version; forceNext = false; clearLocal(b.id);
     if (!dirty) setSave(store.local ? 'Saved in this browser' : 'Saved');
     if (thumbDirty) scheduleThumb();
@@ -3101,7 +3213,7 @@ async function resolveConflict(b) {
   if (choice === 'mine') { forceNext = true; dirty = true; save(); }
   else if (choice === 'copy') {
     const nb = await store.create({ name: b.name + ' (copy)', bg: b.bg, paper: b.paper, page: b.page });
-    await store.put(nb.id, { name: nb.name, bg: b.bg, paper: b.paper, page: b.page, items, baseVersion: nb.version });
+    await store.put(nb.id, { name: nb.name, bg: b.bg, paper: b.paper, page: b.page, items, layers, baseVersion: nb.version });
     dirty = false; clearLocal(b.id); await loadBoards(); await openBoard(nb.id); toast('Saved as a copy');
   } else { dirty = false; clearLocal(b.id); await openBoard(b.id, true); }
 }
@@ -3114,7 +3226,7 @@ document.addEventListener('visibilitychange', async () => {
     const b = await store.get(board.id);
     if (b.version !== board.version && !dirty) {
       Object.assign(board, boardMeta(b)); updateInk();
-      items = normalize(b.items || []); index(); selection.clear();
+      items = normalize(b.items || []); layers = normLayers(b.layers); index(); selection.clear();
       $('#boardName').textContent = board.name; updateSubbar(); requestRender();
       toast('Updated from another device');
     }
@@ -3366,15 +3478,15 @@ async function openBoard(id, skipFlush) {
   try { b = await store.get(id); } catch (err) { toast('Couldn’t open note: ' + err.message, 4000); return; }
   if (prev) dropIfUntouched(prev).then(gone => { if (gone) renderBoardList(); });
   board = boardMeta(b); updateInk();
-  items = normalize(b.items || []); index();
+  items = normalize(b.items || []); layers = normLayers(b.layers); index();
   selection.clear(); undoStack.length = 0; redoStack.length = 0; updateUndo(); dirty = false;
   const local = store.local ? null : readLocal(b.id);
   if (local && Array.isArray(local.items)) {
     if (local.baseVersion === b.version) {
-      items = normalize(local.items); index(); dirty = true; scheduleSave(300);
+      items = normalize(local.items); if (local.layers) layers = normLayers(local.layers); index(); dirty = true; scheduleSave(300);
       toast('Restored changes that hadn’t synced yet');
     } else if (await confirmDialog('Unsynced changes found', 'This device has edits that never reached the server, but the note has changed since. Keep this device’s version (overwrites the server copy)?', 'Keep this device’s', false)) {
-      items = normalize(local.items); index(); dirty = true; forceNext = true; scheduleSave(300);
+      items = normalize(local.items); if (local.layers) layers = normLayers(local.layers); index(); dirty = true; forceNext = true; scheduleSave(300);
     } else clearLocal(b.id);
   }
   let c = null; try { c = JSON.parse(localStorage.getItem('jn-cam-' + id) || 'null'); } catch {}
@@ -3517,6 +3629,7 @@ $('#moreMenu').addEventListener('click', e => {
   if (a.dataset.act === 'zoom100') zoomTo(1);
   if (a.dataset.act === 'pentest') penButtonTest();
   if (a.dataset.act === 'zoombox') zoomOn ? closeZoom() : openZoom();
+  if (a.dataset.act === 'layers') openLayers();
   if (a.dataset.act === 'signin') goSignIn();
   if (a.dataset.act === 'help') showHelp();
   if (a.dataset.act === 'pdf') $('#pdfInput').click();
@@ -3614,7 +3727,7 @@ async function exportPDF(opt) {
       x.setTransform(scale, 0, 0, scale, 0, 0); x.fillStyle = bgColor; x.fillRect(0, 0, W, H);
       drawPattern(x, { x: 0, y: 0, w: W, h: H });
       setWorld(x);
-      for (const it of items) if (inter(bbox(it), sp.rect)) drawItem(x, it);
+      for (const it of drawOrder()) if (inter(bbox(it), sp.rect)) drawItemOp(x, it);
     }));
     const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
     pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: c.width, ph: c.height, wPt: sp.wPt, hPt: sp.hPt });
@@ -3693,7 +3806,7 @@ async function offerMove() {
       for (const k of keys) { const blob = await idb.get('images', k); if (blob) urls.set(k, await serverStore.image(blob)); }
       for (const it of its) if (it.type === 'image' && String(it.src).startsWith('local:')) it.src = urls.get(it.src.slice(6)) || it.src;
       const nb = await serverStore.create({ name: b.name, bg: b.bg, paper: b.paper, page: b.page, folder: b.folder || '' });
-      await serverStore.put(nb.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items: its, baseVersion: nb.version });
+      await serverStore.put(nb.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items: its, layers, baseVersion: nb.version });
       for (const k of keys) await idb.del('images', k);
       await browserStore.del(b.id);
       moved++;
@@ -3739,5 +3852,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
 })();
