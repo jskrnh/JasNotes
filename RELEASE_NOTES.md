@@ -3,6 +3,21 @@
 **Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.5.0 — 4 November 2026
+
+### Fixed
+- **S-Pen eraser** — Chrome on Android uses the S-Pen button for its own text selection and often doesn't pass "button held + touching" to web pages. jasNotes now catches the button every way a browser can report it: pressed before touching (including when it's only reported while the pen hovers), pressed mid-stroke, or sent as a right-click/context menu. New **Click to switch** mode (⋯ → S-Pen / stylus side button) switches pen ⇄ eraser with a click while hovering, for phones where holding can't work. The pen-button tester now says which mode works on your device, offers to switch, and keeps a copyable log.
+
+### New
+- **Neat shapes** — draw a line, circle, ellipse, rectangle, triangle or diamond and keep the pen still for half a second: it snaps into a clean shape in the same ink. Lines snap to horizontal, vertical and 45°. Highlighter strokes snap to straight lines. Turn it off in the ⋯ menu.
+- **Page templates** — ruled with margin, Cornell notes, to-do list (with checkboxes), weekly planner and music staff, plus lined, dots, grid and blank. Pick one in New board (for page sizes) or switch any time in the ⋯ menu. Templates are included in PDF exports.
+- **Folders** — the folder button on each board in the boards list moves it into a folder (or a new one). Folder chips at the top filter the list; new boards go into the folder you're viewing.
+- **Thumbnails** — the boards list shows a small preview of each board, updated a few seconds after you stop editing. Older boards get one the next time they're opened.
+- **Monthly backup to GitHub** — the server packs all boards, pictures and accounts (not sign-in sessions) into a .tar.gz once a month and commits it to a private GitHub repo. ☰ → Backups shows the last backup and has Back up now. Set-up and restore steps are in the README.
+- **Zoom writing box** — ⋯ → Zoom writing box (or Z). Write big in a panel at the bottom; the ink lands small inside a dashed box on the page. Writing into the shaded right end moves the box along and wraps to the next line at the page edge (adding a page when needed). ‹ › move the box, ↵ starts a new line, − + change the zoom, and the box can be dragged by its tab.
+
+---
+
 ## v1.4.0 — 4 November 2026
 
 ### Changed

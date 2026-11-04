@@ -5,7 +5,11 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 ## What it does
 
 - **Start without an account** — the site opens straight into a fresh board (or your last one — your choice), saved in that browser. Sign in and those boards move to your server.
-- **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank.
+- **Neat shapes** — draw a line, circle, rectangle, triangle or diamond and hold the pen still; it snaps into a clean shape.
+- **Zoom writing box** — write big in a panel at the bottom of the screen; it lands small on the page and moves along as you write (great on phones).
+- **Folders and thumbnails** in the boards list.
+- **Monthly backup** of all boards to a private GitHub repo.
+- **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank, plus page templates: ruled with margin, Cornell notes, to-do list, weekly planner and music staff.
 - **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), thickness slider, any colour from the built-in spectrum picker (same on every device).
 - **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
 - **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported.
@@ -60,6 +64,26 @@ Open `http://<your-truenas-ip>:3080` on your laptop. The app opens straight into
 3. After each new `dev` build: Dockge → `jasnotes-test` → **Update**. Try the changes.
 4. Happy with it? `dev` is merged into `main`, which builds `:latest`. Then Dockge → `jasnotes` → **Update**. Your notes live in the data folder and are untouched.
 
+## Monthly backups to GitHub
+Once a month (on `BACKUP_DAY`, default the 1st) the server packs the whole data folder — boards, pictures, thumbnails and accounts, but not sign-in sessions — into a `.tar.gz` and commits it to a private GitHub repo. The ☰ menu → **Backups** shows the last backup and has **Back up now** (owner account only).
+
+Setup (once):
+1. GitHub → **New repository** → name `jasnotes-backups`, **Private**, create it (empty is fine).
+2. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Repository access: **Only select repositories** → `jasnotes-backups`. Permissions → **Contents: Read and write**. Generate and copy it.
+3. Dockge → `jasnotes` stack → Edit → under `environment:` add
+   ```
+   - BACKUP_GITHUB_REPO=jskrnh/jasnotes-backups
+   - BACKUP_GITHUB_TOKEN=github_pat_...
+   ```
+   → **Save** → **Update**.
+4. In jasNotes: ☰ → **Backups** → **Back up now** to check it works.
+
+Files land at `jasnotes-backups/<YYYY-MM>/jasnotes-<date>.tar.gz`. Backups over 25 MB are split into `.part01`, `.part02`… files.
+
+**Restoring:** download the file(s) for the month you want; if there are parts, join them first (`cat jasnotes-*.part* > backup.tar.gz`). Stop the stack, extract into the data folder (`tar -xzf backup.tar.gz -C /mnt/POOL/apps/jasnotes`), start the stack again.
+
+GitHub keeps every old backup in the repo's history, so the repo slowly grows; GitHub recommends staying under a few GB — plenty for years of notes.
+
 ## Test site on Cloudflare Workers (jasnotes.jskrnh.workers.dev)
 A copy of the front end runs on Cloudflare as a test site. It has **no jasNotes server**, so there is no sign-in there and boards are saved in that browser only — it's for trying new versions, not for keeping notes.
 
@@ -88,12 +112,26 @@ Without Access, visitors can still open the app and use it with boards stored in
 | `COOKIE_SECURE` | `auto` | Marks the login cookie HTTPS-only when served over HTTPS |
 | `MAX_IMAGE_MB` | `20` | Largest picture upload |
 | `MAX_BOARD_MB` | `50` | Largest board save |
+| `BACKUP_GITHUB_REPO` | — | `owner/repo` of a private repo for monthly backups |
+| `BACKUP_GITHUB_TOKEN` | — | Fine-grained token with Contents: read & write on that repo |
+| `BACKUP_DAY` | `1` | Day of the month to back up (1–28) |
+| `BACKUP_PATH` | `jasnotes-backups` | Folder inside the repo |
+
+## S-Pen side button
+⋯ menu → **S-Pen / stylus side button**:
+- **Hold to erase** (default) — hold the button while writing to erase.
+- **Click to switch** — click the button while the pen hovers to switch between pen and eraser.
+- **Off**
+
+Chrome on Android uses the S-Pen button for its own text selection, so some phones never pass "button held + touching" to a web page. If holding doesn't erase, open ⋯ → **Test your pen button…**: it tells you what your phone reports and switches you to **Click to switch** if that's what works. **Copy log** gives a report to share if neither works.
 
 ## Where the data lives
 ```
 /data/users.json                 accounts (bcrypt password hashes)
 /data/sessions.json              signed-in devices (hashed tokens)
 /data/boards/<user>/<id>.json    one file per board
+/data/boards/<user>/<id>.thumb.jpg  board thumbnail for the boards list
+/data/backup.json                when the last GitHub backup ran
 /data/boards/<user>/.trash/      deleted boards (restore by moving back)
 /data/images/<user>/             pictures
 ```

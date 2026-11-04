@@ -223,7 +223,7 @@ app.post('/api/password', auth, json, (req, res) => {
 // ---------- boards ----------
 const PAPERS = ['auto', 'white', 'ivory', 'gray', 'black'];
 const PAGE_SIZES = ['letter', 'a4', 'a5', 'legal', 'a3', 'tabloid'];
-const BGS = ['dots', 'grid', 'lines', 'blank'];
+const BGS = ['dots', 'grid', 'lines', 'blank', 'margin', 'cornell', 'todo', 'planner', 'music'];
 function cleanPage(p, fallback) {
   if (!p || typeof p !== 'object') return fallback || { size: 'infinite' };
   if (!PAGE_SIZES.includes(p.size)) return { size: 'infinite' };
@@ -233,6 +233,8 @@ function indexFile(user) { return path.join(userDir('boards', user), 'index.json
 function loadIndex(user) { return readJSON(indexFile(user), {}); }
 function saveIndex(user, idx) { writeJSON(indexFile(user), idx); }
 function boardFile(user, id) { return path.join(userDir('boards', user), id + '.json'); }
+function thumbFile(user, id) { return path.join(userDir('boards', user), id + '.thumb.jpg'); }
+const cleanFolder = f => String(f == null ? '' : f).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60);
 
 app.get('/api/boards', auth, (req, res) => {
   const idx = loadIndex(req.user);
@@ -254,6 +256,7 @@ app.post('/api/boards', auth, json, (req, res) => {
   writeJSON(boardFile(req.user, id), board);
   const idx = loadIndex(req.user);
   idx[id] = { name, created: now, updatedAt: now };
+  const folder = cleanFolder(body.folder); if (folder) idx[id].folder = folder;
   saveIndex(req.user, idx);
   res.json(board);
 });
@@ -294,19 +297,43 @@ app.put('/api/boards/:id', auth, json, (req, res) => {
 });
 
 app.patch('/api/boards/:id', auth, json, (req, res) => {
-  // rename only (used from the board list)
-  const id = req.params.id;
+  // rename and/or move to a folder (used from the board list)
+  const id = req.params.id, body = req.body || {};
   if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
   const file = boardFile(req.user, id);
   const cur = readJSON(file, null);
   if (!cur) return res.status(404).json({ error: 'Not found' });
-  cur.name = String((req.body && req.body.name) || cur.name).slice(0, 120);
-  cur.version++; cur.updatedAt = Date.now();
-  writeJSON(file, cur);
   const idx = loadIndex(req.user);
-  idx[id] = { ...(idx[id] || {}), name: cur.name, updatedAt: cur.updatedAt };
+  const meta = { ...(idx[id] || { created: cur.updatedAt }) };
+  if (typeof body.name === 'string' && body.name.trim()) {
+    cur.name = body.name.slice(0, 120); cur.version++; cur.updatedAt = Date.now();
+    writeJSON(file, cur);
+    meta.name = cur.name; meta.updatedAt = cur.updatedAt;
+  }
+  if ('folder' in body) { const f = cleanFolder(body.folder); if (f) meta.folder = f; else delete meta.folder; }
+  idx[id] = meta;
   saveIndex(req.user, idx);
   res.json({ ok: true, version: cur.version });
+});
+
+// board thumbnails for the boards list (small JPEGs made by the app)
+app.put('/api/boards/:id/thumb', auth, express.raw({ type: 'image/jpeg', limit: '512kb' }), (req, res) => {
+  const id = req.params.id;
+  if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a JPEG' });
+  const idx = loadIndex(req.user);
+  if (!idx[id]) return res.status(404).json({ error: 'Not found' });
+  fs.writeFileSync(thumbFile(req.user, id), req.body, { mode: 0o600 });
+  idx[id].thumbAt = Date.now();
+  saveIndex(req.user, idx);
+  res.json({ ok: true, thumbAt: idx[id].thumbAt });
+});
+app.get('/api/boards/:id/thumb', auth, (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).end();
+  const file = thumbFile(req.user, req.params.id);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=31536000, immutable'); // URL carries ?v=thumbAt
+  res.sendFile(file);
 });
 
 app.delete('/api/boards/:id', auth, (req, res) => {
@@ -316,6 +343,7 @@ app.delete('/api/boards/:id', auth, (req, res) => {
   // move to a trash folder instead of deleting outright
   const trash = userDir('boards', req.user + '/.trash');
   if (fs.existsSync(file)) fs.renameSync(file, path.join(trash, id + '-' + Date.now() + '.json'));
+  try { fs.unlinkSync(thumbFile(req.user, id)); } catch {}
   const idx = loadIndex(req.user);
   delete idx[id];
   saveIndex(req.user, idx);
@@ -341,6 +369,114 @@ app.get('/api/images/:name', auth, (req, res) => {
   if (!fs.existsSync(file)) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=31536000, immutable');
   res.sendFile(file);
+});
+
+// ---------- monthly backup to a private GitHub repo ----------
+// Set BACKUP_GITHUB_REPO=owner/repo and BACKUP_GITHUB_TOKEN (fine-grained token with Contents:
+// read & write on that one repo). On the BACKUP_DAY of each month (default 1st) the whole data
+// folder (except sign-in sessions) is packed into a .tar.gz and committed to that repo.
+const zlib = require('zlib');
+const BK = {
+  repo: (process.env.BACKUP_GITHUB_REPO || '').trim(),
+  token: (process.env.BACKUP_GITHUB_TOKEN || '').trim(),
+  branch: (process.env.BACKUP_BRANCH || '').trim(),
+  dir: (process.env.BACKUP_PATH || 'jasnotes-backups').replace(/^\/+|\/+$/g, ''),
+  day: Math.min(28, Math.max(1, parseInt(process.env.BACKUP_DAY, 10) || 1)),
+  api: (process.env.BACKUP_API || 'https://api.github.com').replace(/\/+$/, ''),
+};
+const backupConfigured = () => /^[\w.-]+\/[\w.-]+$/.test(BK.repo) && !!BK.token;
+const BACKUP_FILE = path.join(DATA, 'backup.json');
+let backupState = readJSON(BACKUP_FILE, {});
+let backupRunning = false;
+
+function backupFiles(dir = DATA, rel = '') {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const r = rel ? rel + '/' + e.name : e.name, full = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...backupFiles(full, r));
+    else if (e.isFile() && !['sessions.json', 'backup.json'].includes(r) && !e.name.endsWith('.tmp')) out.push({ rel: r, full });
+  }
+  return out;
+}
+function tarHeader(name, size, mtime) {
+  const h = Buffer.alloc(512);
+  let prefix = '';
+  if (Buffer.byteLength(name) > 100) { const i = name.lastIndexOf('/', name.length - 2); prefix = name.slice(0, i); name = name.slice(i + 1); }
+  h.write(name, 0, 100); h.write('0000600\0', 100); h.write('0000000\0', 108); h.write('0000000\0', 116);
+  h.write(size.toString(8).padStart(11, '0') + '\0', 124);
+  h.write(Math.floor(mtime / 1000).toString(8).padStart(11, '0') + '\0', 136);
+  h.write('        ', 148); h.write('0', 156); h.write('ustar\0', 257); h.write('00', 263);
+  if (prefix) h.write(prefix, 345, 155);
+  let sum = 0; for (const b of h) sum += b;
+  h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148);
+  return h;
+}
+function tarBuffer(files) {
+  const parts = [];
+  for (const f of files) {
+    const data = fs.readFileSync(f.full), st = fs.statSync(f.full);
+    parts.push(tarHeader(f.rel, data.length, st.mtimeMs), data, Buffer.alloc((512 - (data.length % 512)) % 512));
+  }
+  parts.push(Buffer.alloc(1024));
+  return Buffer.concat(parts);
+}
+async function ghPut(repoPath, buf, message) {
+  const url = `${BK.api}/repos/${BK.repo}/contents/${repoPath.split('/').map(encodeURIComponent).join('/')}`;
+  const body = { message, content: buf.toString('base64') };
+  if (BK.branch) body.branch = BK.branch;
+  const r = await fetch(url, {
+    method: 'PUT', body: JSON.stringify(body),
+    headers: { Authorization: `Bearer ${BK.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'jasnotes-backup', 'Content-Type': 'application/json' },
+  });
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    throw new Error(r.status === 401 || r.status === 403 ? `GitHub refused the token (${r.status}) — check it has Contents: read & write on ${BK.repo}`
+      : r.status === 404 ? `GitHub can't find ${BK.repo} with this token (404)` : `GitHub error ${r.status}: ${t.slice(0, 160)}`);
+  }
+}
+async function runBackup(reason) {
+  if (backupRunning) throw new Error('A backup is already running');
+  if (!backupConfigured()) throw new Error('Backups are not set up on the server');
+  backupRunning = true; backupState.lastTry = Date.now();
+  try {
+    const files = backupFiles(), tar = tarBuffer(files);
+    const gz = zlib.gzipSync(tar, { level: 9 });
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const month = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`, name = `jasnotes-${month}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.tar.gz`;
+    const PART = 25 * 1024 * 1024, parts = [];
+    for (let i = 0; i < gz.length; i += PART) parts.push(gz.subarray(i, i + PART));
+    for (let i = 0; i < parts.length; i++) {
+      const file = parts.length === 1 ? `${BK.dir}/${month}/${name}` : `${BK.dir}/${month}/${name}.part${p2(i + 1)}`;
+      await ghPut(file, parts[i], `jasNotes ${reason} backup ${month}-${p2(d.getDate())}${parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ''}`);
+    }
+    backupState = { ...backupState, lastOk: Date.now(), lastFile: `${BK.dir}/${month}/${name}`, lastSize: gz.length, lastParts: parts.length, lastFiles: files.length, lastError: '' };
+    console.log(`[backup] ${reason}: ${files.length} files, ${(gz.length / 1048576).toFixed(1)} MB -> ${BK.repo}`);
+    return backupState;
+  } catch (err) {
+    backupState.lastError = String(err.message || err);
+    console.error('[backup] failed:', backupState.lastError);
+    throw err;
+  } finally { backupRunning = false; writeJSON(BACKUP_FILE, backupState); }
+}
+function backupDue() {
+  if (!backupConfigured() || backupRunning) return false;
+  const now = new Date(); if (now.getDate() < BK.day) return false;
+  const last = backupState.lastOk ? new Date(backupState.lastOk) : null;
+  const doneThisMonth = last && last.getFullYear() === now.getFullYear() && last.getMonth() === now.getMonth();
+  return !doneThisMonth && Date.now() - (backupState.lastTry || 0) > 6 * 3600e3; // failed tries retry every 6 h
+}
+const backupCheck = () => { if (backupDue()) runBackup('monthly').catch(() => {}); };
+setTimeout(backupCheck, 2 * 60e3).unref();
+setInterval(backupCheck, 30 * 60e3).unref();
+// the owner is the first account created
+const ownerName = () => (Object.entries(users).sort((a, b) => a[1].created - b[1].created)[0] || [])[0];
+app.get('/api/backup', auth, (req, res) => {
+  const { lastOk, lastFile, lastSize, lastParts, lastFiles, lastError, lastTry } = backupState;
+  res.json({ configured: backupConfigured(), repo: backupConfigured() ? BK.repo : '', day: BK.day, owner: req.user === ownerName(), running: backupRunning, lastOk, lastFile, lastSize, lastParts, lastFiles, lastError, lastTry });
+});
+app.post('/api/backup', auth, async (req, res) => {
+  if (req.user !== ownerName()) return res.status(403).json({ error: 'Only the owner account can start a backup' });
+  try { res.json({ ok: true, ...(await runBackup('manual')) }); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // ---------- static front end ----------

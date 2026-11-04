@@ -35,6 +35,7 @@
 </div>
 
 <div id="moreMenu" class="panel menu" hidden>
+  <button data-act="zoombox">Zoom writing box</button>
   <button data-act="pdf">Import PDF…</button>
   <button data-act="unlock" id="unlockBtn" hidden>Unlock PDF pages &amp; pictures</button>
   <button data-act="fit">Zoom to fit (selection or all)</button>
@@ -51,6 +52,7 @@
   <button data-act="removepage" id="removePageBtn" hidden>Remove this page…</button>
   <div class="sep"></div>
   <div class="menu-label">Pattern</div>
+  <div class="menu-row" id="tplRow" hidden><select id="tplSel" class="select" aria-label="Page template"></select></div>
   <div class="seg" id="bgSeg">
     <button data-bg="dots">Dots</button><button data-bg="grid">Grid</button><button data-bg="lines">Lines</button><button data-bg="blank">Blank</button>
   </div>
@@ -69,12 +71,13 @@
     <button data-sec="5">5 s</button><button data-sec="15">15 s</button><button data-sec="60">1 min</button>
   </div>
   <div class="menu-label">S-Pen / stylus side button</div>
-  <div class="seg" id="penBtnSeg"><button data-b="erase">Erases</button><button data-b="none">Does nothing</button></div>
+  <div class="seg" id="penBtnSeg"><button data-b="erase">Hold to erase</button><button data-b="toggle">Click to switch</button><button data-b="none">Off</button></div>
   <button data-act="pentest">Test your pen button…</button>
   <div class="sep"></div>
   <div class="menu-label">When jasNotes opens</div>
   <div class="seg" id="startupSeg"><button data-s="new">New board</button><button data-s="last">Last board</button></div>
   <label class="check"><input type="checkbox" id="snapGrid"> Snap shapes to grid</label>
+  <label class="check"><input type="checkbox" id="shapeSnapChk"> Draw a shape and hold still to make it neat</label>
   <div class="sep"></div>
   <button data-act="help">Shortcuts &amp; tips</button>
 </div>
@@ -118,10 +121,12 @@
     </div>
     <button class="btn primary wide" id="btnNewBoard">+ New board</button>
     <input id="boardSearch" class="search" placeholder="Search boards">
+    <div id="folderChips" class="chips"></div>
     <ul id="boardList"></ul>
     <div class="drawer-foot">
       <span id="whoami" class="muted small"></span>
       <button class="btn small primary guest-only signin-only" id="btnSignIn">Sign in</button>
+      <button class="btn small signin-only" id="btnBackup">Backups</button>
       <button class="btn small" id="btnPassword">Change password</button>
       <button class="btn small" id="btnLogout">Sign out</button>
       <button class="btn small" id="btnLogoutAll">Sign out everywhere</button>
@@ -130,6 +135,18 @@
   <div class="scrim" id="scrim"></div>
 </aside>
 
+<div id="zoomPanel" class="panel" hidden>
+  <div class="zp-bar">
+    <button class="ib" data-z="left" title="Move the box left" aria-label="Move left"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="ib" data-z="right" title="Move the box right" aria-label="Move right"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="btn small" data-z="newline" title="Start a new line">↵ New line</button>
+    <span class="zp-sp"></span>
+    <button class="ib" data-z="out" title="Less zoom" aria-label="Less zoom"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button class="ib" data-z="in" title="More zoom" aria-label="More zoom"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+    <button class="ib" data-z="close" title="Close the zoom box" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <canvas id="zoomCv"></canvas>
+</div>
 <div id="dialog" class="dialog" hidden><div class="panel dialog-card" id="dialogCard"></div></div>
 <div id="toast" class="toast" hidden></div>
 <input type="file" id="fileInput" accept="image/*,application/pdf,.pdf" multiple hidden>
