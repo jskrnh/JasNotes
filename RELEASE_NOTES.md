@@ -1,6 +1,28 @@
 # jasNotes — Release Notes
 
-**Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*
+**Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*  
+**Test site:** https://jasnotes.jskrnh.workers.dev
+
+## v1.4.0 — 4 November 2026
+
+### Changed
+- **Rotate and scale selections as one block** — a selection now has a single frame that turns with it, like Samsung Notes. Drag the round handle to rotate everything around the group's centre (it clicks into place at 0°, 90°, 180° and 270°; Shift for 15° steps). Drag a corner to scale the whole block evenly from the opposite corner — ink thickness, text size and pictures scale together. The frame keeps its angle while you move, rotate or scale the group again. Drag anywhere inside a group to move it; tap one item inside to pick just that one.
+- **Colour picker is now built in** — the rainbow swatch opens the same full-spectrum picker on phones, tablets and computers (colour square, hue bar, hex code, your recent colours), instead of the browser's own picker, which only offered a few swatches on Android.
+
+### New
+- **Movable toolbar** — drag the dotted grip at the top of the toolbar; let go and it snaps to the nearest corner. The options panel follows it. On phones it docks at the top or bottom. Your choice is remembered.
+- **General shapes** — rectangle, rounded rectangle, circle, triangle, right triangle, diamond, pentagon, hexagon, octagon, star, heart, cloud, arrow, plus and speech bubble, alongside the flowchart shapes. All take labels, fills and outline colours.
+- **Thickness sliders** — for the pen, highlighter and eraser, next to the preset sizes, plus a slider for selected ink, arrows and shape outlines (one undo step per drag).
+- **Partial eraser** — Eraser → Partial removes only the ink under the eraser and leaves the rest of the line; Whole stroke works as before. The S-Pen button uses whichever mode is chosen.
+
+### Fixed
+- **Paste on phones** — phones usually won't let a web page read the clipboard by itself. If that happens, Paste now opens a box: press and hold inside it and tap Paste (or tap the keyboard's clipboard). Text, tables and pictures all work. If you copied something in jasNotes and haven't left the app, Paste uses it straight away. Pasting several times no longer stacks items exactly on top of each other.
+- **Text rotation** — text boxes and tables now rotate (and can be edited while rotated); before, only ink, pictures and shapes turned.
+
+### Test site
+- Every push to the `dev` branch can now deploy automatically to jasnotes.jskrnh.workers.dev (needs two Cloudflare secrets in GitHub — see README). The test copy has no server: sign-in is hidden there, boards stay in the browser, and PDF import works because pdf.js is bundled.
+
+---
 
 ## v1.3.0 — 3 November 2026
 

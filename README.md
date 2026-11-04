@@ -6,11 +6,13 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 
 - **Start without an account** — the site opens straight into a fresh board (or your last one — your choice), saved in that browser. Sign in and those boards move to your server.
 - **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank.
-- **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), any colour from the full spectrum picker.
+- **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), thickness slider, any colour from the built-in spectrum picker (same on every device).
 - **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
 - **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported.
 - **Dark mode** — moon button, or Auto to follow your device. Boards on Auto paper follow it.
-- **Highlighter, stroke eraser and lasso select.**
+- **Highlighter, eraser (whole stroke or partial) and lasso select.** Selections rotate and scale as one block with a Samsung Notes-style handle.
+- **Movable toolbar** — drag its grip to any corner (top or bottom on phones).
+- **Shapes** — rectangle, rounded rectangle, circle, triangles, diamond, pentagon, hexagon, octagon, star, heart, cloud, arrow, plus and speech bubble.
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
 - **Text and sticky notes** — double-tap empty space to start typing anywhere.
 - **Tables** — insert any size, or paste cells straight from Excel, Google Sheets or a web page. Tab / Enter move between cells.
@@ -57,6 +59,17 @@ Open `http://<your-truenas-ip>:3080` on your laptop. The app opens straight into
 2. **Test stack (one-time setup):** in TrueNAS make a second dataset (e.g. `jasnotes-test`), then in Dockge **+ Compose** → name `jasnotes-test` → paste `compose.test.yaml` → change the path → **Deploy**. Open `http://<truenas-ip>:3081`. It has its own account and data, so testing never touches real notes.
 3. After each new `dev` build: Dockge → `jasnotes-test` → **Update**. Try the changes.
 4. Happy with it? `dev` is merged into `main`, which builds `:latest`. Then Dockge → `jasnotes` → **Update**. Your notes live in the data folder and are untouched.
+
+## Test site on Cloudflare Workers (jasnotes.jskrnh.workers.dev)
+A copy of the front end runs on Cloudflare as a test site. It has **no jasNotes server**, so there is no sign-in there and boards are saved in that browser only — it's for trying new versions, not for keeping notes.
+
+Every push to the `dev` branch rebuilds it (`npm run build:static` → `dist/`) and deploys it with the **Test site** GitHub Action. One-time setup:
+1. Cloudflare dashboard → **My Profile → API Tokens → Create Token** → template **Edit Cloudflare Workers** → **Continue to summary → Create Token**. Copy the token.
+2. Cloudflare dashboard → **Workers & Pages** → copy the **Account ID** shown on the right.
+3. GitHub → the `JasNotes` repo → **Settings → Secrets and variables → Actions → New repository secret**: add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. GitHub → **Actions → Test site → Run workflow** (or push to `dev`).
+
+The deploy uses the Worker name `jasnotes` from `wrangler.jsonc`, so it replaces the copy already at jasnotes.jskrnh.workers.dev.
 
 ## Keep the login page private (recommended)
 The app has its own login, but you can also hide the whole site behind Cloudflare so strangers never even see the login page:

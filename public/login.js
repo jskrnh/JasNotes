@@ -2,7 +2,14 @@
 (async () => {
   const $ = id => document.getElementById(id);
   let mode = 'login'; // login | setup | signup
-  const st = await fetch('/api/state').then(r => r.json());
+  let st;
+  try { st = await fetch('/api/state').then(r => r.json()); } catch { st = null; }
+  if (!st || typeof st.setupNeeded !== 'boolean') { // a static copy of the app with no jasNotes server
+    $('title').textContent = 'No server here';
+    $('sub').textContent = 'This copy of jasNotes has no server to sign in to. Your boards are saved in this browser.';
+    $('form').hidden = true; $('toggle').hidden = true;
+    return;
+  }
   if (st.user) { location.replace('/'); return; }
 
   function setMode(m) {

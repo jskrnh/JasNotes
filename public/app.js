@@ -35,9 +35,45 @@ const SHAPES = [
   ['hexagon', 'Preparation', '<path d="M9 3h20l7 10-7 10H9L2 13z"/>'],
   ['ellipse', 'Ellipse', '<ellipse cx="19" cy="13" rx="16" ry="10"/>'],
 ];
+// General shapes. Polygons are in unit coordinates (0..1 of the shape's box).
+const BASIC_SHAPES = [
+  ['rect', 'Rectangle', '<rect x="5" y="4" width="28" height="18"/>'],
+  ['rounded', 'Rounded rectangle', '<rect x="5" y="4" width="28" height="18" rx="6"/>'],
+  ['ellipse', 'Circle / ellipse', '<ellipse cx="19" cy="13" rx="12" ry="10"/>'],
+  ['triangle', 'Triangle', '<path d="M19 3 31 23H7z"/>'],
+  ['rtriangle', 'Right triangle', '<path d="M9 3v20h20z"/>'],
+  ['decision', 'Diamond', '<path d="M19 2 31 13 19 24 7 13z"/>'],
+  ['pentagon', 'Pentagon', '<path d="M19 3 30 11 26 23H12L8 11z"/>'],
+  ['hexagon', 'Hexagon', '<path d="M12 3h14l6 10-6 10H12L6 13z"/>'],
+  ['octagon', 'Octagon', '<path d="M14 3h10l6 6v8l-6 6H14l-6-6V9z"/>'],
+  ['star', 'Star', '<path d="M19 2l3.3 6.8 7.5 1.1-5.4 5.3 1.3 7.4-6.7-3.5-6.7 3.5 1.3-7.4-5.4-5.3 7.5-1.1z"/>'],
+  ['heart', 'Heart', '<path d="M19 23C9 16 6 12 6 8.5 6 5.5 8.3 3.5 11 3.5c3 0 5 2 8 5.2 3-3.2 5-5.2 8-5.2 2.7 0 5 2 5 5 0 3.5-3 7.5-13 14.5z"/>'],
+  ['cloud', 'Cloud', '<path d="M12 22c-4 0-6-2.5-5.5-5.5C4 15 4.5 11 8 10.5 8.5 6 13 4 16.5 6.5 19 3 25 4 26 8.5c4 0 6 4 4 7 1 3.5-1.5 6.5-5 6.5z"/>'],
+  ['arrow', 'Arrow', '<path d="M4 9h18V4l12 9-12 9v-5H4z"/>'],
+  ['plus', 'Plus', '<path d="M15 3h8v6h8v8h-8v6h-8v-6H7V9h8z"/>'],
+  ['bubble', 'Speech bubble', '<path d="M6 4h26a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H16l-6 5v-5H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>'],
+];
+const UNIT_POLY = {
+  rect: [[0, 0], [1, 0], [1, 1], [0, 1]],
+  triangle: [[0.5, 0], [1, 1], [0, 1]],
+  rtriangle: [[0, 0], [0, 1], [1, 1]],
+  pentagon: [[0.5, 0], [1, 0.38], [0.81, 1], [0.19, 1], [0, 0.38]],
+  octagon: [[0.29, 0], [0.71, 0], [1, 0.29], [1, 0.71], [0.71, 1], [0.29, 1], [0, 0.71], [0, 0.29]],
+  arrow: [[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]],
+  plus: [[0.33, 0], [0.67, 0], [0.67, 0.33], [1, 0.33], [1, 0.67], [0.67, 0.67], [0.67, 1], [0.33, 1], [0.33, 0.67], [0, 0.67], [0, 0.33], [0.33, 0.33]],
+  star: (() => { // 5-point star stretched to fill its box
+    const P = [];
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.38 : 1; P.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    const x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = Math.min(...P.map(p => p[1])), y1 = Math.max(...P.map(p => p[1]));
+    return P.map(([x, y]) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)]);
+  })(),
+};
+// [horizontal inset, vertical shift] for shape labels, as fractions of the box
+const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0.15, 0.06], octagon: [0.12, 0], star: [0.3, 0.08], heart: [0.22, -0.05], cloud: [0.2, 0.03], arrow: [0.08, 0], plus: [0.34, 0], bubble: [0.06, -0.11] };
+const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [] };
+let prefs = { penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [], eraserMode: 'stroke', dock: 'tl' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
 function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(prefs)); } catch {} }
@@ -250,6 +286,7 @@ function tableCellAt(t, p) {
 function shapeText(it) {
   const fs = it.fs || 16, lh = fs * LH; let w, x, align = 'center';
   if (it.kind === 'sticky') { w = it.w - 28; x = it.x + 14; align = 'left'; }
+  else if (LABEL_FIT[it.kind]) { const f = LABEL_FIT[it.kind]; w = it.w * (1 - 2 * f[0]); x = it.x + it.w * f[0]; }
   else {
     const inset = it.kind === 'decision' ? it.w * 0.2
       : (it.kind === 'data' || it.kind === 'hexagon') ? Math.min(it.w * 0.2, it.h * 0.5) + 6
@@ -261,7 +298,8 @@ function shapeText(it) {
   const lines = wrapLines(it.text || '', w, fs);
   const h = Math.max(1, lines.length) * lh;
   const dbOff = it.kind === 'database' ? Math.min(it.h * 0.15, it.w * 0.25, 16) / 2 : 0;
-  const y = it.kind === 'sticky' ? it.y + 12 : it.y + it.h / 2 - h / 2 + dbOff;
+  const shift = LABEL_FIT[it.kind] ? LABEL_FIT[it.kind][1] * it.h : 0;
+  const y = it.kind === 'sticky' ? it.y + 12 : it.y + it.h / 2 - h / 2 + dbOff + shift;
   return { x, y, w, h, lines, fs, lh, align };
 }
 function autoGrow(it) {
@@ -291,7 +329,7 @@ function strokeHalfWidths(it) {
 function strokeGeom(it) {
   const P = it.pts, n = P.length;
   const g0 = geo.get(it);
-  if (g0 && g0.pts === P && g0.n === n) return g0;
+  if (g0 && g0.pts === P && g0.n === n && g0.size === it.size) return g0;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, mw = 0;
   for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); mw = Math.max(mw, it.nib ? it.size * 1.6 : strokeWidth(it, p[2])); }
   const pad = mw / 2 + 1;
@@ -324,7 +362,7 @@ function strokeGeom(it) {
     path.arc(s[0], s[1], ws[0], aS, aS - Math.PI, true);
     path.closePath();
   }
-  const g = { pts: P, n, path, fill, bb: { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad } };
+  const g = { pts: P, n, size: it.size, path, fill, bb: { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad } };
   geo.set(it, g);
   return g;
 }
@@ -390,11 +428,28 @@ function lineLabel(it) {
   return { m, lines, fs, tw, th, b: { x: m.x - tw / 2 - 4, y: m.y - th / 2 - 2, w: tw + 8, h: th + 4 } };
 }
 
+// Pictures, shapes, text and tables can sit at any angle (it.ang, degrees, around their centre).
+const angOK = it => it.type === 'image' || it.type === 'shape' || it.type === 'text' || it.type === 'table';
+function localBox(it) { // the item's box before rotation
+  if (it.type === 'text') { const t = textBox(it); return { x: it.x, y: it.y, w: t.w, h: t.h }; }
+  if (it.type === 'table') { const t = tableLayout(it); return { x: it.x, y: it.y, w: t.w, h: t.h }; }
+  return { x: it.x, y: it.y, w: it.w, h: it.h };
+}
+function rotBox(L, ang) {
+  const a = ang * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const w = L.w * c + L.h * s, h = L.w * s + L.h * c;
+  return { x: L.x + L.w / 2 - w / 2, y: L.y + L.h / 2 - h / 2, w, h };
+}
+function toLocal(it, p) { // world point -> the item's unrotated frame
+  if (!it.ang) return p;
+  const L = localBox(it), cx = L.x + L.w / 2, cy = L.y + L.h / 2, a = -it.ang * Math.PI / 180;
+  const dx = p.x - cx, dy = p.y - cy;
+  return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
+}
 function bbox(it) {
   switch (it.type) {
     case 'stroke': return strokeGeom(it).bb;
-    case 'text': { const t = textBox(it); return { x: it.x, y: it.y, w: t.w, h: t.h }; }
-    case 'table': { const t = tableLayout(it); return { x: it.x, y: it.y, w: t.w, h: t.h }; }
+    case 'text': case 'table': { const L = localBox(it); return it.ang ? rotBox(L, it.ang) : L; }
     case 'line': {
       const P = linePts(it); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const p of P) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
@@ -404,12 +459,7 @@ function bbox(it) {
       if (lab) { const u = unionRect(b, lab.b); return u; }
       return b;
     }
-    default: {
-      if (!it.ang) return { x: it.x, y: it.y, w: it.w, h: it.h };
-      const a = it.ang * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
-      const w = it.w * c + it.h * s, h = it.w * s + it.h * c;
-      return { x: it.x + it.w / 2 - w / 2, y: it.y + it.h / 2 - h / 2, w, h };
-    }
+    default: { const L = localBox(it); return it.ang ? rotBox(L, it.ang) : L; }
   }
 }
 function unionRect(a, b) { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; }
@@ -438,7 +488,39 @@ function shapeGeom(it) {
     case 'hexagon': { const s = Math.min(w * 0.2, h * 0.5); p.moveTo(x + s, y); p.lineTo(x + w - s, y); p.lineTo(x + w, y + h / 2); p.lineTo(x + w - s, y + h); p.lineTo(x + s, y + h); p.lineTo(x, y + h / 2); p.closePath(); break; }
     case 'ellipse': p.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); break;
     case 'sticky': p.rect(x, y, w, h); break;
-    default: roundRectPath(p, x, y, w, h, 6);
+    case 'rounded': roundRectPath(p, x, y, w, h, Math.min(w, h) * 0.2); break;
+    case 'heart': {
+      const X = u => x + u * w, Y = v => y + v * h;
+      p.moveTo(X(0.5), Y(0.27));
+      p.bezierCurveTo(X(0.5), Y(0.1), X(0.32), Y(0), X(0.21), Y(0));
+      p.bezierCurveTo(X(0.06), Y(0), X(0), Y(0.14), X(0), Y(0.3));
+      p.bezierCurveTo(X(0), Y(0.56), X(0.27), Y(0.76), X(0.5), Y(1));
+      p.bezierCurveTo(X(0.73), Y(0.76), X(1), Y(0.56), X(1), Y(0.3));
+      p.bezierCurveTo(X(1), Y(0.14), X(0.94), Y(0), X(0.79), Y(0));
+      p.bezierCurveTo(X(0.68), Y(0), X(0.5), Y(0.1), X(0.5), Y(0.27)); p.closePath(); break;
+    }
+    case 'cloud': {
+      const X = u => x + u * w, Y = v => y + v * h;
+      p.moveTo(X(0.24), Y(1));
+      p.bezierCurveTo(X(0.08), Y(1), X(0), Y(0.86), X(0.05), Y(0.7));
+      p.bezierCurveTo(X(-0.02), Y(0.55), X(0.08), Y(0.38), X(0.24), Y(0.42));
+      p.bezierCurveTo(X(0.25), Y(0.16), X(0.47), Y(0.02), X(0.62), Y(0.16));
+      p.bezierCurveTo(X(0.72), Y(0), X(0.94), Y(0.06), X(0.93), Y(0.32));
+      p.bezierCurveTo(X(1.03), Y(0.42), X(1.03), Y(0.66), X(0.92), Y(0.74));
+      p.bezierCurveTo(X(0.95), Y(0.92), X(0.82), Y(1.02), X(0.7), Y(1));
+      p.closePath(); break;
+    }
+    case 'bubble': {
+      const r = Math.min(w, h) * 0.12, bh = h * 0.78;
+      p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r);
+      p.lineTo(x + w, y + bh - r); p.quadraticCurveTo(x + w, y + bh, x + w - r, y + bh);
+      p.lineTo(x + w * 0.4, y + bh); p.lineTo(x + w * 0.2, y + h); p.lineTo(x + w * 0.24, y + bh);
+      p.lineTo(x + r, y + bh); p.quadraticCurveTo(x, y + bh, x, y + bh - r);
+      p.lineTo(x, y + r); p.quadraticCurveTo(x, y, x + r, y); p.closePath(); break;
+    }
+    default:
+      if (UNIT_POLY[it.kind]) { UNIT_POLY[it.kind].forEach(([u, v], i) => i ? p.lineTo(x + u * w, y + v * h) : p.moveTo(x + u * w, y + v * h)); p.closePath(); }
+      else roundRectPath(p, x, y, w, h, 6);
   }
   return { p, extra };
 }
@@ -561,11 +643,14 @@ function drawLine(c, it) {
   c.restore();
 }
 function drawItem(c, it) {
-  if (it.ang && (it.type === 'image' || it.type === 'shape')) {
-    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  if (it.ang && angOK(it)) {
+    const L = localBox(it), cx = L.x + L.w / 2, cy = L.y + L.h / 2;
     c.save(); c.translate(cx, cy); c.rotate(it.ang * Math.PI / 180); c.translate(-cx, -cy);
-    try { return it.type === 'image' ? drawImageItem(c, it) : drawShape(c, it); } finally { c.restore(); }
+    try { return drawUpright(c, it); } finally { c.restore(); }
   }
+  return drawUpright(c, it);
+}
+function drawUpright(c, it) {
   switch (it.type) {
     case 'stroke': return drawStroke(c, it);
     case 'shape': return drawShape(c, it);
@@ -676,19 +761,46 @@ function fitContentToPages() {
   toast(k < 1 ? `Scaled to ${Math.round(k * 100)}% to fit the page width` : 'Moved onto the page', 2200);
 }
 
-// handles (screen space)
-function handlesOf(B) {
-  const a = toScreen(B.x, B.y), b = toScreen(B.x + B.w, B.y + B.h);
-  return [{ x: a.x, y: a.y }, { x: b.x, y: a.y }, { x: b.x, y: b.y }, { x: a.x, y: b.y }];
+// ---------- selection frame ----------
+// One box around the whole selection. It turns with the selection when rotated, and its corners
+// scale everything together as one block (Samsung Notes / GoodNotes style).
+let frame = null; // { key, cx, cy, w, h, a }
+const selKey = () => [...selection].sort().join(',');
+function getFrame() {
+  if (!selection.size) return null;
+  const key = selKey();
+  if (frame && frame.key === key) return frame;
+  const sel = selItems(); if (!sel.length) return null;
+  const one = sel[0];
+  if (sel.length === 1 && one.ang && angOK(one)) { const L = localBox(one); frame = { key, cx: L.x + L.w / 2, cy: L.y + L.h / 2, w: L.w, h: L.h, a: one.ang }; }
+  else { const B = selBBox(); frame = { key, cx: B.x + B.w / 2, cy: B.y + B.h / 2, w: B.w, h: B.h, a: 0 }; }
+  return frame;
+}
+function frameCorners(f) { // world corners: top-left, top-right, bottom-right, bottom-left (in the frame's own axes)
+  const a = f.a * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+    const x = u * f.w / 2, y = v * f.h / 2;
+    return { x: f.cx + x * c - y * s, y: f.cy + x * s + y * c };
+  });
+}
+function inFrame(f, p, pad = 0) {
+  const a = -f.a * Math.PI / 180, dx = p.x - f.cx, dy = p.y - f.cy;
+  const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+  return Math.abs(lx) <= f.w / 2 + pad && Math.abs(ly) <= f.h / 2 + pad;
 }
 function handleBox() {
   const sel = selItems();
   if (!sel.length || editing || (sel.length === 1 && sel[0].type === 'line')) return null;
-  return selBBox();
+  return getFrame();
+}
+// screen-space handle positions, nudged 5px outward so they don't sit on the ink
+function handlesOf(f) {
+  const c = toScreen(f.cx, f.cy);
+  return frameCorners(f).map(p => { const q = toScreen(p.x, p.y), d = Math.hypot(q.x - c.x, q.y - c.y) || 1; return { x: q.x + (q.x - c.x) / d * 5, y: q.y + (q.y - c.y) / d * 5 }; });
 }
 function quickTargets() {
   const sel = selItems();
-  if (sel.length !== 1 || sel[0].type !== 'shape' || editing || tool !== 'select') return [];
+  if (sel.length !== 1 || sel[0].type !== 'shape' || sel[0].ang || editing || tool !== 'select') return [];
   const it = sel[0], a = toScreen(it.x, it.y), b = toScreen(it.x + it.w, it.y + it.h);
   if (b.x - a.x < 30 || b.y - a.y < 20) return [];
   const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, o = 24;
@@ -701,9 +813,10 @@ function lineEnds() {
   return [{ end: 'a', it, ...a }, { end: 'b', it, ...b }];
 }
 function rotHandle() {
-  const B = handleBox(); if (!B || (tool !== 'select' && tool !== 'lasso')) return null;
-  const a = toScreen(B.x + B.w / 2, B.y);
-  return { x: a.x, y: a.y - 56, base: a.y };
+  const f = handleBox(); if (!f || (tool !== 'select' && tool !== 'lasso')) return null;
+  const a = f.a * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a); // the frame's "up"
+  const t = toScreen(f.cx + ux * f.h / 2, f.cy + uy * f.h / 2);
+  return { x: t.x + ux * 56, y: t.y + uy * 56, bx: t.x + ux * 5, by: t.y + uy * 5 };
 }
 const near = (sp, h, r) => Math.hypot(sp.x - h.x, sp.y - h.y) <= r;
 function hitRotate(sp, pt) { const h = rotHandle(); return h && near(sp, h, pt === 'touch' ? 20 : 14) ? h : null; }
@@ -719,10 +832,9 @@ function drawOverlay() {
   c.lineWidth = 1.5 / z; c.strokeStyle = acc;
   const sel = selItems();
   for (const it of sel) {
-    if (it.type === 'line') {
-      const P = linePts(it); c.save(); c.globalAlpha = 0.25; c.lineWidth = (it.sw || 2) + 8 / z; c.lineCap = 'round'; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(P[0].x, P[0].y); for (const p of P.slice(1)) c.lineTo(p.x, p.y); c.stroke(); c.restore();
-    } else { const b = bbox(it); c.strokeRect(b.x, b.y, b.w, b.h); }
+    if (it.type !== 'line') continue;
+    const P = linePts(it); c.save(); c.globalAlpha = 0.25; c.lineWidth = (it.sw || 2) + 8 / z; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(P[0].x, P[0].y); for (const p of P.slice(1)) c.lineTo(p.x, p.y); c.stroke(); c.restore();
   }
   if (lasso && lasso.length > 1) {
     c.save(); c.setLineDash([5 / z, 4 / z]); c.fillStyle = uiDark ? 'rgba(125,151,245,.10)' : 'rgba(49,87,213,.07)';
@@ -743,10 +855,15 @@ function drawOverlay() {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.lineWidth = 1.5;
   const B = handleBox();
+  if (B) { // the selection frame
+    const hs = handlesOf(B);
+    c.beginPath(); c.moveTo(hs[0].x, hs[0].y); for (const h of hs.slice(1)) c.lineTo(h.x, h.y); c.closePath(); c.stroke();
+  }
   if (B && !(gesture && (gesture.kind === 'move' || gesture.kind === 'rotate'))) {
     const rh = rotHandle();
     if (rh) {
-      c.beginPath(); c.moveTo(rh.x, rh.base); c.lineTo(rh.x, rh.y + 12); c.stroke();
+      const d = Math.hypot(rh.x - rh.bx, rh.y - rh.by) || 1;
+      c.beginPath(); c.moveTo(rh.bx, rh.by); c.lineTo(rh.x - (rh.x - rh.bx) / d * 12, rh.y - (rh.y - rh.by) / d * 12); c.stroke();
       c.fillStyle = paper(); c.beginPath(); c.arc(rh.x, rh.y, 12, 0, Math.PI * 2); c.fill(); c.stroke();
       // two curved arrows inside the circle
       for (const a0 of [-2.6, 0.55]) {
@@ -755,7 +872,6 @@ function drawOverlay() {
         c.beginPath(); c.moveTo(ax + 3 * Math.cos(t - 2.4), ay + 3 * Math.sin(t - 2.4)); c.lineTo(ax, ay); c.lineTo(ax + 3 * Math.cos(t + 2.6), ay + 3 * Math.sin(t + 2.6)); c.stroke();
       }
     }
-    if (sel.length > 1) { const a = toScreen(B.x, B.y); c.setLineDash([4, 4]); c.strokeRect(a.x - 4, a.y - 4, B.w * z + 8, B.h * z + 8); c.setLineDash([]); }
     for (const h of handlesOf(B)) { c.fillStyle = paper(); c.fillRect(h.x - 5, h.y - 5, 10, 10); c.strokeRect(h.x - 5, h.y - 5, 10, 10); }
   }
   if (gesture && gesture.kind === 'rotate' && gesture.label) { // live angle readout
@@ -865,12 +981,15 @@ function pushUndo() { pushUndoRaw(snapshot()); }
 function undo() { commitEdit(); if (!undoStack.length) return; redoStack.push(snapshot()); applySnapshot(undoStack.pop()); restoreState(); }
 function redo() { commitEdit(); if (!redoStack.length) return; undoStack.push(snapshot()); applySnapshot(redoStack.pop()); restoreState(); }
 function restoreState() {
+  frame = null;
   index();
   for (const id of [...selection]) if (!byId.has(id)) selection.delete(id);
   markDirty(); updateUndo(); updateSubbar(); requestRender();
 }
 function updateUndo() { $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length; }
-function changed() { markDirty(); updateSubbar(); requestRender(); }
+function changed() { frame = null; markDirty(); updateSubbar(); requestRender(); }
+// run `fn` (which calls changed()) but keep the current selection frame, e.g. after moving a rotated group
+function keepFrame(f, fn) { fn(); if (f && f.key === selKey()) frame = f; }
 
 // ---------- transforms ----------
 function translateFrom(it, o, dx, dy) {
@@ -917,7 +1036,7 @@ function hitItem(wp, ptype) {
       const P = linePts(it);
       for (let k = 1; k < P.length; k++) if (distSeg(wp, P[k - 1], P[k]) < tol + (it.sw || 2)) return it;
       const lab = lineLabel(it); if (lab && contains(lab.b, wp)) return it;
-    } else if (contains(bbox(it), wp, 2 / cam.z)) return it;
+    } else if (contains(localBox(it), toLocal(it, wp), 2 / cam.z)) return it;
   }
   return null;
 }
@@ -981,9 +1100,45 @@ function strokeGesture(e, hl) {
   };
 }
 
+// Insert points so no gap between neighbours is longer than `step` (pressure is interpolated).
+function densify(P, step) {
+  const out = [P[0]];
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step);
+    for (let k = 1; k < n; k++) { const t = k / n; out.push([rd(a[0] + (b[0] - a[0]) * t), rd(a[1] + (b[1] - a[1]) * t), Math.round((a[2] + (b[2] - a[2]) * t) * 100) / 100]); }
+    out.push(b);
+  }
+  return out;
+}
+const strokeTouched = (it, a, b, tol) => {
+  const P = it.pts;
+  for (let i = 0; i < P.length; i++) {
+    const p = { x: P[i][0], y: P[i][1] };
+    if (distSeg(p, a, b) < tol || (i && distSeg(b, { x: P[i - 1][0], y: P[i - 1][1] }, p) < tol)) return true;
+  }
+  return false;
+};
 function eraseGesture(e) {
   let pushed = false, last = evWorld(e);
+  // Partial mode: cut away only the ink under the eraser; what's left becomes separate strokes.
+  const erasePartial = (a, b) => {
+    const rad = prefs.eraserSize / 2 / cam.z;
+    const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
+    let any = false; const out = [];
+    for (const it of items) {
+      if (it.type !== 'stroke' || it.locked || !inter(strokeGeom(it).bb, box)) { out.push(it); continue; }
+      const tol = rad + it.size * (it.nib ? 0.8 : it.pr ? 0.6 : 0.5);
+      if (!strokeTouched(it, a, b, tol)) { out.push(it); continue; }
+      const P = densify(it.pts, Math.max(rad / 3, 0.4));
+      let run = [];
+      const flush = () => { if (run.length >= 2) out.push({ ...it, id: uid(), pts: run }); run = []; };
+      for (const p of P) { if (distSeg({ x: p[0], y: p[1] }, a, b) >= tol) run.push(p); else flush(); }
+      flush(); any = true;
+    }
+    if (any) { if (!pushed) { pushUndo(); pushed = true; } items = out; index(); markDirty(); }
+  };
   const erase = (a, b) => {
+    if (prefs.eraserMode === 'partial') return erasePartial(a, b);
     const rad = prefs.eraserSize / 2 / cam.z;
     const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
     const hit = new Set();
@@ -1010,8 +1165,8 @@ function eraseGesture(e) {
   };
 }
 
-function moveGesture(e) {
-  const ids = [...selection];
+function moveGesture(e, onTap) {
+  const ids = [...selection], f0 = getFrame() && { ...getFrame() };
   const orig = new Map(ids.map(id => [id, clone(byId.get(id))]));
   const s = { x: e.clientX, y: e.clientY }; let moved = false;
   const anchor = orig.get(ids.find(id => orig.get(id).x !== undefined));
@@ -1023,15 +1178,15 @@ function moveGesture(e) {
       let dx = (ev.clientX - s.x) / cam.z, dy = (ev.clientY - s.y) / cam.z;
       if (prefs.snap && anchor) { dx = snapV(anchor.x + dx) - anchor.x; dy = snapV(anchor.y + dy) - anchor.y; }
       for (const id of ids) { const it = byId.get(id); if (it) translateFrom(it, orig.get(id), dx, dy); }
+      if (f0) frame = { ...f0, cx: f0.cx + dx, cy: f0.cy + dy };
       requestRender();
     },
-    up() { if (moved) changed(); else requestRender(); },
+    up() { if (moved) keepFrame(frame, changed); else if (onTap) onTap(); else requestRender(); },
     cancel() { for (const id of ids) { const it = byId.get(id); if (it) Object.assign(it, orig.get(id)); } if (moved) undoStack.pop(); requestRender(); },
   };
 }
 
-// Rotate the selection around its centre. Ink, arrows and pictures/shapes turn; text and tables
-// keep reading upright and just swing around the centre. Snaps to 0/90/180/270°; Shift = 15° steps.
+// Rotate the selection as one block around the frame centre. Snaps to 0/90/180/270°; Shift = 15° steps.
 function rotateFrom(it, o, cx, cy, deg) {
   const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
   const rot = (x, y) => [rd(cx + (x - cx) * cs - (y - cy) * sn), rd(cy + (x - cx) * sn + (y - cy) * cs)];
@@ -1040,36 +1195,93 @@ function rotateFrom(it, o, cx, cy, deg) {
     it.a = o.a.id ? o.a : (([x, y]) => ({ x, y }))(rot(o.a.x, o.a.y));
     it.b = o.b.id ? o.b : (([x, y]) => ({ x, y }))(rot(o.b.x, o.b.y));
   } else {
-    const ob = bbox(o), [nx, ny] = rot(ob.x + ob.w / 2, ob.y + ob.h / 2);
-    if (it.type === 'image' || it.type === 'shape') {
-      it.x = rd(nx - o.w / 2); it.y = rd(ny - o.h / 2);
-      let ang = (((o.ang || 0) + deg) % 360 + 540) % 360 - 180;
-      ang = Math.round(ang * 10) / 10; if (Math.abs(ang) < 0.05) delete it.ang; else it.ang = ang;
-    } else { it.x = rd(o.x + nx - (ob.x + ob.w / 2)); it.y = rd(o.y + ny - (ob.y + ob.h / 2)); }
+    const L = localBox(o), ocx = L.x + L.w / 2, ocy = L.y + L.h / 2, [nx, ny] = rot(ocx, ocy);
+    it.x = rd(o.x + nx - ocx); it.y = rd(o.y + ny - ocy);
+    let ang = (((o.ang || 0) + deg) % 360 + 540) % 360 - 180;
+    ang = Math.round(ang * 10) / 10; if (Math.abs(ang) < 0.05) delete it.ang; else it.ang = ang;
   }
 }
+const normAng = d => ((d % 360) + 540) % 360 - 180;
 function rotateGesture(e) {
-  const sel = selItems(), B = selBBox(), cx = B.x + B.w / 2, cy = B.y + B.h / 2;
+  const sel = selItems(), f0 = { ...getFrame() }, cx = f0.cx, cy = f0.cy;
   const orig = new Map(sel.map(it => [it.id, clone(it)]));
   const ang = ev => { const w = evWorld(ev); return Math.atan2(w.y - cy, w.x - cx) * 180 / Math.PI; };
   const a0 = ang(e); let moved = false;
   const g = {
     pid: e.pointerId, kind: 'rotate', touch: e.pointerType === 'touch', label: null,
     move(ev) {
-      let d = ang(ev) - a0;
-      d = ((d % 360) + 540) % 360 - 180;
-      if (ev.shiftKey) d = Math.round(d / 15) * 15;
-      else { const sn = Math.round(d / 90) * 90; if (Math.abs(d - sn) < 5) d = sn; }
+      let abs = f0.a + normAng(ang(ev) - a0); // the frame's new angle
+      if (ev.shiftKey) abs = Math.round(abs / 15) * 15;
+      else { const sn = Math.round(abs / 90) * 90; if (Math.abs(abs - sn) < 5) abs = sn; }
+      const d = normAng(abs - f0.a);
       if (!moved && Math.abs(d) < 0.5) return;
       if (!moved) { pushUndo(); moved = true; }
       for (const it of sel) rotateFrom(it, orig.get(it.id), cx, cy, d);
-      g.label = { x: ev.clientX, y: ev.clientY, text: `${Math.round(d)}°` };
+      frame = { ...f0, a: normAng(abs) };
+      g.label = { x: ev.clientX, y: ev.clientY, text: `${Math.round(normAng(abs))}°` };
       requestRender();
     },
-    up() { g.label = null; if (moved) changed(); else requestRender(); },
-    cancel() { for (const it of sel) Object.assign(it, orig.get(it.id)); if (moved) undoStack.pop(); g.label = null; requestRender(); },
+    up() { g.label = null; if (moved) keepFrame(frame, changed); else requestRender(); },
+    cancel() { for (const it of sel) Object.assign(it, orig.get(it.id)); if (moved) undoStack.pop(); g.label = null; frame = null; requestRender(); },
   };
   return g;
+}
+
+// Scale every item by k around point P (uniform, so it works at any angle).
+function scaleAbout(it, o, P, k) {
+  const sp = (x, y) => [rd(P.x + (x - P.x) * k), rd(P.y + (y - P.y) * k)];
+  if (it.type === 'stroke') { it.pts = o.pts.map(p => [...sp(p[0], p[1]), p[2]]); it.size = rd(Math.max(0.3, o.size * k)); return; }
+  if (it.type === 'line') {
+    it.a = o.a.id ? o.a : (([x, y]) => ({ x, y }))(sp(o.a.x, o.a.y));
+    it.b = o.b.id ? o.b : (([x, y]) => ({ x, y }))(sp(o.b.x, o.b.y));
+    return;
+  }
+  const L0 = localBox(o), [ncx, ncy] = sp(L0.x + L0.w / 2, L0.y + L0.h / 2);
+  if (it.type === 'image' || it.type === 'shape') { it.w = rd(Math.max(4, o.w * k)); it.h = rd(Math.max(4, o.h * k)); }
+  if (it.type === 'shape' && o.fs) it.fs = rd(Math.max(4, o.fs * k));
+  if (it.type === 'text') { it.fs = rd(Math.max(4, o.fs * k)); if (!o.auto) it.w = rd(Math.max(20, o.w * k)); }
+  if (it.type === 'table') { it.fs = rd(Math.max(4, o.fs * k)); it.cols = o.cols.map(c => rd(Math.max(12, c * k))); }
+  const L1 = localBox(it);
+  it.x = rd(ncx - L1.w / 2); it.y = rd(ncy - L1.h / 2);
+}
+// Corner drag on the frame. A single shape stretches along its own axes (Shift keeps proportions);
+// everything else - groups, pictures, ink, rotated text - scales as one block from the opposite corner.
+function frameResizeGesture(e, hi) {
+  const sel = selItems(), f0 = { ...getFrame() }, C = frameCorners(f0);
+  const fixed = C[(hi + 2) % 4], a = f0.a * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const toL = p => ({ x: (p.x - fixed.x) * cs + (p.y - fixed.y) * sn, y: -(p.x - fixed.x) * sn + (p.y - fixed.y) * cs });
+  const d0 = toL(C[hi]), sx = Math.sign(d0.x) || 1, sy = Math.sign(d0.y) || 1;
+  const stretch = sel.length === 1 && sel[0].type === 'shape';
+  const orig = new Map(sel.map(it => [it.id, clone(it)]));
+  let moved = false;
+  return {
+    pid: e.pointerId, kind: 'resize', touch: e.pointerType === 'touch',
+    move(ev) {
+      if (!moved) { pushUndo(); moved = true; }
+      const v = toL(evWorld(ev));
+      if (stretch) {
+        let nw = Math.max(10, v.x * sx), nh = Math.max(10, v.y * sy);
+        if (ev.shiftKey) { const k = Math.max(nw / f0.w, nh / f0.h); nw = f0.w * k; nh = f0.h * k; }
+        const lx = sx * nw / 2, ly = sy * nh / 2, cx = fixed.x + lx * cs - ly * sn, cy = fixed.y + lx * sn + ly * cs;
+        const it = sel[0]; it.w = rd(nw); it.h = rd(nh); it.x = rd(cx - nw / 2); it.y = rd(cy - nh / 2);
+        frame = { ...f0, cx, cy, w: nw, h: nh };
+      } else {
+        const k = Math.max(0.03, (v.x * d0.x + v.y * d0.y) / (d0.x * d0.x + d0.y * d0.y));
+        for (const it of sel) scaleAbout(it, orig.get(it.id), fixed, k);
+        frame = { ...f0, cx: fixed.x + (f0.cx - fixed.x) * k, cy: fixed.y + (f0.cy - fixed.y) * k, w: f0.w * k, h: f0.h * k };
+      }
+      requestRender();
+    },
+    up() { if (moved) keepFrame(frame, changed); },
+    cancel() { for (const it of sel) Object.assign(it, orig.get(it.id)); if (moved) undoStack.pop(); frame = null; requestRender(); },
+  };
+}
+// Which resize to use: a single upright text box / table keeps the old behaviour (drag to change the
+// wrapping width / column widths); everything else goes through the frame.
+function pickResize(e, hi) {
+  const sel = selItems(), f = getFrame();
+  if (sel.length === 1 && !f.a && (sel[0].type === 'text' || sel[0].type === 'table')) return resizeGesture(e, hi);
+  return frameResizeGesture(e, hi);
 }
 
 function resizeGesture(e, hi) {
@@ -1162,9 +1374,9 @@ function lassoToolDown(e, wp) {
   if (selection.size) {
     const sp = { x: e.clientX, y: e.clientY };
     if (hitRotate(sp, e.pointerType)) return rotateGesture(e);
-    const h = hitHandle(sp, e.pointerType); if (h != null) return resizeGesture(e, h);
-    const B = selBBox();
-    if (B && contains(B, wp, 6 / cam.z)) return moveGesture(e);
+    const h = hitHandle(sp, e.pointerType); if (h != null) return pickResize(e, h);
+    const f = getFrame();
+    if (f && inFrame(f, wp, 6 / cam.z)) return moveGesture(e);
   }
   if (!e.shiftKey && selection.size) { selection.clear(); updateSubbar(); }
   return lassoGesture(e, wp, e.shiftKey);
@@ -1175,7 +1387,17 @@ function selectGesture(e, wp) {
   const q = hitQuick(sp, e.pointerType); if (q) return quickGesture(e, q);
   const end = hitEnd(sp, e.pointerType); if (end) return endpointGesture(e, end);
   if (hitRotate(sp, e.pointerType)) return rotateGesture(e);
-  const h = hitHandle(sp, e.pointerType); if (h != null) return resizeGesture(e, h);
+  const h = hitHandle(sp, e.pointerType); if (h != null) return pickResize(e, h);
+  // dragging inside a multi-item selection moves the whole group, even between the items
+  const f = selection.size > 1 && getFrame();
+  if (f && inFrame(f, wp) && !e.shiftKey) {
+    lastEmptyTap = null;
+    return moveGesture(e, () => { // a plain tap inside the group picks just that item
+      const hit = hitItem(wp, e.pointerType);
+      if (hit) { selection = new Set([hit.id]); lastTap = { id: hit.id, t: Date.now(), x: sp.x, y: sp.y }; updateSubbar(); }
+      requestRender();
+    });
+  }
   const it = hitItem(wp, e.pointerType);
   const now = Date.now();
   if (it) {
@@ -1216,7 +1438,7 @@ function shapeGesture(e, wp, sticky) {
     up() {
       live = null;
       if (it.w * cam.z < 12 && it.h * cam.z < 12) {
-        const [dw, dh] = sticky ? [200, 200] : ({ decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110] }[it.kind] || [170, 90]);
+        const [dw, dh] = sticky ? [200, 200] : (SHAPE_SIZE[it.kind] || [170, 90]);
         it.w = dw; it.h = dh; it.x = wp.x - dw / 2; it.y = wp.y - dh / 2;
       }
       it.x = rd(snapV(it.x)); it.y = rd(snapV(it.y)); it.w = rd(Math.max(20, snapV(it.w))); it.h = rd(Math.max(20, snapV(it.h)));
@@ -1485,7 +1707,7 @@ function updateHover(e) {
   if (tool === 'select' || tool === 'lasso') {
     let cls = '';
     const h = hitHandle(sp, e.pointerType);
-    if (h != null) cls = h % 2 === 0 ? 'c-nwse' : 'c-nesw';
+    if (h != null) cls = (h + Math.round(((handleBox() || { a: 0 }).a) / 90)) % 2 === 0 ? 'c-nwse' : 'c-nesw';
     else if (hitQuick(sp, e.pointerType) || hitEnd(sp, e.pointerType)) cls = 'c-cross';
     else if (hitRotate(sp, e.pointerType)) cls = 'c-rotate';
     else if (hitItem(toWorld(sp.x, sp.y), e.pointerType)) cls = 'c-move';
@@ -1519,7 +1741,7 @@ function setEditText(it, cell, v) { if (it.type === 'table') it.cells[cell.r][ce
 function startEdit(it, wp, opts = {}) {
   if (editing) commitEdit();
   let cell = null;
-  if (it.type === 'table') cell = opts.cell || (wp && tableCellAt(it, wp)) || { r: 0, c: 0 };
+  if (it.type === 'table') cell = opts.cell || (wp && tableCellAt(it, toLocal(it, wp))) || { r: 0, c: 0 };
   editing = { id: it.id, cell, snap: opts.noUndo ? null : snapshot(), isNew: !!opts.isNew, before: editText(it, cell) };
   editor.value = editText(it, cell);
   editor.hidden = false;
@@ -1569,6 +1791,11 @@ function layoutEditor() {
     box = { x: m.x - 90, y: m.y - n * fs * LH / 2, w: 180, h: n * fs * LH }; align = 'center';
   }
   const s = toScreen(box.x, box.y);
+  if (it.ang && angOK(it)) { // rotate the text box around the item's centre
+    const L = localBox(it);
+    st.transformOrigin = `${(L.x + L.w / 2 - box.x) * z}px ${(L.y + L.h / 2 - box.y) * z}px`;
+    st.transform = `rotate(${it.ang}deg)`;
+  } else { st.transform = ''; st.transformOrigin = ''; }
   st.left = s.x + 'px'; st.top = s.y + 'px';
   st.width = Math.max(box.w * z, 24) + 'px';
   st.height = Math.max(box.h, fs * LH) * z + 'px';
@@ -1782,7 +2009,12 @@ function copyData() {
   const human = sel.map(i => i.type === 'table' ? i.cells.map(r => r.join('\t')).join('\n') : (i.text || '')).filter(Boolean).join('\n\n') || '[jasNotes items]';
   return { human, data: { jasnotes: 1, items: out } };
 }
-function rememberClip(c) { try { localStorage.setItem('jn-clip', JSON.stringify(c)); } catch {} }
+// clipFresh: you copied in jasNotes and haven't been to another app since, so the clipboard still
+// holds that copy even when the browser won't let us read it.
+let clipFresh = false;
+function rememberClip(c) { clipFresh = true; try { localStorage.setItem('jn-clip', JSON.stringify(c)); } catch {} }
+addEventListener('blur', () => { clipFresh = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) clipFresh = false; });
 function storedClip() { try { return JSON.parse(localStorage.getItem('jn-clip') || 'null'); } catch { return null; } }
 function pasteItems(data, at, offset) {
   const src = (data.items || []).filter(i => i && i.type);
@@ -1813,7 +2045,7 @@ function pasteContent(html, text, at) {
   if (text && text.trim()) return insertText(text.replace(/\r/g, ''), at);
 }
 const typing = () => document.activeElement === editor || (document.activeElement && document.activeElement.tagName === 'INPUT') || !$('#dialog').hidden;
-document.addEventListener('copy', e => { if (typing()) return; const c = copyData(); if (!c) return; e.preventDefault(); e.clipboardData.setData('text/plain', c.human); rememberClip(c); toast('Copied', 900); });
+document.addEventListener('copy', e => { if (typing()) { clipFresh = false; return; } const c = copyData(); if (!c) return; e.preventDefault(); e.clipboardData.setData('text/plain', c.human); rememberClip(c); toast('Copied', 900); });
 document.addEventListener('cut', e => { if (typing()) return; const c = copyData(); if (!c) return; e.preventDefault(); e.clipboardData.setData('text/plain', c.human); rememberClip(c); deleteSelection(); });
 document.addEventListener('paste', e => {
   if (typing()) return;
@@ -1823,27 +2055,76 @@ document.addEventListener('paste', e => {
   if (files.length) return insertFiles(files, pastePoint());
   pasteContent(dt.getData('text/html'), dt.getData('text/plain'));
 });
-// Paste button: system clipboard first; if the browser blocks it (or it holds what jasNotes copied),
-// fall back to jasNotes' own clipboard so copy → paste always works inside the app.
-$('#btnPaste').addEventListener('click', async () => {
-  const clip = storedClip(), at = viewCenter();
-  let html = '', text = '', blocked = false;
+// Paste button. Phones usually refuse to let a web page read the clipboard on its own, and there is
+// no Ctrl+V. So: try the clipboard API; if it's blocked or gives nothing, open a paste box where the
+// phone's own long-press "Paste" (or the keyboard's clipboard) works without any permission.
+async function readClipboard() {
+  if (!window.isSecureContext || !navigator.clipboard) return null;
   try {
-    if (navigator.clipboard && navigator.clipboard.read) {
+    if (navigator.clipboard.read) {
       for (const ci of await navigator.clipboard.read()) {
         const img = ci.types.find(t => t.startsWith('image/'));
-        if (img) { const b = await ci.getType(img); return insertImages([new File([b], 'pasted', { type: img })], at); }
-        if (ci.types.includes('text/html')) html = await (await ci.getType('text/html')).text();
-        if (ci.types.includes('text/plain')) text = await (await ci.getType('text/plain')).text();
-        if (html || text) break;
+        if (img) return { files: [new File([await ci.getType(img)], 'pasted', { type: img })] };
+        const html = ci.types.includes('text/html') ? await (await ci.getType('text/html')).text() : '';
+        const text = ci.types.includes('text/plain') ? await (await ci.getType('text/plain')).text() : '';
+        if (html || text) return { html, text };
       }
-    } else if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
-    else blocked = true;
-  } catch { blocked = true; }
-  if (html || text) return pasteContent(html, text, at);
-  if (clip && clip.data) { pasteItems(clip.data, at); if (blocked) toast('Pasted what you last copied in jasNotes', 1800); return; }
-  toast(blocked ? (window.isSecureContext ? 'The browser blocked the clipboard — allow clipboard access for this site, or use Ctrl/⌘+V' : 'The clipboard needs the https:// address — use Ctrl/⌘+V here') : 'Clipboard is empty', 3500);
+      return null;
+    }
+    const text = await navigator.clipboard.readText();
+    return text ? { text } : null;
+  } catch { return null; }
+}
+let lastPaste = null;
+function nudgePaste(at) {
+  const same = lastPaste && Math.abs(lastPaste.x - at.x) < 1 && Math.abs(lastPaste.y - at.y) < 1 && Date.now() - lastPaste.t < 60000;
+  const n = same ? lastPaste.n + 1 : 0;
+  lastPaste = { x: at.x, y: at.y, t: Date.now(), n };
+  return { x: at.x + n * 28 / cam.z, y: at.y + n * 28 / cam.z };
+}
+function handlePasted(got, at) {
+  at = nudgePaste(at);
+  if (got.files && got.files.length) return insertFiles(got.files, at);
+  pasteContent(got.html || '', got.text || '', at);
+}
+$('#btnPaste').addEventListener('click', async () => {
+  const at = viewCenter(), got = await readClipboard(), clip = storedClip();
+  if (got) return handlePasted(got, at);
+  if (clipFresh && clip && clip.data) return pasteItems(clip.data, nudgePaste(at));
+  openPasteBox(at);
 });
+function openPasteBox(at) {
+  const clip = storedClip();
+  openDialog(`<h2>Paste</h2><p class="muted" style="margin:0">Press and hold inside the box, then tap <b>Paste</b>. (On a keyboard, Ctrl/⌘+V.)</p>
+    <div id="pasteBox" class="paste-box" contenteditable="true" aria-label="Paste here"></div>
+    ${clip && clip.data ? '<button class="btn wide" data-clip>Paste what you copied in jasNotes</button>' : ''}
+    <div class="btns"><button class="btn" data-x>Cancel</button></div>`, (card, close) => {
+    const box = card.querySelector('#pasteBox');
+    setTimeout(() => box.focus(), 50);
+    let done = false;
+    const finish = got => { if (done) return; done = true; close(true); handlePasted(got, at); };
+    box.addEventListener('paste', e => {
+      e.preventDefault();
+      const dt = e.clipboardData; if (!dt) return;
+      const files = [...dt.files].filter(f => f.type.startsWith('image/') || isPdf(f));
+      if (files.length) return finish({ files });
+      const html = dt.getData('text/html'), text = dt.getData('text/plain');
+      if (html || text) finish({ html, text });
+    });
+    // some keyboards (e.g. Gboard's clipboard strip) insert content without a paste event
+    box.addEventListener('input', async () => {
+      const img = box.querySelector('img');
+      if (img && img.src) {
+        try { const b = await (await fetch(img.src)).blob(); if (b.type.startsWith('image/')) return finish({ files: [new File([b], 'pasted', { type: b.type })] }); } catch {}
+      }
+      const text = box.innerText.trim();
+      if (text) finish({ text: box.innerText.replace(/\n$/, ''), html: box.querySelector('table') ? box.innerHTML : '' });
+    });
+    const cb = card.querySelector('[data-clip]');
+    if (cb) cb.onclick = () => { done = true; close(true); pasteItems(clip.data, nudgePaste(at)); };
+    card.querySelector('[data-x]').onclick = () => close(null);
+  });
+}
 cv.addEventListener('dragover', e => e.preventDefault());
 cv.addEventListener('drop', e => {
   e.preventDefault();
@@ -2022,6 +2303,7 @@ const colorRow = (attr, key, palette, cur) => {
 };
 const swatch = (attr, key, v, cur) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}" ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v}" aria-label="${v}"></button>`;
 const sizeBtn = (key, v, cur, d) => `<button class="sz${v === cur ? ' on' : ''}" data-set="${key}" data-v="${v}" aria-label="Size ${v}"><i style="width:${d}px;height:${d}px"></i></button>`;
+const slider = (attrs, min, max, step, v, unit = '') => `<div class="slrow"><input type="range" ${attrs} min="${min}" max="${max}" step="${step}" value="${v}" aria-label="Thickness"><span class="slval">${+(+v).toFixed(1)}${unit}</span></div>`;
 const chip = (label, attrs, on, extra = '') => `<button class="chip${on ? ' on' : ''}${extra}" ${attrs}>${label}</button>`;
 const shapeBtn = (attr, k, cur, name, icon) => `<button class="shapebtn${k === cur ? ' on' : ''}" ${attr}="kind" data-v="${k}" title="${name}"><svg viewBox="0 0 38 26">${icon}</svg></button>`;
 
@@ -2030,18 +2312,20 @@ function updateSubbar() {
   switch (tool) {
     case 'pen':
       h = section('Color', colorRow('data-set', 'penColor', INK, prefs.penColor))
-        + section('Thickness', PEN_SIZES.map(v => sizeBtn('penSize', v, prefs.penSize, Math.max(3, v * 2))).join(''))
+        + section('Thickness', PEN_SIZES.map(v => sizeBtn('penSize', v, prefs.penSize, Math.max(3, v * 2))).join('') + slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
         + section('Pen', chip('Ballpoint', 'data-set="penType" data-v="ball"', prefs.penType !== 'fountain') + chip('Fountain', 'data-set="penType" data-v="fountain"', prefs.penType === 'fountain')); break;
     case 'highlighter':
       h = section('Color', colorRow('data-set', 'hlColor', HL, prefs.hlColor))
-        + section('Thickness', HL_SIZES.map(v => sizeBtn('hlSize', v, prefs.hlSize, v * 0.7)).join('')); break;
+        + section('Thickness', HL_SIZES.map(v => sizeBtn('hlSize', v, prefs.hlSize, v * 0.7)).join('') + slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize)); break;
     case 'eraser':
-      h = section('Eraser size', ER_SIZES.map(v => sizeBtn('eraserSize', v, prefs.eraserSize, v * 0.45)).join('')); break;
+      h = section('Erase', chip('Whole stroke', 'data-set="eraserMode" data-v="stroke"', prefs.eraserMode !== 'partial') + chip('Partial', 'data-set="eraserMode" data-v="partial"', prefs.eraserMode === 'partial'))
+        + section('Eraser size', ER_SIZES.map(v => sizeBtn('eraserSize', v, prefs.eraserSize, v * 0.45)).join('') + slider('data-slide="eraserSize"', 6, 120, 2, prefs.eraserSize)); break;
     case 'text':
       h = section('Color', colorRow('data-set', 'textColor', INK, prefs.textColor))
         + section('Size', chip('A−', 'data-act="tfs-"') + `<span class="chip">${prefs.textSize}</span>` + chip('A+', 'data-act="tfs+"')); break;
     case 'shape':
-      h = section('Shape', SHAPES.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join(''))
+      h = section('Shapes', BASIC_SHAPES.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join(''))
+        + section('Flowchart', SHAPES.filter(([k]) => k !== 'ellipse').map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join(''))
         + section('Fill', colorRow('data-set', 'shapeFill', FILLS, prefs.shapeFill)); break;
     case 'sticky':
       h = section('Note color', colorRow('data-set', 'stickyColor', STICKY, prefs.stickyColor)); break;
@@ -2063,9 +2347,14 @@ function selectionProps() {
   if (colored.length) h += section('Color', colorRow('data-prop', 'color', INK, colored[0].color));
   if (norm.length) {
     h += section('Fill', colorRow('data-prop', 'fill', FILLS, norm[0].fill));
-    if (norm.length === sel.length) h += section('Shape', SHAPES.map(([k, n, ic]) => shapeBtn('data-prop', k, norm[0].kind, n, ic)).join(''));
+    if (norm.length === sel.length) h += section('Shape', BASIC_SHAPES.concat(SHAPES.filter(([k]) => !BASIC_SHAPES.some(b => b[0] === k))).map(([k, n, ic]) => shapeBtn('data-prop', k, norm[0].kind, n, ic)).join(''));
   }
   if (sticky.length) h += section('Note color', colorRow('data-prop', 'stickyfill', STICKY, sticky[0].fill));
+  const lined = sel.filter(i => i.type === 'stroke' || i.type === 'line' || (i.type === 'shape' && i.kind !== 'sticky'));
+  if (lined.length) {
+    const f = lined[0], v = f.type === 'stroke' ? f.size : (f.sw || 2), max = lined.some(i => i.hl) ? 60 : 24;
+    h += section('Thickness', slider('data-slideprop="thick"', 0.5, max, 0.5, Math.min(v, max)));
+  }
   const texty = sel.find(i => ['text', 'shape', 'table', 'line'].includes(i.type));
   if (texty) h += section('Text size', chip('A−', 'data-act="fs-"') + `<span class="chip">${Math.round(texty.fs || (texty.type === 'line' ? 14 : 16))}</span>` + chip('A+', 'data-act="fs+"'));
   if (lines.length) {
@@ -2083,14 +2372,103 @@ function selectionProps() {
   h += section('Arrange', chip('Copy', 'data-act="copy"') + chip('Cut', 'data-act="cut"') + chip('Duplicate', 'data-act="dup"') + chip('Front', 'data-act="front"') + chip('Back', 'data-act="back"') + chip('Lock', 'data-act="lock"') + chip('Delete', 'data-act="del"', false, ' danger'));
   return h;
 }
-$('#subbar').addEventListener('mousedown', e => e.preventDefault()); // keep text editor focused
-let pickTarget = null;
+$('#subbar').addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); }); // keep text editor focused
+let slidePushed = false;
+$('#subbar').addEventListener('input', e => {
+  const t = e.target; if (t.type !== 'range') return;
+  const v = +t.value; t.nextElementSibling.textContent = +v.toFixed(1);
+  if (t.dataset.slide) { prefs[t.dataset.slide] = v; savePrefs(); updateDots(); requestRender(); return; }
+  if (t.dataset.slideprop === 'thick') { // live, one undo step per drag
+    if (!slidePushed) { pushUndo(); slidePushed = true; }
+    for (const it of selItems()) {
+      if (it.type === 'stroke') it.size = v;
+      else if (it.type === 'line' || (it.type === 'shape' && it.kind !== 'sticky')) it.sw = Math.min(v, 24);
+    }
+    markDirty(); requestRender();
+  }
+});
+$('#subbar').addEventListener('change', e => {
+  if (e.target.type !== 'range') return;
+  if (slidePushed) { slidePushed = false; keepFrame(frame, changed); } else updateSubbar();
+});
+// ---------- colour picker ----------
+// Built in (not the browser's), so phones, tablets and computers all get the same full spectrum.
+const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgb2hex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
+function rgb2hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx];
+}
+function hsv2rgb(h, s, v) {
+  const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [f(5) * 255, f(3) * 255, f(1) * 255];
+}
+let pickTarget = null, hsv = [220, 0.75, 0.84];
+function openColorPicker(btn, target) {
+  pickTarget = target;
+  const cur = /^#[0-9a-f]{6}$/i.test(btn.dataset.cur) ? btn.dataset.cur : '#3157d5';
+  hsv = rgb2hsv(...hex2rgb(cur));
+  const pop = $('#colorPop'); pop.hidden = false;
+  $('#cpRecent').innerHTML = (prefs.customColors || []).map(c => `<button class="sw" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
+  drawSV(); syncPicker();
+  // place it next to the colour row (above it on phones)
+  const r = btn.getBoundingClientRect(), pr = pop.getBoundingClientRect();
+  const sb = $('#subbar').getBoundingClientRect();
+  let x = sb.right + 10, y = r.top - 40;
+  if (x + pr.width > W - 8) x = sb.left - pr.width - 10;
+  if (x < 8 || W < 720) { // phones: centred, above the options panel, or below it if there's no room
+    x = (W - pr.width) / 2;
+    y = sb.top - pr.height - 10 >= 8 ? sb.top - pr.height - 10 : sb.bottom + 10;
+  }
+  pop.style.left = clamp(x, 8, W - pr.width - 8) + 'px';
+  pop.style.top = clamp(y, 8, H - pr.height - 8) + 'px';
+}
+function drawSV() {
+  const c = $('#cpSV'), x = c.getContext('2d'), w = c.width, h = c.height;
+  x.fillStyle = `hsl(${hsv[0]},100%,50%)`; x.fillRect(0, 0, w, h);
+  let g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+}
+const pickedHex = () => rgb2hex(...hsv2rgb(...hsv));
+function syncPicker() {
+  const hx = pickedHex();
+  $('#cpSVDot').style.left = hsv[1] * 100 + '%'; $('#cpSVDot').style.top = (1 - hsv[2]) * 100 + '%';
+  $('#cpHueDot').style.left = hsv[0] / 360 * 100 + '%';
+  $('#cpPreview').style.background = hx;
+  if (document.activeElement !== $('#cpHex')) $('#cpHex').value = hx;
+}
+function dragPad(el, fn) { // pointer drag on the SV square / hue bar
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    const go = ev => { const r = el.getBoundingClientRect(); fn(clamp((ev.clientX - r.left) / r.width, 0, 1), clamp((ev.clientY - r.top) / r.height, 0, 1)); syncPicker(); };
+    go(e);
+    const mv = ev => go(ev), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  });
+}
+dragPad($('#cpSVWrap'), (u, v) => { hsv[1] = u; hsv[2] = 1 - v; });
+dragPad($('#cpHue'), u => { hsv[0] = u * 360; drawSV(); });
+$('#cpHex').addEventListener('input', e => {
+  let v = e.target.value.trim(); if (!v.startsWith('#')) v = '#' + v;
+  if (/^#[0-9a-f]{6}$/i.test(v)) { hsv = rgb2hsv(...hex2rgb(v)); drawSV(); syncPicker(); }
+});
+$('#cpRecent').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { hsv = rgb2hsv(...hex2rgb(b.dataset.c)); drawSV(); syncPicker(); } });
+$('#cpCancel').addEventListener('click', () => { $('#colorPop').hidden = true; pickTarget = null; });
+$('#cpDone').addEventListener('click', () => {
+  $('#colorPop').hidden = true;
+  const v = pickedHex(); if (!pickTarget) return;
+  prefs.customColors = [v].concat((prefs.customColors || []).filter(c => c !== v)).slice(0, 6);
+  if (pickTarget.kind === 'set') { prefs[pickTarget.key] = v; savePrefs(); updateSubbar(); updateDots(); }
+  else { savePrefs(); applyProp(pickTarget.key, v); }
+  pickTarget = null;
+});
+
 $('#subbar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.pick) {
-    pickTarget = { kind: b.dataset.pick, key: b.dataset.key };
-    const ci = $('#colorInput'); ci.value = /^#[0-9a-f]{6}$/i.test(b.dataset.cur) ? b.dataset.cur : '#3157d5'; ci.click(); return;
-  }
+  if (b.dataset.pick) { openColorPicker(b, { kind: b.dataset.pick, key: b.dataset.key }); return; }
   if (b.dataset.set) {
     const key = b.dataset.set; let v = b.dataset.v; if (NUMERIC.has(key)) v = +v;
     prefs[key] = v; savePrefs(); updateSubbar(); updateDots(); requestRender(); return;
@@ -2116,13 +2494,31 @@ $('#subbar').addEventListener('click', e => {
   if (a === 'label') { const it = selItems().find(i => i.type === 'line'); if (it) { selection = new Set([it.id]); startEdit(it, null); } return; }
   tableOp(a);
 });
-$('#colorInput').addEventListener('change', e => {
-  const v = e.target.value.toLowerCase(); if (!pickTarget) return;
-  prefs.customColors = [v].concat((prefs.customColors || []).filter(c => c !== v)).slice(0, 6);
-  if (pickTarget.kind === 'set') { prefs[pickTarget.key] = v; savePrefs(); updateSubbar(); updateDots(); }
-  else { savePrefs(); applyProp(pickTarget.key, v); }
-  pickTarget = null;
-});
+function applyDock() {
+  const d = ['tl', 'tr', 'bl', 'br'].includes(prefs.dock) ? prefs.dock : 'tl';
+  document.body.classList.remove('dock-tl', 'dock-tr', 'dock-bl', 'dock-br');
+  document.body.classList.add('dock-' + d);
+}
+applyDock();
+(() => {
+  const grip = $('#toolGrip'), bar = $('#toolbar');
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const r = bar.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+    bar.classList.add('dragging'); $('#subbar').hidden = true; closePopups();
+    const mv = ev => {
+      bar.style.left = clamp(ev.clientX - ox, 0, W - r.width) + 'px'; bar.style.top = clamp(ev.clientY - oy, 0, H - r.height) + 'px';
+      bar.style.right = bar.style.bottom = 'auto';
+    };
+    const up = ev => {
+      grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      bar.classList.remove('dragging'); bar.removeAttribute('style');
+      const b = bar.getBoundingClientRect(), cx = ev.clientX - ox + b.width / 2, cy = ev.clientY - oy + b.height / 2;
+      prefs.dock = (cy < H / 2 ? 't' : 'b') + (cx < W / 2 ? 'l' : 'r'); savePrefs(); applyDock(); updateSubbar();
+    };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+})();
 $('#toolbar').addEventListener('mousedown', e => e.preventDefault());
 $('#toolbar').addEventListener('click', e => { const b = e.target.closest('.tool'); if (b) setTool(b.dataset.tool); });
 
@@ -2148,11 +2544,12 @@ function toggleTablePop() {
   const r = $('#toolbar [data-tool="table"]').getBoundingClientRect();
   pop.hidden = false;
   const pr = pop.getBoundingClientRect();
-  const vertical = $('#toolbar').getBoundingClientRect().height > $('#toolbar').getBoundingClientRect().width;
-  pop.style.left = (vertical ? r.right + 10 : clamp(r.left + r.width / 2 - pr.width / 2, 8, W - pr.width - 8)) + 'px';
-  pop.style.top = (vertical ? clamp(r.top - pr.height / 2, 8, H - pr.height - 8) : r.top - pr.height - 10) + 'px';
+  const tb = $('#toolbar').getBoundingClientRect(), vertical = tb.height > tb.width;
+  const onRight = tb.left > W / 2, onTop = tb.top < H / 2;
+  pop.style.left = (vertical ? (onRight ? r.left - pr.width - 10 : r.right + 10) : clamp(r.left + r.width / 2 - pr.width / 2, 8, W - pr.width - 8)) + 'px';
+  pop.style.top = (vertical ? clamp(r.top - pr.height / 2, 8, H - pr.height - 8) : (onTop ? r.bottom + 10 : r.top - pr.height - 10)) + 'px';
 }
-function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = true; }
+function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = true; $('#colorPop').hidden = true; }
 
 // ---------- keyboard ----------
 document.addEventListener('keydown', e => {
@@ -2444,7 +2841,7 @@ $('#btnPassword').addEventListener('click', () => {
 $('#btnMore').addEventListener('click', e => { e.stopPropagation(); const m = $('#moreMenu'); const show = m.hidden; closePopups(); m.hidden = !show; syncMenu(); });
 $('#moreMenu').style.maxHeight = 'calc(100dvh - 80px)'; $('#moreMenu').style.overflow = 'auto';
 document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#moreMenu, #btnMore, #tablePop, [data-tool="table"]')) closePopups();
+  if (!e.target.closest('#moreMenu, #btnMore, #tablePop, [data-tool="table"], #colorPop, .spectrum')) closePopups();
 }, true);
 function fmtSecs(s) { return s >= 60 ? (s / 60) + ' min' : s + ' s'; }
 function syncMenu() {
@@ -2694,7 +3091,7 @@ function showWelcome() {
   openDialog(`<div class="brand"><img src="/icon.svg" alt="" width="34" height="34"><span>Welcome to jasNotes</span></div>
     <p style="margin:0">An endless page for handwriting, brainstorming, flowcharts, tables, pictures and PDFs. Works with Apple Pencil and S-Pen.</p>
     <p class="muted" style="margin:0">You can start right away — your boards are saved in this browser. Sign in to keep them on your server and open them on every device.</p>
-    <div class="btns"><button class="btn" data-signin>Sign in</button><button class="btn primary" data-ok>Start writing</button></div>`, (card, close) => {
+    <div class="btns"><button class="btn signin-only" data-signin>Sign in</button><button class="btn primary" data-ok>Start writing</button></div>`, (card, close) => {
     card.querySelector('[data-ok]').onclick = () => close(true);
     card.querySelector('[data-signin]').onclick = () => { close(false); goSignIn(); };
   });
@@ -2704,7 +3101,10 @@ function showWelcome() {
 async function init() {
   applyTheme(); resize(); updateDots(); updateUndo();
   let st = { user: null };
-  try { st = await api('/api/state'); } catch { /* offline: carry on with this browser's boards */ }
+  try { st = await api('/api/state'); } catch { /* offline or no server: carry on with this browser's boards */ }
+  // a static copy of the app (no jasNotes server behind it) can only keep boards in the browser
+  const noServer = navigator.onLine && typeof st.setupNeeded !== 'boolean';
+  document.body.classList.toggle('noserver', noServer);
   account = st.user || null;
   store = account ? serverStore : browserStore;
   document.body.classList.toggle('guest', !account);
@@ -2724,11 +3124,12 @@ async function init() {
   } else await openBoard(id);
   renderBoardList();
   if (!account && !prefs.welcomed) { prefs.welcomed = true; savePrefs(); showWelcome(); }
+  if (document.body.classList.contains('noserver')) $('#whoami').textContent = 'This copy has no jasNotes server — boards are saved in this browser only.';
   setTool(['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; } };
 })();

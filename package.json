@@ -1,11 +1,12 @@
 {
   "name": "jasnotes",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Self-hosted infinite-canvas notes, sketching and flowcharts with pen support",
   "main": "server.js",
   "license": "MIT",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:static": "node scripts/build-static.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
