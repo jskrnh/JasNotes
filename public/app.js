@@ -1216,7 +1216,12 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
   const tryShape = () => {
     if (snapped || !prefs.shapeSnap || it.pts.length < 5) return;
     const r = recognizeShape(it.pts, !hl, zs); if (!r) return;
-    snapped = r; it.pts = r.pts; delete it.pr; delete it.nib;
+    snapped = r;
+    if (r.kind === 'line' && !hl) { // a held straight pen line becomes a real line with handles at both ends
+      const A = { x: r.pts[0][0], y: r.pts[0][1] }, B = { x: r.pts.at(-1)[0], y: r.pts.at(-1)[1] };
+      it.sw = it.size; delete it.pts; delete it.size; delete it.pr; delete it.nib;
+      Object.assign(it, { type: 'line', a: { x: rd(A.x), y: rd(A.y) }, b: { x: rd(B.x), y: rd(B.y) }, route: 'straight', arrow: 'none', text: '' });
+    } else { it.pts = r.pts; delete it.pr; delete it.nib; }
     if (navigator.vibrate) navigator.vibrate(12);
     requestRender(); if (zoomOn) renderZoom();
   };
@@ -1249,7 +1254,7 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       if (!snapped) { const w = map(ev); if (last && Math.hypot(w.x - last.x, w.y - last.y) > minD) it.pts.push([rd(w.x), rd(w.y), it.pts[it.pts.length - 1][2]]); }
       live = null; endFastLive();
       pushUndo(); items.push(it); byId.set(it.id, it); changed();
-      if (snapped) toast(`Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 900);
+      if (snapped) toast(snapped.kind === 'line' && it.type === 'line' ? 'Line — tap it later to move its ends' : `Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 1400);
       return it;
     },
     cancel() { clearTimeout(holdT); live = null; endFastLive(); requestRender(); },

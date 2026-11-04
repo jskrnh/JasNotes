@@ -3,6 +3,13 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.6.2 — 4 November 2026
+
+### New
+- **Held lines are editable** — when you draw a straight pen line and hold the pen still, it becomes a real line with a handle on each end. Later, pick it with Select (even after switching tools) and drag either handle to reshape it. Thickness and colour carry over; lines stay plain, without arrowheads. Highlighter lines and quick, un-held strokes stay as ink.
+
+---
+
 ## v1.6.1 — 4 November 2026
 
 ### Changed
