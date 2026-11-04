@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f1">
+<title>jasNotes — an endless notebook for pen, ideas and flowcharts</title>
+<meta name="description" content="Handwrite with Apple Pencil or S-Pen, sketch flowcharts, and drop in tables, pictures and PDFs on an endless canvas that lives on your own server.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/theme.js"></script>
+<!--
+  Landing page for first-time visitors (shown once; theme.js sends new visitors here).
+  Sections: header · hero · write · diagrams · library · details · privacy · FAQ · closing CTA · footer
+  Breakpoints: 860px (two-column rows stack), 520px (tighter type). Checked at 320/375/414/768/1280.
+  Screenshots in /img are real captures of the app. No JS; motion is limited to hover and respects reduced motion.
+-->
+<style>
+@font-face { font-family: "Instrument Sans"; font-display: swap; font-weight: 400 700; src: url(/fonts/instrument-sans.woff2) format("woff2"); }
+@font-face { font-family: "Fraunces"; font-display: swap; font-weight: 300 900; src: url(/fonts/fraunces.woff2) format("woff2"); }
+:root {
+  --paper: #f6f5f1; --paper-2: #efede6; --ink: #1f2328; --muted: #5d626a; --line: #dedbd2; --panel: #fff;
+  --accent: #3157d5; --accent-ink: #fff; --hl: #ffe27a;
+  --display: "Fraunces", ui-serif, Georgia, serif;
+  --sans: "Instrument Sans", ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #17181b; --paper-2: #1e1f23; --ink: #ecebe7; --muted: #a3a7ae; --line: #303237; --panel: #222327;
+  --accent: #8ea5f7; --accent-ink: #11131a; --hl: #7a6420;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { overflow-x: clip; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip;
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1.2px); background-size: 24px 24px; }
+a { color: inherit; }
+img { max-width: 100%; height: auto; display: block; }
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: min(1160px, 100% - 40px); margin-inline: auto; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--panel); padding: 8px 12px; border-radius: 8px; z-index: 9; }
+.skip:focus { left: 8px; }
+
+/* header */
+.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--paper) 85%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.top .wrap { display: flex; align-items: center; gap: 24px; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 21px/1 var(--display); text-decoration: none; letter-spacing: -.01em; }
+.top nav { display: flex; gap: 22px; margin-left: auto; font-size: 15px; }
+.top nav a { text-decoration: none; color: var(--muted); padding: 10px 0; }
+.top nav a:hover { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 12px; font: 600 16px/1 var(--sans); text-decoration: none; border: 1px solid var(--line); background: var(--panel); transition: transform .15s, box-shadow .15s, background-color .15s; }
+.btn:hover { box-shadow: 0 6px 18px rgba(20, 22, 26, .1); }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.small { min-height: 40px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
+.btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* hero */
+.hero { padding: clamp(48px, 9vw, 110px) 0 0; }
+.eyebrow { font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--accent); margin: 0 0 18px; }
+h1 { font: 500 clamp(42px, 7.4vw, 92px)/.98 var(--display); letter-spacing: -.035em; margin: 0; max-width: 11.5em; text-wrap: balance; }
+h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--hl) 62%, var(--hl) 90%, transparent 90%); padding: 0 .06em; }
+.lede { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 36em; margin: 26px 0 32px; text-wrap: pretty; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cta .note { font-size: 14px; color: var(--muted); }
+.stage { position: relative; margin: clamp(48px, 7vw, 80px) 0 0; padding-bottom: 40px; }
+.shot { border-radius: 16px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 2px 4px rgba(20, 22, 26, .04), 0 30px 70px -20px rgba(20, 22, 26, .28); overflow: hidden; }
+.stage .desk { width: 92%; }
+.stage .phone { position: absolute; right: 0; bottom: 0; width: clamp(140px, 22%, 250px); border-radius: 30px; border: 6px solid #0d0e10; box-shadow: 0 30px 60px -18px rgba(0, 0, 0, .45); overflow: hidden; background: #000; }
+
+/* feature rows */
+section { scroll-margin-top: 80px; }
+.row { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(28px, 6vw, 80px); align-items: center; padding: clamp(64px, 10vw, 120px) 0 0; }
+.row.flip { grid-template-columns: 7fr 5fr; }
+.row.flip .copy { order: 2; }
+.num { font: 500 15px/1 var(--display); color: var(--muted); display: block; margin-bottom: 14px; font-variant-numeric: oldstyle-nums; }
+h2 { font: 500 clamp(32px, 4.4vw, 52px)/1.04 var(--display); letter-spacing: -.025em; margin: 0 0 18px; text-wrap: balance; }
+.copy p { color: var(--muted); margin: 0 0 18px; max-width: 32em; }
+.ticks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.ticks li { padding-left: 28px; position: relative; }
+.ticks li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 13px; height: 7px; border-left: 2.2px solid var(--accent); border-bottom: 2.2px solid var(--accent); transform: rotate(-45deg); }
+
+/* small things */
+.more { padding: clamp(72px, 11vw, 130px) 0 0; }
+.more h2 { max-width: 14em; }
+.list { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: clamp(28px, 6vw, 80px); margin-top: 36px; border-top: 1.5px solid var(--ink); }
+.list div { padding: 18px 0 20px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 11em 1fr; gap: 16px; }
+.list dt { font-weight: 600; }
+.list dd { margin: 0; color: var(--muted); }
+
+/* privacy */
+.private { margin-top: clamp(72px, 11vw, 130px); background: var(--ink); color: var(--paper); border-radius: 24px; padding: clamp(32px, 6vw, 72px); display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 64px); }
+.private h2 { color: inherit; }
+.private p { color: color-mix(in srgb, var(--paper) 75%, transparent); margin: 0; }
+.private ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.private li { padding: 14px 0; border-top: 1px solid color-mix(in srgb, var(--paper) 18%, transparent); }
+.private li b { display: block; }
+.private li span { color: color-mix(in srgb, var(--paper) 70%, transparent); font-size: 15.5px; }
+
+/* faq */
+.faq { padding: clamp(72px, 11vw, 130px) 0 0; display: grid; grid-template-columns: 4fr 8fr; gap: clamp(28px, 6vw, 80px); }
+details { border-bottom: 1px solid var(--line); }
+details:first-of-type { border-top: 1.5px solid var(--ink); }
+summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 0; font-weight: 600; font-size: 18px; position: relative; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; position: absolute; right: 6px; top: 14px; font: 400 28px/1 var(--display); color: var(--muted); transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { margin: 0 0 22px; color: var(--muted); max-width: 40em; }
+
+/* closing */
+.end { padding: clamp(80px, 12vw, 150px) 0 clamp(60px, 9vw, 110px); }
+.end h2 { font-size: clamp(38px, 6vw, 76px); max-width: 12em; }
+footer { border-top: 1px solid var(--line); padding: 24px 0 calc(24px + env(safe-area-inset-bottom)); font-size: 14px; color: var(--muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+
+@media (max-width: 860px) {
+  .row, .row.flip, .private, .faq { grid-template-columns: 1fr; }
+  .row.flip .copy { order: 0; }
+  .list { grid-template-columns: 1fr; }
+  .stage .desk { width: 100%; }
+  .stage .phone { width: 30%; right: -4px; bottom: -8px; border-width: 4px; border-radius: 20px; }
+  .stage { padding-bottom: 24px; }
+}
+@media (max-width: 520px) {
+  body { font-size: 16px; }
+  .top nav { display: none; }
+  .top .btn { margin-left: auto; }
+  .list div { grid-template-columns: 1fr; gap: 2px; }
+  .cta .btn { flex: 1 1 auto; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/welcome.html"><img src="/icon.svg" alt="" width="30" height="30">jasNotes</a>
+    <nav aria-label="Page"><a href="#write">Features</a><a href="#private">Privacy</a><a href="#faq">Questions</a></nav>
+    <a class="btn small primary" href="/">Open app</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap" aria-labelledby="h1">
+    <p class="eyebrow">Handwriting · diagrams · tables · PDFs</p>
+    <h1 id="h1">A notebook that never runs out of <em>page</em>.</h1>
+    <p class="lede">Write with Apple Pencil or S-Pen, sketch a flowchart, drop in a table, a photo or a PDF — all on one endless canvas that lives on your own server.</p>
+    <div class="cta">
+      <a class="btn primary" href="/">Start writing <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="btn" href="/login.html">Sign in</a>
+      <span class="note">No account needed to try it — notes stay in your browser until you sign in.</span>
+    </div>
+    <div class="stage">
+      <img class="shot desk" src="/img/canvas.webp" width="1600" height="1000" alt="A jasNotes page with handwritten launch ideas, a task table and a flowchart from Start to Ship it, circled in red.">
+      <img class="phone" src="/img/phone-dark.webp" width="520" height="1125" loading="lazy" alt="The same app on a phone in dark mode, with handwritten physics notes on a Cornell-style page.">
+    </div>
+  </section>
+
+  <section id="write" class="row wrap" aria-labelledby="h-write">
+    <div class="copy">
+      <span class="num">01</span>
+      <h2 id="h-write">Writes like paper. Fixes like a computer.</h2>
+      <p>Ink follows the pressure of your pen. Once a pen touches the screen, your fingers only pan and zoom, so a resting palm never leaves marks.</p>
+      <ul class="ticks">
+        <li>Ballpoint, fountain pen and highlighter, with any colour you like</li>
+        <li>Hold the S-Pen button to erase — whole strokes or just a part</li>
+        <li>A zoom writing box for neat, small handwriting</li>
+        <li>Lasso anything, then move, scale or rotate it as one piece</li>
+      </ul>
+    </div>
+    <img class="shot" src="/img/pen.webp" width="1100" height="800" loading="lazy" alt="Handwritten meeting notes on a lined page, with the pen panel open showing colours, thickness and ballpoint or fountain pen.">
+  </section>
+
+  <section class="row flip wrap" aria-labelledby="h-diagrams">
+    <div class="copy">
+      <span class="num">02</span>
+      <h2 id="h-diagrams">Rough ideas, tidy diagrams.</h2>
+      <p>Flowchart shapes, sticky notes and connectors that stay attached when you move things. Draw a wobbly line, circle or box and hold for a moment — it snaps into a clean shape.</p>
+      <ul class="ticks">
+        <li>Standard flowchart symbols plus everyday shapes</li>
+        <li>Elbow or straight connectors, with labels</li>
+        <li>Optional snap-to-grid for perfect alignment</li>
+      </ul>
+    </div>
+    <img class="shot" src="/img/shapes.webp" width="1100" height="800" loading="lazy" alt="The shapes panel open beside a flowchart, showing basic and flowchart shapes and fill colours.">
+  </section>
+
+  <section class="row wrap" aria-labelledby="h-library">
+    <div class="copy">
+      <span class="num">03</span>
+      <h2 id="h-library">Every note in its place.</h2>
+      <p>Keep notes in folders, find them by name, and spot the one you want from its thumbnail. Pick an endless canvas or real pages — Letter, A4 and more — with lined, grid, Cornell, to-do, planner or music templates.</p>
+    </div>
+    <img class="shot" src="/img/library.webp" width="1200" height="479" loading="lazy" alt="The notes page showing a Work folder with two note thumbnails.">
+  </section>
+
+  <section class="more wrap" aria-labelledby="h-more">
+    <h2 id="h-more">And the small things that make it pleasant.</h2>
+    <dl class="list">
+      <div><dt>Tables</dt><dd>Pick a size, type into cells, paste a range from a spreadsheet.</dd></div>
+      <div><dt>Pictures &amp; PDFs</dt><dd>Paste or drop them in. Crop and rotate pictures; write straight on PDF pages.</dd></div>
+      <div><dt>Paper colours</dt><dd>White, ivory, grey or black paper, or let it follow the theme.</dd></div>
+      <div><dt>Dark mode</dt><dd>Follows your device, or switch it with one tap.</dd></div>
+      <div><dt>Favourite colours</dt><dd>Edit each palette — add, change or remove the colours you use most.</dd></div>
+      <div><dt>Your toolbar, your way</dt><dd>Drag it to any edge of the screen; it tucks extra tools behind a button on small screens.</dd></div>
+      <div><dt>Export</dt><dd>Save a selection or a whole note as a PNG, or pages as a PDF.</dd></div>
+      <div><dt>Install it</dt><dd>Add jasNotes to your home screen or dock and it opens like an app.</dd></div>
+    </dl>
+  </section>
+
+  <section id="private" class="wrap" aria-labelledby="h-private">
+    <div class="private">
+      <div>
+        <h2 id="h-private">Your notes live on your server.</h2>
+        <p>jasNotes is self-hosted. It runs on your own computer or home server, and nothing is sent to anyone else.</p>
+      </div>
+      <ul>
+        <li><b>Sign-in protected</b><span>Passwords are hashed, sessions are locked to secure cookies, and repeated wrong guesses are slowed down.</span></li>
+        <li><b>Try it without an account</b><span>Before you sign in, notes are kept only in this browser. Move them into your account whenever you like.</span></li>
+        <li><b>Monthly backups, if you want them</b><span>The server can send a backup of everything to a private GitHub repository once a month.</span></li>
+        <li><b>Deleted, not destroyed</b><span>Deleted notes go to a trash folder on the server first.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="faq" class="faq wrap" aria-labelledby="h-faq">
+    <h2 id="h-faq">Questions</h2>
+    <div>
+      <details><summary>Which pens work?</summary><p>Apple Pencil on iPad and S-Pen on Samsung tablets and phones, plus most other styluses and a mouse or trackpad. Pressure is used when the pen reports it.</p></details>
+      <details><summary>Can I use it on my phone and my laptop?</summary><p>Yes. It runs in the browser on both. Sign in on each device and your notes are the same everywhere.</p></details>
+      <details><summary>Do I need an account?</summary><p>No. You can start writing straight away and your notes are saved in this browser. Sign in when you want them on your server and on your other devices.</p></details>
+      <details><summary>Where are my notes stored?</summary><p>When signed in, on the server jasNotes is running on — as plain files you can back up. Before signing in, in your browser's storage on this device.</p></details>
+      <details><summary>Does it cost anything?</summary><p>No. jasNotes is your own app on your own hardware; there's no subscription.</p></details>
+    </div>
+  </section>
+
+  <section class="end wrap" aria-labelledby="h-end">
+    <h2 id="h-end">Open a blank page and start thinking.</h2>
+    <div class="cta"><a class="btn primary" href="/">Start writing <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap"><span>jasNotes — self-hosted notes</span><span><a href="/">Open the app</a> · <a href="/login.html">Sign in</a></span></div>
+</footer>
+</body>
+</html>

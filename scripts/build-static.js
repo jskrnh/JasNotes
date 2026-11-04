@@ -30,6 +30,8 @@ fs.writeFileSync(path.join(dist, '_headers'), `/*
   Cache-Control: no-cache
 /login.html
   Cache-Control: no-cache
+/welcome.html
+  Cache-Control: no-cache
 /sw.js
   Cache-Control: no-cache
 `);

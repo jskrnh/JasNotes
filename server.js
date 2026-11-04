@@ -316,6 +316,16 @@ app.patch('/api/boards/:id', auth, json, (req, res) => {
   res.json({ ok: true, version: cur.version });
 });
 
+// folder names (folders can be empty, so they are kept apart from the notes)
+function foldersFile(user) { return path.join(userDir('boards', user), 'folders.json'); }
+app.get('/api/folders', auth, (req, res) => res.json(readJSON(foldersFile(req.user), [])));
+app.put('/api/folders', auth, json, (req, res) => {
+  const list = req.body && req.body.folders;
+  if (!Array.isArray(list) || list.length > 500) return res.status(400).json({ error: 'Send a list of folder names' });
+  writeJSON(foldersFile(req.user), [...new Set(list.map(cleanFolder).filter(Boolean))]);
+  res.json({ ok: true });
+});
+
 // board thumbnails for the boards list (small JPEGs made by the app)
 app.put('/api/boards/:id/thumb', auth, express.raw({ type: 'image/jpeg', limit: '512kb' }), (req, res) => {
   const id = req.params.id;

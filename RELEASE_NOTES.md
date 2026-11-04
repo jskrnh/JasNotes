@@ -1,7 +1,28 @@
 # jasNotes — Release Notes
 
-**Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*  
+**Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
+
+## v1.6.0 — 4 November 2026
+
+### Changed
+- **Toolbar docks to any side, on every device** — drag the dotted grip toward an edge and let go. Top and bottom give a horizontal bar, left and right a vertical one, always centred on that side, on desktop and phone alike. The bars are now translucent (frosted glass) so more of your page shows through. When there isn't room for every tool, the extra ones tuck behind a **›** button; tap it to expand (the vertical bar grows extra columns), tap again to tuck them away. Your side is remembered; older corner settings reset to the default (left on computers, bottom on phones).
+- **"Boards" are now "notes"** everywhere in the app.
+- **Notes page replaces the side drawer** — the grid button (top left, or B) opens a full page with your folders and notes as thumbnail cards, search across everything, sort by last edited, name or date created, and a ⋯ menu on each note (Open, Rename, Move to folder, Delete). The phone's back button or Esc closes it. Sign-in, backups and password options are at the bottom.
+- **Tapping empty space no longer leaves you stuck in Select** — inserting a picture, table, text or shape still selects it, but that is now temporary: tap empty space and you're back on the tool you were using (for shapes, the tap just finishes the label). Choosing Select yourself still stays on Select.
+- **New look** — a self-hosted typeface pair (Instrument Sans for the interface, Fraunces for headings), keyboard focus rings, better contrast for blue buttons in dark mode, and no motion for people who turn on "reduce motion".
+
+### New
+- **Folders** — make empty folders with **New folder**, open one and tap **New note** to create notes inside it. **Folder…** renames or deletes a folder; deleting moves its notes back to Your notes, it never deletes them. Folders are saved on your server (or in the browser before you sign in, and they move with your notes when you sign in).
+- **Editable favourite colours** — the pencil button at the end of each colour row edits that palette: tap a colour to change or remove it, **+** to add one, **Reset** for the defaults. Ink, highlighter, shape fill and sticky-note colours each have their own palette. In the colour picker, **☆ Favourite** saves the colour you picked.
+- **Welcome page** — first-time visitors see a page with real screenshots of what jasNotes does, then **Start writing** opens the app. It shows only once per browser (signed-in users never see it); it's always at `/welcome.html` and linked from the notes page as **About jasNotes**.
+
+### Under the hood
+- New server endpoints `GET/PUT /api/folders` (stored in `boards/<user>/folders.json`, included in backups).
+- PDF export draws each page through the shared view helper instead of swapping the camera by hand; removed dead drawer, chip and welcome-dialog code.
+- Service-worker cache bumped to `jasnotes-v8` so phones pick up the new files.
+
+---
 
 ## v1.5.0 — 4 November 2026
 

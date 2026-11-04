@@ -1,7 +1,7 @@
 // Network-first cache of the app shell so jasNotes installs and opens fast.
 // Board data (/api/*) is never cached here.
-const C = 'jasnotes-v7';
-const SHELL = ['/', '/index.html', '/login.html', '/app.css', '/app.js', '/login.js', '/icon.svg', '/manifest.webmanifest', '/theme.js'];
+const C = 'jasnotes-v8';
+const SHELL = ['/', '/index.html', '/login.html', '/app.css', '/app.js', '/login.js', '/icon.svg', '/manifest.webmanifest', '/theme.js', '/fonts/instrument-sans.woff2', '/fonts/fraunces.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
 });

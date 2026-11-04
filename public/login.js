@@ -6,7 +6,7 @@
   try { st = await fetch('/api/state').then(r => r.json()); } catch { st = null; }
   if (!st || typeof st.setupNeeded !== 'boolean') { // a static copy of the app with no jasNotes server
     $('title').textContent = 'No server here';
-    $('sub').textContent = 'This copy of jasNotes has no server to sign in to. Your boards are saved in this browser.';
+    $('sub').textContent = 'This copy of jasNotes has no server to sign in to. Your notes are saved in this browser.';
     $('form').hidden = true; $('toggle').hidden = true;
     return;
   }
@@ -18,7 +18,7 @@
     $('title').textContent = m === 'setup' ? 'Create your account' : m === 'signup' ? 'Create an account' : 'Sign in';
     $('sub').textContent = m === 'setup'
       ? 'First run: this becomes the owner account. Pick a strong password.'
-      : 'Your boards are stored on your own server.';
+      : 'Your notes are stored on your own server.';
     $('go').textContent = creating ? 'Create account' : 'Sign in';
     $('p2wrap').hidden = !creating;
     $('p').autocomplete = creating ? 'new-password' : 'current-password';

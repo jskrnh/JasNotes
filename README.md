@@ -4,18 +4,19 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 
 ## What it does
 
-- **Start without an account** — the site opens straight into a fresh board (or your last one — your choice), saved in that browser. Sign in and those boards move to your server.
+- **Welcome page** — first-time visitors see a short tour of what jasNotes does (`/welcome.html`), then go straight to the app.
+- **Start without an account** — the app opens straight into a fresh note (or your last one — your choice), saved in that browser. Sign in and those notes move to your server.
+- **Notes page** — the grid button (or B) opens all your notes: folders, thumbnails, search, sort, and a ⋯ menu on each note to rename, move or delete it. Folders can be created, renamed and deleted (their notes are kept).
 - **Neat shapes** — draw a line, circle, rectangle, triangle or diamond and hold the pen still; it snaps into a clean shape.
 - **Zoom writing box** — write big in a panel at the bottom of the screen; it lands small on the page and moves along as you write (great on phones).
-- **Folders and thumbnails** in the boards list.
-- **Monthly backup** of all boards to a private GitHub repo.
+- **Monthly backup** of all notes to a private GitHub repo.
 - **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank, plus page templates: ruled with margin, Cornell notes, to-do list, weekly planner and music staff.
-- **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), thickness slider, any colour from the built-in spectrum picker (same on every device).
+- **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), thickness slider, any colour from the built-in spectrum picker (same on every device), and editable favourite colours for ink, highlighter, fills and sticky notes.
 - **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
 - **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported.
-- **Dark mode** — moon button, or Auto to follow your device. Boards on Auto paper follow it.
+- **Dark mode** — moon button, or Auto to follow your device. Notes on Auto paper follow it.
 - **Highlighter, eraser (whole stroke or partial) and lasso select.** Selections rotate and scale as one block with a Samsung Notes-style handle.
-- **Movable toolbar** — drag its grip to any corner (top or bottom on phones).
+- **Movable toolbar** — drag its grip to any edge: horizontal along the top or bottom, vertical on the left or right, centred on that side. On small screens extra tools sit behind an expand button.
 - **Shapes** — rectangle, rounded rectangle, circle, triangles, diamond, pentagon, hexagon, octagon, star, heart, cloud, arrow, plus and speech bubble.
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
 - **Text and sticky notes** — double-tap empty space to start typing anywhere.
@@ -132,7 +133,8 @@ Chrome on Android uses the S-Pen button for its own text selection, so some phon
 /data/boards/<user>/<id>.json    one file per board
 /data/boards/<user>/<id>.thumb.jpg  board thumbnail for the boards list
 /data/backup.json                when the last GitHub backup ran
-/data/boards/<user>/.trash/      deleted boards (restore by moving back)
+/data/boards/<user>/.trash/      deleted notes (restore by moving back)
+/data/boards/<user>/folders.json  folder names (folders can be empty)
 /data/images/<user>/             pictures
 ```
 Back up the dataset with a TrueNAS **periodic snapshot task** and you're covered.

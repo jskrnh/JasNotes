@@ -19,13 +19,13 @@
 <textarea id="editor" spellcheck="true" hidden></textarea>
 
 <!-- Top bar -->
-<header id="topbar" class="panel">
-  <button class="ib" id="btnMenu" title="Boards (B)" aria-label="Boards"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <button id="boardName" class="title" title="Rename board">Loading…</button>
+<header id="topbar" class="panel glass">
+  <button class="ib" id="btnMenu" title="Your notes (B)" aria-label="Your notes"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+  <button id="boardName" class="title" title="Rename note">Loading…</button>
   <span id="saveState" class="save" title="Save status"></span>
 </header>
 
-<div id="actions" class="panel">
+<div id="actions" class="panel glass">
   <button class="ib" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button class="ib" id="btnRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
   <button class="ib" id="btnTheme" title="Dark / light mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
@@ -75,7 +75,7 @@
   <button data-act="pentest">Test your pen button…</button>
   <div class="sep"></div>
   <div class="menu-label">When jasNotes opens</div>
-  <div class="seg" id="startupSeg"><button data-s="new">New board</button><button data-s="last">Last board</button></div>
+  <div class="seg" id="startupSeg"><button data-s="new">New note</button><button data-s="last">Last note</button></div>
   <label class="check"><input type="checkbox" id="snapGrid"> Snap shapes to grid</label>
   <label class="check"><input type="checkbox" id="shapeSnapChk"> Draw a shape and hold still to make it neat</label>
   <div class="sep"></div>
@@ -83,8 +83,8 @@
 </div>
 
 <!-- Tools -->
-<nav id="toolbar" class="panel">
-  <div id="toolGrip" class="grip" title="Drag to move the toolbar to another corner" aria-label="Move toolbar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<nav id="toolbar" class="panel glass" aria-label="Tools">
+  <div id="toolGrip" class="grip" title="Drag to any edge of the screen" aria-label="Move toolbar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <button class="tool" data-tool="select" title="Select / move (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-3 6z"/></svg></button>
   <button class="tool" data-tool="lasso" title="Lasso select (O)"><svg viewBox="0 0 24 24"><path d="M7 17.5C4 16 3 13.8 3 11.5 3 7 7.5 4 12.5 4S21 6.8 21 10.5 17 17 12.5 17c-1.5 0-2.8-.2-4-.6" stroke-dasharray="3 2.4"/><path d="M8.5 16.5c-.5 1.5-.3 3 1 3.5s2.5-.5 2-2"/></svg></button>
   <button class="tool" data-tool="hand" title="Pan (H or hold Space)"><svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-8a1.5 1.5 0 0 1 3 0V12M14 6.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L4.3 15a1.5 1.5 0 0 1 2.5-1.7L8 15"/></svg></button>
@@ -100,10 +100,11 @@
   <span class="tsep"></span>
   <button class="tool" data-tool="table" title="Insert table"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button>
   <button class="tool" data-tool="image" title="Insert picture or PDF (I)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
+  <button class="tool" id="toolMore" title="Show all tools" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
 </nav>
 
 <!-- Context options (pen colors, shape kinds, selection props) -->
-<div id="subbar" class="panel" hidden></div>
+<div id="subbar" class="panel glass" hidden></div>
 
 <!-- Table insert popover -->
 <div id="tablePop" class="panel pop" hidden>
@@ -112,28 +113,39 @@
   <div id="tableSize" class="muted small">3 × 3</div>
 </div>
 
-<!-- Boards drawer -->
-<aside id="drawer" hidden>
-  <div class="drawer-inner panel">
-    <div class="drawer-head">
-      <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"><span>jasNotes</span></div>
-      <button class="ib" id="btnCloseDrawer" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<!-- Files page: folders and notes -->
+<section id="files" hidden aria-labelledby="filesTitle">
+  <header class="fl-head">
+    <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"><span>jasNotes</span></div>
+    <label class="fl-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="boardSearch" type="search" placeholder="Search notes" aria-label="Search notes"></label>
+    <button class="ib" id="btnCloseDrawer" title="Back to your note (Esc)" aria-label="Back to your note"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </header>
+  <main class="fl-main">
+    <div class="fl-titlebar">
+      <div class="fl-title">
+        <nav id="crumbs" class="crumbs" aria-label="Folder"></nav>
+        <h1 id="filesTitle">All notes</h1>
+      </div>
+      <div class="fl-actions">
+        <select id="fileSort" class="select" aria-label="Sort notes"><option value="recent">Last edited</option><option value="name">Name</option><option value="created">Date created</option></select>
+        <button class="btn" id="btnFolderMenu" hidden>Folder…</button>
+        <button class="btn" id="btnNewFolder" aria-label="New folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6"/></svg><span class="wide-only">New folder</span></button>
+        <button class="btn primary" id="btnNewBoard"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New note</button>
+      </div>
     </div>
-    <button class="btn primary wide" id="btnNewBoard">+ New board</button>
-    <input id="boardSearch" class="search" placeholder="Search boards">
-    <div id="folderChips" class="chips"></div>
-    <ul id="boardList"></ul>
-    <div class="drawer-foot">
-      <span id="whoami" class="muted small"></span>
-      <button class="btn small primary guest-only signin-only" id="btnSignIn">Sign in</button>
-      <button class="btn small signin-only" id="btnBackup">Backups</button>
-      <button class="btn small" id="btnPassword">Change password</button>
-      <button class="btn small" id="btnLogout">Sign out</button>
-      <button class="btn small" id="btnLogoutAll">Sign out everywhere</button>
-    </div>
-  </div>
-  <div class="scrim" id="scrim"></div>
-</aside>
+    <ul id="folderGrid" class="fl-folders" aria-label="Folders"></ul>
+    <ul id="boardList" class="fl-notes" aria-label="Notes"></ul>
+  </main>
+  <footer class="fl-foot">
+    <span id="whoami" class="muted small"></span>
+    <button class="btn small primary guest-only signin-only" id="btnSignIn">Sign in</button>
+    <button class="btn small signin-only" id="btnBackup">Backups</button>
+    <button class="btn small" id="btnPassword">Change password</button>
+    <button class="btn small" id="btnLogout">Sign out</button>
+    <button class="btn small" id="btnLogoutAll">Sign out everywhere</button>
+    <a class="btn small" href="/welcome.html">About jasNotes</a>
+  </footer>
+</section>
 
 <div id="zoomPanel" class="panel" hidden>
   <div class="zp-bar">
@@ -156,7 +168,7 @@
   <div id="cpHue" class="cp-hue"><i id="cpHueDot"></i></div>
   <div class="cp-row"><span id="cpPreview" class="cp-preview"></span><input id="cpHex" class="cp-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex colour"></div>
   <div id="cpRecent" class="cp-recent"></div>
-  <div class="btns"><button class="btn small" id="cpCancel">Cancel</button><button class="btn small primary" id="cpDone">Use colour</button></div>
+  <div class="btns"><button class="btn small" id="cpFav" title="Keep this colour in your favourites">☆ Favourite</button><button class="btn small danger" id="cpRemove" hidden>Remove</button><span class="zp-sp"></span><button class="btn small" id="cpCancel">Cancel</button><button class="btn small primary" id="cpDone">Use colour</button></div>
 </div>
 <button id="penPill" hidden title="Tap to let fingers draw again"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M16 3l5 5L8 21H3v-5z"/></svg><span><b>Pen mode</b> · fingers pan &amp; zoom</span><span class="x">✕</span></button>
 
