@@ -2,6 +2,30 @@
 
 **Website:** https://notes.jskrnh.xyz *(planned address — goes live once added to your Cloudflare Tunnel)*
 
+## v1.1.0 — 3 November 2026
+
+### New
+- **Dark mode** — moon button in the top bar (or Shift+D), plus Auto / Light / Dark under ⋯ → Theme. Auto follows your phone or computer. Ink, shapes, tables and sticky notes adapt; PDF pages stay white; exported PNGs are always light.
+- **Import PDF** — ⋯ → Import PDF, the picture button, or drag a PDF onto the board. Pages are placed next to your existing work as locked pages you can write and highlight on. Password-protected PDFs ask for the password. Progress bar with Stop; up to 300 pages.
+- **Lock / unlock** — lock any picture or item so it can't be moved by accident; unlock everything from the ⋯ menu.
+- **Sign out everywhere** — in the boards drawer; signs out every phone, tablet and computer.
+
+### Changed
+- **Pen mode now switches off by itself.** While you're using the Apple Pencil or S-Pen, fingers pan and zoom (palm rejection). After you put the pen down, fingers draw again — after 5 s, 15 s (default) or 1 min, set under ⋯ → Fingers. A "Pen mode" pill shows when it's on; tap it to give fingers back straight away. Fingers can also be set to Always draw or Always pan.
+
+### Security
+- Confirmed: your login is stored only in the data folder on your NAS. The GitHub repo is private and contains no passwords, keys or tokens; the Docker image contains only app code.
+- Login attempts are now also limited per username (10 failed tries locks that username for 15 minutes), on top of the per-device limit. Failed logins are logged in the container log.
+- Account, session, board and picture files are written owner-only (no other user on the NAS can read them).
+- Account and board data are marked never-cache, so browsers and Cloudflare never keep a copy.
+- Tighter browser security policy, HTTPS-only enforcement when served over HTTPS.
+- New guide for putting the whole site behind Cloudflare Access (email code) so the login page itself isn't public.
+
+### Deployment
+- New test build: the `dev` branch builds `ghcr.io/jskrnh/jasnotes:dev`; `compose.test.yaml` runs it on port 3081 with its own data, so new versions can be tried before updating the live app.
+
+---
+
 ## v1.0.0 — 3 November 2026 · First release
 
 ### Canvas & handwriting

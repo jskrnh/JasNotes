@@ -1,0 +1,15 @@
+# jasNotes TEST stack — try new versions here before updating the live app.
+# Dockge: + Compose → name "jasnotes-test" → paste this → change the path → Deploy.
+# Uses its own data folder, so testing never touches your real notes.
+services:
+  jasnotes-test:
+    image: ghcr.io/jskrnh/jasnotes:dev
+    container_name: jasnotes-test
+    restart: unless-stopped
+    ports:
+      - "3081:3000"          # test address: http://<truenas-ip>:3081
+    environment:
+      - ALLOW_SIGNUP=false
+    volumes:
+      # CHANGE to a separate dataset, e.g. /mnt/tank/jasnotes-test
+      - /mnt/POOL/jasnotes-test:/data

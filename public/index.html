@@ -12,6 +12,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="/app.css">
+<script src="/theme.js"></script>
 </head>
 <body>
 <canvas id="cv"></canvas>
@@ -27,12 +28,15 @@
 <div id="actions" class="panel">
   <button class="ib" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button class="ib" id="btnRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <button class="ib" id="btnTheme" title="Dark / light mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
   <button class="ib" id="btnPaste" title="Paste from clipboard" aria-label="Paste"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h4"/></svg></button>
   <button id="zoomLabel" class="zoom" title="Reset zoom (Ctrl+0) — double-click to fit all">100%</button>
   <button class="ib" id="btnMore" title="More" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
 </div>
 
 <div id="moreMenu" class="panel menu" hidden>
+  <button data-act="pdf">Import PDF…</button>
+  <button data-act="unlock" id="unlockBtn" hidden>Unlock PDF pages &amp; pictures</button>
   <button data-act="fit">Zoom to fit (selection or all)</button>
   <button data-act="export">Export PNG (selection or all)</button>
   <div class="sep"></div>
@@ -41,7 +45,19 @@
     <button data-bg="dots">Dots</button><button data-bg="grid">Grid</button><button data-bg="lines">Lines</button><button data-bg="blank">Blank</button>
   </div>
   <div class="sep"></div>
-  <label class="check"><input type="checkbox" id="penOnly"> Pen-only drawing (finger pans &amp; zooms)</label>
+  <div class="menu-label">Theme</div>
+  <div class="seg" id="themeSeg">
+    <button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button>
+  </div>
+  <div class="sep"></div>
+  <div class="menu-label">Fingers</div>
+  <div class="seg" id="fingerSeg">
+    <button data-finger="auto">Auto</button><button data-finger="draw">Always draw</button><button data-finger="pan">Always pan</button>
+  </div>
+  <div class="menu-label" id="penTimeLabel">After the pen is put down, fingers draw again after</div>
+  <div class="seg" id="penTimeSeg">
+    <button data-sec="5">5 s</button><button data-sec="15">15 s</button><button data-sec="60">1 min</button>
+  </div>
   <label class="check"><input type="checkbox" id="snapGrid"> Snap shapes to grid</label>
   <div class="sep"></div>
   <button data-act="help">Shortcuts &amp; tips</button>
@@ -62,7 +78,7 @@
   <button class="tool" data-tool="connector" title="Connector arrow (L)"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5"/><path d="M12 5h7v7"/></svg></button>
   <span class="tsep"></span>
   <button class="tool" data-tool="table" title="Insert table"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button>
-  <button class="tool" data-tool="image" title="Insert picture"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
+  <button class="tool" data-tool="image" title="Insert picture or PDF (I)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
 </nav>
 
 <!-- Context options (pen colors, shape kinds, selection props) -->
@@ -89,6 +105,7 @@
       <span id="whoami" class="muted small"></span>
       <button class="btn small" id="btnPassword">Change password</button>
       <button class="btn small" id="btnLogout">Sign out</button>
+      <button class="btn small" id="btnLogoutAll">Sign out everywhere</button>
     </div>
   </div>
   <div class="scrim" id="scrim"></div>
@@ -96,7 +113,9 @@
 
 <div id="dialog" class="dialog" hidden><div class="panel dialog-card" id="dialogCard"></div></div>
 <div id="toast" class="toast" hidden></div>
-<input type="file" id="fileInput" accept="image/*" multiple hidden>
+<input type="file" id="fileInput" accept="image/*,application/pdf,.pdf" multiple hidden>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden>
+<button id="penPill" hidden title="Tap to let fingers draw again"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M16 3l5 5L8 21H3v-5z"/></svg><span><b>Pen mode</b> · fingers pan &amp; zoom</span><span class="x">✕</span></button>
 
 <script src="/app.js"></script>
 </body>

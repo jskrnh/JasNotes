@@ -25,7 +25,8 @@ function readJSON(file, fallback) {
 }
 function writeJSON(file, obj) {
   const tmp = file + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(obj));
+  // 0600: only the app's own user can read account/board files on the NAS
+  fs.writeFileSync(tmp, JSON.stringify(obj), { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
@@ -43,6 +44,8 @@ function pruneSessions() {
 }
 pruneSessions();
 setInterval(pruneSessions, 60 * 60 * 1000).unref();
+// tighten permissions on files written by older versions
+for (const f of [USERS_FILE, SESS_FILE]) { try { fs.chmodSync(f, 0o600); } catch {} }
 
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const USER_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
@@ -65,9 +68,13 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'Content-Security-Policy':
-      "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+      "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   });
+  if (isSecure(req)) res.set('Strict-Transport-Security', 'max-age=31536000');
+  // account and board data must never be cached by the browser or Cloudflare
+  if (req.path.startsWith('/api/') && !req.path.startsWith('/api/images/')) res.set('Cache-Control', 'no-store');
   next();
 });
 
@@ -111,18 +118,19 @@ app.use((req, res, next) => {
   next();
 });
 
-// Simple login rate limit: 8 failures per 15 min per IP.
+// Login rate limits: 8 failures per 15 min per IP, and 10 failures per 15 min
+// per username (stops slow guessing spread across many IPs).
 const fails = new Map();
 function ipOf(req) { return req.headers['cf-connecting-ip'] || req.ip; }
-function limited(req) {
-  const f = fails.get(ipOf(req));
-  return f && f.n >= 8 && Date.now() - f.t < 15 * 60e3;
+const WINDOW = 15 * 60e3;
+function over(key, max) { const f = fails.get(key); return f && f.n >= max && Date.now() - f.t < WINDOW; }
+function bump(key) {
+  const f = fails.get(key);
+  if (!f || Date.now() - f.t > WINDOW) fails.set(key, { n: 1, t: Date.now() }); else f.n++;
 }
-function failed(req) {
-  const ip = ipOf(req), f = fails.get(ip);
-  if (!f || Date.now() - f.t > 15 * 60e3) fails.set(ip, { n: 1, t: Date.now() });
-  else f.n++;
-}
+function limited(req, user) { return over('ip:' + ipOf(req), 8) || (user && over('u:' + user, 10)); }
+function failed(req, user) { bump('ip:' + ipOf(req)); if (user) bump('u:' + user); }
+setInterval(() => { const now = Date.now(); for (const [k, f] of fails) if (now - f.t > WINDOW) fails.delete(k); }, WINDOW).unref();
 
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(8).toString('hex'), 12);
 const json = express.json({ limit: MAX_BOARD_MB + 'mb' });
@@ -156,15 +164,19 @@ app.post('/api/signup', json, (req, res) => {
 });
 
 app.post('/api/login', json, (req, res) => {
-  if (limited(req)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
   const { username, password } = req.body || {};
-  const key = typeof username === 'string' ? username.toLowerCase() : '';
+  const key = typeof username === 'string' ? username.toLowerCase().slice(0, 64) : '';
+  if (limited(req, key)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
   const u = users[key];
   // compare against a dummy hash when user missing, so timing doesn't reveal usernames
-  const ok = bcrypt.compareSync(typeof password === 'string' ? password : '',
+  const ok = bcrypt.compareSync(typeof password === 'string' ? password.slice(0, 200) : '',
     u ? u.hash : DUMMY_HASH);
-  if (!u || !ok) { failed(req); return res.status(401).json({ error: 'Wrong username or password' }); }
-  fails.delete(ipOf(req));
+  if (!u || !ok) {
+    failed(req, key);
+    console.warn(`[auth] failed login for "${key}" from ${ipOf(req)}`);
+    return res.status(401).json({ error: 'Wrong username or password' });
+  }
+  fails.delete('ip:' + ipOf(req)); fails.delete('u:' + key);
   setSession(req, res, key);
   res.json({ ok: true, user: key });
 });
@@ -182,6 +194,18 @@ function auth(req, res, next) {
   req.user = u;
   next();
 }
+
+app.get('/api/sessions', auth, (req, res) => {
+  const n = Object.values(sessions).filter(s => s.user === req.user && s.exp > Date.now()).length;
+  res.json({ count: n });
+});
+
+app.post('/api/logout-all', auth, (req, res) => {
+  for (const k in sessions) if (sessions[k].user === req.user) delete sessions[k];
+  saveSessions();
+  res.setHeader('Set-Cookie', 'jn_sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+  res.json({ ok: true });
+});
 
 app.post('/api/password', auth, json, (req, res) => {
   const { current, next: nw } = req.body || {};
@@ -292,7 +316,7 @@ app.post('/api/images', auth,
     if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a PNG, JPEG, WebP or GIF' });
     const name = crypto.createHash('md5').update(req.body).digest('hex') + '.' + ext;
     const file = path.join(userDir('images', req.user), name);
-    if (!fs.existsSync(file)) fs.writeFileSync(file, req.body);
+    if (!fs.existsSync(file)) fs.writeFileSync(file, req.body, { mode: 0o600 });
     res.json({ url: '/api/images/' + name });
   });
 
@@ -305,6 +329,12 @@ app.get('/api/images/:name', auth, (req, res) => {
 });
 
 // ---------- static front end ----------
+// pdf.js (PDF import) is served from our own origin so the strict CSP still holds
+const PDFJS = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')));
+app.use('/vendor/pdfjs', express.static(path.join(PDFJS, 'build'), { maxAge: '7d' }));
+app.use('/vendor/pdfjs/standard_fonts', express.static(path.join(PDFJS, 'standard_fonts'), { maxAge: '7d' }));
+app.use('/vendor/pdfjs/cmaps', express.static(path.join(PDFJS, 'cmaps'), { maxAge: '7d' }));
+
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders(res, p) {
     if (p.endsWith('.html') || p.endsWith('sw.js')) res.set('Cache-Control', 'no-cache');

@@ -1,9 +1,10 @@
 # Builds the Docker image on every push to main and publishes it to
 # ghcr.io/<owner>/jasnotes so Dockge can just pull it.
+#   main -> :latest (live app)    dev -> :dev (test app)
 name: Build image
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -27,6 +28,7 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/jasnotes
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
             type=ref,event=tag
             type=sha,format=short
       - uses: docker/build-push-action@v6

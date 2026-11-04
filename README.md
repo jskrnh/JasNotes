@@ -5,13 +5,15 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 ## What it does
 
 - **Infinite canvas** — pan and zoom forever. Dots, grid, lined or blank background per board.
-- **Pen support** — Apple Pencil and Samsung S-Pen with pressure. The first time a pen touches the screen, fingers switch to pan/zoom so your palm doesn't draw. S-Pen side button (or a pen's eraser end) erases.
+- **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
+- **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported.
+- **Dark mode** — moon button, or Auto to follow your device. Exports are always light.
 - **Highlighter and stroke eraser.**
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
 - **Text and sticky notes** — double-tap empty space to start typing anywhere.
 - **Tables** — insert any size, or paste cells straight from Excel, Google Sheets or a web page. Tab / Enter move between cells.
 - **Pictures** — insert, paste or drag in. Large phone photos are shrunk before upload.
-- **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login rate limiting, no public sign-up by default.
+- **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere", no public sign-up by default. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.
 - **Your storage** — every board and picture lives in one folder on your server.
 - Undo/redo, copy/paste between boards, export to PNG, autosave with offline retry, conflict handling when two devices edit the same board.
 
@@ -50,8 +52,18 @@ Optional extra lock: add a **Cloudflare Access** application for that hostname (
 - **Android (Chrome):** ⋮ → **Install app**.
 - **Laptop (Chrome / Edge):** install icon in the address bar.
 
-## Updating
-Push changes to GitHub → wait for the Action → in Dockge open the stack → **Update** (pulls the new image) → **Restart**. Your notes are in the data folder and are untouched.
+## Updating (test first, then live)
+1. New versions are pushed to the **`dev`** branch first. GitHub builds `ghcr.io/jskrnh/jasnotes:dev`.
+2. **Test stack (one-time setup):** in TrueNAS make a second dataset (e.g. `jasnotes-test`), then in Dockge **+ Compose** → name `jasnotes-test` → paste `compose.test.yaml` → change the path → **Deploy**. Open `http://<truenas-ip>:3081`. It has its own account and data, so testing never touches real notes.
+3. After each new `dev` build: Dockge → `jasnotes-test` → **Update**. Try the changes.
+4. Happy with it? `dev` is merged into `main`, which builds `:latest`. Then Dockge → `jasnotes` → **Update**. Your notes live in the data folder and are untouched.
+
+## Keep the login page private (recommended)
+The app has its own login, but you can also hide the whole site behind Cloudflare so strangers never even see the login page:
+1. Cloudflare **Zero Trust** → **Access** → **Applications** → **Add an application** → **Self-hosted**.
+2. Application domain: `notes.jskrnh.xyz`. Session duration: 1 month.
+3. Policy: **Allow** → Include → **Emails** → your email address.
+4. Save. Now opening the site first asks for a one-time code sent to your email (once a month per device), then shows the jasNotes login.
 
 ## Settings (environment variables)
 | Variable | Default | Meaning |
