@@ -3,6 +3,12 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.7.1 — 4 November 2026
+
+### Fixed
+- **S-Pen button works on Firefox for Android** — Firefox doesn't pass the side button on as a normal button press. It sends a context-menu event instead, and then sends the rest of the pen's movement as mouse input. Holding the side button while drawing now switches to erasing and keeps erasing until you lift the pen, even though the pen's movement arrives in that different form.
+- **Pen button test** — a press with the tip down is now recognised as a working side button, instead of "only works while hovering".
+
 ## v1.7.0 — 4 November 2026
 
 ### New

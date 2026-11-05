@@ -1750,6 +1750,10 @@ const penBtnBits = e => e.pointerType === 'pen'
   : e.pointerType === 'mouse' && ((e.buttons & 2) !== 0 || e.button === 2); // mouse: right-drag
 const penButtonErases = e => prefs.penButton === 'erase' && penBtnBits(e);
 let penBtnHover = 0, penBtnDownAt = 0, lastToggle = 0, toolBeforeEraser = 'pen', lastPenEv = null;
+// Firefox (Android) doesn't report the S-Pen button as a pointer button: a press shows up as a context menu while the tip
+// is down, and the pen's later moves arrive as mouse events. barrelHeld keeps erasing until the pen lifts.
+let barrelHeld = false;
+const penStream = e => e.pointerType === 'pen' || (penDown && e.pointerType === 'mouse');
 const hovering = e => e.pointerType === 'pen' && !pointers.has(e.pointerId) && !(e.pressure > 0);
 function toggleEraser() {
   if (Date.now() - lastToggle < 400) return;
@@ -1773,8 +1777,9 @@ function penContextMenu(e) {
   if (!fromPen) return;
   if (prefs.penButton === 'toggle') return toggleEraser();
   if (prefs.penButton !== 'erase') return;
+  if (penDown) barrelHeld = true; // pen touching: the button is held
   if (gesture && gesture.kind === 'stroke' && lastPenEv) { // button pressed mid-stroke
-    gesture.cancel(); gesture = eraseGesture(lastPenEv);
+    const pid = gesture.pid; gesture.cancel(); gesture = eraseGesture(lastPenEv); gesture.pid = pid;
   } else penBtnHover = Date.now();
 }
 function penButtonTest() {
@@ -1784,7 +1789,7 @@ function penButtonTest() {
     <textarea id="penLog" readonly rows="6" style="font:11px ui-monospace,monospace;width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--paper);color:var(--ink);resize:none"></textarea>
     <div class="btns"><button class="btn" data-copy>Copy log</button><button class="btn" data-toggle hidden>Use “click to switch”</button><button class="btn primary" data-ok>Done</button></div>`, (card, close) => {
     const pad = card.querySelector('#penPad'), logEl = card.querySelector('#penLog'), verdict = card.querySelector('#penVerdict');
-    const lines = [], seen = { tip: false, contact: false, hover: false, menu: false };
+    const lines = [], seen = { tip: false, contact: false, hover: false, menu: false }; let tipDown = false;
     const log = t => { lines.push(t); if (lines.length > 40) lines.shift(); logEl.value = lines.join('\n'); logEl.scrollTop = 1e9; };
     const judge = () => {
       verdict.textContent = seen.contact ? '✓ Hold-to-erase works on this device.'
@@ -1796,7 +1801,7 @@ function penButtonTest() {
     const on = e => {
       if (e.cancelable) e.preventDefault();
       const b = penBtnBits(e), contact = e.type === 'pointerdown' || e.buttons & 1 || e.pressure > 0;
-      if (e.pointerType === 'pen') seen.tip = true;
+      if (e.pointerType === 'pen') { seen.tip = true; if (e.type === 'pointerdown') tipDown = true; if (e.type === 'pointerup' || e.type === 'pointercancel') tipDown = false; }
       if (b && contact && e.type !== 'pointerup') seen.contact = true;
       if (b && !contact) seen.hover = true;
       if (e.type !== 'pointermove' || b || lines.length < 3 || /down|up/.test(lines[lines.length - 1] || ''))
@@ -1805,7 +1810,7 @@ function penButtonTest() {
       judge();
     };
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => pad.addEventListener(t, on));
-    pad.addEventListener('contextmenu', e => { e.preventDefault(); seen.menu = true; log(`contextmenu ${e.pointerType || ''} btn=${e.button}`); judge(); });
+    pad.addEventListener('contextmenu', e => { e.preventDefault(); if (tipDown) seen.contact = true; else seen.menu = true; log(`contextmenu ${e.pointerType || ''} btn=${e.button}`); judge(); });
     pad.addEventListener('auxclick', e => log(`auxclick btn=${e.button}`));
     const key = e => log(`key ${e.key}`); document.addEventListener('keydown', key);
     card.querySelector('[data-copy]').onclick = async () => {
@@ -2058,14 +2063,16 @@ cv.addEventListener('pointermove', e => {
   if (holdUnlock && holdUnlock.pid === e.pointerId && Math.hypot(e.clientX - holdUnlock.x, e.clientY - holdUnlock.y) > 10) cancelHoldUnlock();
   if (pinch) { if (pinch.ids.includes(e.pointerId)) movePinch(); return; }
   // S-Pen / stylus button pressed in the middle of a stroke: switch to erasing
-  if (gesture && gesture.pid === e.pointerId && gesture.kind === 'stroke' && penButtonErases(e)) { gesture.cancel(); gesture = eraseGesture(e); }
-  if (gesture && gesture.pid === e.pointerId) gesture.move(e);
+  if (gesture && gesture.kind === 'stroke' && (gesture.pid === e.pointerId || penDown) && penStream(e) && (penButtonErases(e) || (barrelHeld && penDown))) {
+    const pid = gesture.pid; gesture.cancel(); gesture = eraseGesture(e); gesture.pid = pid;
+  }
+  if (gesture && (gesture.pid === e.pointerId || (penDown && penStream(e)))) gesture.move(e);
   else if (!gesture && e.pointerType !== 'touch') updateHover(e);
   if (tool === 'eraser') requestRender();
 });
 
 function endPointer(e, cancel) {
-  if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); updatePenPill(); }
+  if (e.pointerType === 'pen') { penDown = false; barrelHeld = false; lastPenTime = Date.now(); updatePenPill(); }
   pointers.delete(e.pointerId);
   if (holdUnlock && holdUnlock.pid === e.pointerId) cancelHoldUnlock();
   if (ignored.delete(e.pointerId)) return;
