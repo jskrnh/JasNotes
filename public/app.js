@@ -1752,7 +1752,7 @@ const penButtonErases = e => prefs.penButton === 'erase' && penBtnBits(e);
 let penBtnHover = 0, penBtnDownAt = 0, lastToggle = 0, toolBeforeEraser = 'pen', lastPenEv = null;
 // Firefox (Android) doesn't report the S-Pen button as a pointer button: a press shows up as a context menu while the tip
 // is down, and the pen's later moves arrive as mouse events. barrelHeld keeps erasing until the pen lifts.
-let barrelHeld = false;
+let barrelHeld = false, barrelTool = null;
 const penStream = e => e.pointerType === 'pen' || (penDown && e.pointerType === 'mouse');
 const hovering = e => e.pointerType === 'pen' && !pointers.has(e.pointerId) && !(e.pressure > 0);
 function toggleEraser() {
@@ -1776,9 +1776,12 @@ function penContextMenu(e) {
   const fromPen = e.pointerType === 'pen' || Date.now() - lastPenTime < 400;
   if (!fromPen) return;
   // Firefox (Android) reports a side-button press while hovering only as a context menu, so a hover press switches tools
-  if (prefs.penButton === 'toggle' || (prefs.penButton === 'erase' && !penDown)) return toggleEraser();
+  if (prefs.penButton === 'toggle') return toggleEraser();
   if (prefs.penButton !== 'erase') return;
-  if (penDown) barrelHeld = true; // pen touching: the button is held
+  if (penDown) { // pen touching: the button is held, so erase until the pen lifts
+    barrelHeld = true;
+    if (tool !== 'eraser') { barrelTool = tool; setTool('eraser'); }
+  }
   if (gesture && gesture.kind === 'stroke' && lastPenEv) { // button pressed mid-stroke
     const pid = gesture.pid; gesture.cancel(); gesture = eraseGesture(lastPenEv); gesture.pid = pid;
   } else penBtnHover = Date.now();
@@ -2073,7 +2076,10 @@ cv.addEventListener('pointermove', e => {
 });
 
 function endPointer(e, cancel) {
-  if (e.pointerType === 'pen') { penDown = false; barrelHeld = false; lastPenTime = Date.now(); updatePenPill(); }
+  if (e.pointerType === 'pen') {
+    penDown = false; barrelHeld = false; lastPenTime = Date.now(); updatePenPill();
+    if (barrelTool) { const t = barrelTool; barrelTool = null; setTool(t); }
+  }
   pointers.delete(e.pointerId);
   if (holdUnlock && holdUnlock.pid === e.pointerId) cancelHoldUnlock();
   if (ignored.delete(e.pointerId)) return;

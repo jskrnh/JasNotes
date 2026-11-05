@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.7.3 — 5 November 2026
+
+### Changed
+- **S-Pen button** — pressing the side button while the pen tip is on the screen now switches to the eraser for as long as the tip stays down, then goes back to the pen when you lift. Firefox on Android doesn't report a side-button press while the pen is only hovering, so that case can't switch tools.
+
 ## v1.7.2 — 5 November 2026
 
 ### Fixed
