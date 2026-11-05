@@ -806,30 +806,131 @@ function addPage() {
   markDirty(); requestRender(); syncMenu();
 }
 const pageOf = (G, y) => clamp(Math.floor(y / (G.h + G.gap)), 0, G.count - 1);
-async function removePageInView() {
-  const G = pageGeom(); if (!G || G.count < 2) return;
-  const i = pageOf(G, viewCenter().y);
-  if (!await confirmDialog(`Remove page ${i + 1}?`, 'Everything on this page is deleted and the pages below move up. You can undo this.', 'Remove page', true)) return;
-  commitEdit(); pushUndo();
-  const r = pageRect(i, G), step = G.h + G.gap, del = new Set();
+// ---------- pages & page sorter (like Samsung Notes) ----------
+// A thing belongs to the page its centre sits on (the gap is split between neighbours).
+const itemPage = (it, G) => { const b = bbox(it); return Math.floor((b.y + b.h / 2 + G.gap / 2) / (G.h + G.gap)); };
+const pageIds = (i, G) => new Set(items.filter(it => itemPage(it, G) === i).map(it => it.id));
+function shiftPages(from, k, G) { // move everything on pages >= from by k pages
+  for (const it of items) if (itemPage(it, G) >= from) translateFrom(it, clone(it), 0, k * (G.h + G.gap));
+}
+function dropItems(del) { // arrows that pointed at deleted things keep their end where it was
   for (const it of items) {
-    const b = bbox(it), cy = b.y + b.h / 2;
-    if (cy >= r.y - G.gap / 2 && cy < r.y + r.h + G.gap / 2) del.add(it.id);
-  }
-  for (const it of items) {
-    if (del.has(it.id)) continue;
-    if (it.type === 'line') { // keep arrows that pointed at removed things, ending where they were
-      const P = linePts(it);
-      if (it.a.id && del.has(it.a.id)) it.a = { x: rd(P[0].x), y: rd(P[0].y) };
-      if (it.b.id && del.has(it.b.id)) it.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
-    }
-    const b = bbox(it);
-    if (b.y + b.h / 2 >= r.y + r.h) translateFrom(it, clone(it), 0, -step);
+    if (del.has(it.id) || it.type !== 'line') continue;
+    const P = linePts(it);
+    if (it.a.id && del.has(it.a.id)) it.a = { x: rd(P[0].x), y: rd(P[0].y) };
+    if (it.b.id && del.has(it.b.id)) it.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
   }
   items = items.filter(it => !del.has(it.id)); index(); selection.clear();
-  board.page.count--; changed(); syncMenu();
-  toast(`Removed page ${i + 1}`, 1800);
 }
+function pagesChanged() { changed(); syncMenu(); renderPages(); }
+function insertPage(at) {
+  const G = pageGeom(); if (!G || G.count >= 500) return;
+  commitEdit(); pushUndo(); shiftPages(at, 1, G); board.page.count++; pagesChanged();
+}
+function deletePage(i) {
+  const G = pageGeom(); if (!G || G.count < 2) return;
+  commitEdit(); pushUndo(); dropItems(pageIds(i, G)); shiftPages(i + 1, -1, G); board.page.count--; pagesChanged();
+}
+function erasePage(i) {
+  const G = pageGeom(), del = pageIds(i, G); if (!del.size) return false;
+  commitEdit(); pushUndo(); dropItems(del); pagesChanged(); return true;
+}
+let pageClip = null; // a copied page: its things, relative to the page top
+function copyPage(i) {
+  const G = pageGeom(), src = items.filter(it => itemPage(it, G) === i), ids = new Set(src.map(it => it.id));
+  pageClip = { y0: pageRect(i, G).y, items: src.map(it => {
+    const c = clone(it);
+    if (c.type === 'line') { // arrows to things on other pages keep their end where it was
+      const P = linePts(it);
+      if (c.a.id && !ids.has(c.a.id)) c.a = { x: rd(P[0].x), y: rd(P[0].y) };
+      if (c.b.id && !ids.has(c.b.id)) c.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
+    }
+    return c;
+  }) };
+}
+function pastePage(at) {
+  const G = pageGeom(); if (!G || !pageClip || G.count >= 500) return;
+  commitEdit(); pushUndo(); shiftPages(at, 1, G); board.page.count++;
+  const dy = pageRect(at, G).y - pageClip.y0, map = new Map(), gmap = new Map();
+  const out = pageClip.items.map(o => {
+    const c = clone(o), nid = uid(); map.set(c.id, nid); c.id = nid;
+    if (c.grp) { if (!gmap.has(c.grp)) gmap.set(c.grp, uid()); c.grp = gmap.get(c.grp); }
+    return c;
+  });
+  for (const c of out) if (c.type === 'line') for (const k of ['a', 'b']) if (c[k].id) c[k] = { id: map.get(c[k].id) };
+  for (const c of out) translateFrom(c, clone(c), 0, dy);
+  items.push(...out); index(); pagesChanged();
+}
+// draw page i into a canvas cw CSS pixels wide (the page's own paper colour, like an export)
+function pageCanvas(i, G, cw, d) {
+  const z = cw / G.w, ch = Math.round(G.h * z), r = pageRect(i, G), c = document.createElement('canvas');
+  c.width = Math.round(cw * d); c.height = Math.round(ch * d);
+  withView({ W: cw, H: ch, dpr: d, x: r.x, y: r.y, z }, () => asExported(() => paintScene(c.getContext('2d'))));
+  return c;
+}
+async function pagePNG(i) {
+  const G = pageGeom(); await waitForImages(items);
+  pageCanvas(i, G, G.w, 2).toBlob(b => download(b, ` - page ${i + 1}.png`), 'image/png');
+}
+function goPage(i) { // fit the page width, top of the page just under the top bar
+  const G = pageGeom(), r = pageRect(i, G);
+  cam.z = clamp((W - 24) / r.w, 0.1, 4);
+  cam.x = r.x + r.w / 2 - W / 2 / cam.z; cam.y = r.y - 70 / cam.z;
+  requestRender();
+}
+let pushedPages = false;
+function openPages() {
+  if (!pageGeom()) return;
+  closePopups(); commitEdit();
+  $('#pages').hidden = false; renderPages(); requestRender();
+  if (location.hash !== '#pages') { history.pushState(null, '', '#pages'); pushedPages = true; }
+}
+function closePages() {
+  if ($('#pages').hidden) return;
+  $('#pages').hidden = true; closePopMenu(); requestRender();
+  if (pushedPages) { pushedPages = false; history.back(); }
+  else if (location.hash === '#pages') history.replaceState(null, '', location.pathname + location.search);
+}
+addEventListener('popstate', () => {
+  if (location.hash !== '#pages' && !$('#pages').hidden) { pushedPages = false; $('#pages').hidden = true; closePopMenu(); requestRender(); }
+});
+function renderPages() {
+  if ($('#pages').hidden) return;
+  const G = pageGeom(); if (!G) return closePages();
+  const cur = pageOf(G, viewCenter().y), grid = $('#pageGrid'), d = Math.min(2, devicePixelRatio || 1);
+  $('#pagesPos').textContent = `${cur + 1}/${G.count}`;
+  grid.innerHTML = '';
+  for (let i = 0; i < G.count; i++) {
+    const card = document.createElement('div'); card.className = 'pg-card' + (i === cur ? ' on' : '');
+    card.innerHTML = `<div class="pg-wrap"><button class="pg-thumb" data-go="${i}" aria-label="Go to page ${i + 1}"></button><button class="pg-more" data-more data-page="${i}" aria-label="Page ${i + 1} options"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div><div class="pg-num">${i + 1}</div>`;
+    card.querySelector('.pg-thumb').appendChild(pageCanvas(i, G, 160, d));
+    grid.appendChild(card);
+  }
+  const add = document.createElement('div'); add.className = 'pg-card';
+  add.innerHTML = `<button class="pg-add" data-add style="aspect-ratio:${G.w}/${G.h}" aria-label="Add a page at the end"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  grid.appendChild(add);
+}
+$('#pageGrid').addEventListener('click', e => {
+  const more = e.target.closest('[data-page]'), go = e.target.closest('[data-go]');
+  if (more) {
+    const i = +more.dataset.page, n = pageGeom().count;
+    popMenu(more, [
+      ['Add page', () => insertPage(i + 1)],
+      ['Copy', () => { copyPage(i); toast('Page copied — choose Paste on any page', 1600); }],
+      ['Cut', () => { copyPage(i); if (n > 1) deletePage(i); else erasePage(i); toast('Page cut — choose Paste on any page', 1600); }],
+      ...(pageClip ? [['Paste after this page', () => pastePage(i + 1)]] : []),
+      ['-'],
+      ...(n > 1 ? [['Delete', () => { deletePage(i); toast('Page deleted — Undo brings it back', 1600); }]] : []),
+      ['Erase page', () => toast(erasePage(i) ? 'Page erased — Undo brings it back' : 'This page is already empty', 1600)],
+      ['Save as image', () => pagePNG(i)],
+    ]);
+    return;
+  }
+  if (e.target.closest('[data-add]')) return insertPage(pageGeom().count);
+  if (go) { goPage(+go.dataset.go); closePages(); }
+});
+$('#pagesBack').addEventListener('click', closePages);
+$('#pagesBtn').addEventListener('click', openPages);
 // Shrink (never enlarge) everything to fit the page width, starting at the top of page 1.
 function fitContentToPages() {
   const G = pageGeom(); if (!G) return;
@@ -1005,18 +1106,18 @@ function withView(v, fn) {
   W = v.W; H = v.H; dpr = v.dpr; cam.x = v.x; cam.y = v.y; cam.z = v.z; auxPaint = true;
   try { return fn(); } finally { W = s.W; H = s.H; dpr = s.dpr; cam.x = s.x; cam.y = s.y; cam.z = s.z; auxPaint = s.a; }
 }
-// "Remove page N" for the page in view (paged notes with two or more pages only)
-function updateRmPage() {
-  const btn = $('#rmPage'), G = pageGeom();
+// page indicator for paged notes: "2/5", opens the page sorter
+function updatePagesBtn() {
+  const btn = $('#pagesBtn'), G = pageGeom();
   if (!btn) return;
-  if (!G || G.count < 2) { btn.hidden = true; return; }
-  const label = `Remove page ${pageOf(G, viewCenter().y) + 1}`;
-  if (btn.textContent !== label) btn.textContent = label;
-  btn.hidden = false;
+  const show = !!G && $('#pages').hidden;
+  btn.hidden = !show; if (!show) return;
+  const label = `${pageOf(G, viewCenter().y) + 1}/${G.count}`, span = btn.querySelector('span');
+  if (span.textContent !== label) span.textContent = label;
 }
 function render() {
   raf = 0;
-  updateRmPage();
+  updatePagesBtn();
   if (fastSnap && live) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fastSnap, 0, 0);
     setWorld(ctx); drawItem(ctx, live);
@@ -1846,7 +1947,6 @@ function updatePenPill() {
   if (show !== pillShown) { pillShown = show; $('#penPill').hidden = !show; }
 }
 setInterval(updatePenPill, 400);
-$('#rmPage').addEventListener('click', () => removePageInView());
 $('#penPill').addEventListener('click', () => { lastPenTime = 0; penDown = false; updatePenPill(); toast('Fingers draw again', 1200); });
 
 // ---------- pointer events ----------
@@ -3136,6 +3236,11 @@ function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = t
 // ---------- keyboard ----------
 document.addEventListener('keydown', e => {
   if (!$('#dialog').hidden) { if (e.key === 'Escape') closeDialog(null); return; }
+  if (!$('#pages').hidden) { // the page sorter keeps the keyboard to itself
+    if (e.key === 'Escape') $('#popMenu') ? closePopMenu() : closePages();
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); renderPages(); }
+    return;
+  }
   if (!$('#files').hidden) { // the files page keeps the keyboard to itself
     if (e.key === 'Escape') $('#popMenu') ? closePopMenu() : closeDrawer();
     else if (e.key.toLowerCase() === 'b' && !typing() && !e.ctrlKey && !e.metaKey) closeDrawer();
@@ -3609,7 +3714,7 @@ function syncMenu() {
     const paged = board.page.size !== 'infinite';
     $('#orientSeg').hidden = !paged;
     $$('#orientSeg button').forEach(b => b.classList.toggle('on', +b.dataset.o === +!!board.page.landscape));
-    $('#removePageBtn').hidden = !paged || board.page.count < 2;
+    $('#removePageBtn').hidden = !paged;
     $('#fitPageBtn').hidden = !paged;
   }
   $('#signInMenu').hidden = !!account;
@@ -3649,7 +3754,7 @@ $('#moreMenu').addEventListener('click', e => {
   if (a.dataset.act === 'fit') fitAll();
   if (a.dataset.act === 'export') exportPNG();
   if (a.dataset.act === 'exportpdf') exportPDFDialog();
-  if (a.dataset.act === 'removepage') removePageInView();
+  if (a.dataset.act === 'pages') openPages();
   if (a.dataset.act === 'fitpage') fitContentToPages();
   if (a.dataset.act === 'zoom100') zoomTo(1);
   if (a.dataset.act === 'pentest') penButtonTest();
@@ -3877,5 +3982,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
 })();

@@ -3,6 +3,16 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.8.0 — 5 November 2026
+
+### New
+- **Page sorter, like Samsung Notes** — on a note with pages, the **1/5** pill at the top right shows which page you're on. Tap it (or ⋯ → **Pages…**) to see every page as a thumbnail. Tap a page to jump to it, or tap **+** to add a page at the end.
+- **Page menu** — the ⋮ on each thumbnail has **Add page** (after this one), **Copy**, **Cut**, **Paste after this page** (once you've copied or cut one), **Delete**, **Erase page** (clears it but keeps the page) and **Save as image** (a PNG of that page). Cut and paste is how you move a page. Everything can be undone, and Ctrl/Cmd+Z works inside the sorter.
+- The phone's back button and Esc close the sorter.
+
+### Changed
+- The **Remove page** button from v1.7.4 is replaced by the page indicator. Delete a page from the sorter instead.
+
 ## v1.7.4 — 5 November 2026
 
 ### New

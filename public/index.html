@@ -50,7 +50,7 @@
   <div class="menu-row"><select id="pageSel" class="select" aria-label="Page size"></select></div>
   <div class="seg" id="orientSeg" hidden><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div>
   <button data-act="fitpage" id="fitPageBtn" hidden>Scale everything to fit the page</button>
-  <button data-act="removepage" id="removePageBtn" hidden>Remove this page…</button>
+  <button data-act="pages" id="removePageBtn" hidden>Pages…</button>
   <div class="sep"></div>
   <div class="menu-label">Pattern</div>
   <div class="menu-row" id="tplRow" hidden><select id="tplSel" class="select" aria-label="Page template"></select></div>
@@ -171,7 +171,14 @@
   <div id="cpRecent" class="cp-recent"></div>
   <div class="btns"><button class="btn small" id="cpFav" title="Keep this colour in your favourites">☆ Favourite</button><button class="btn small danger" id="cpRemove" hidden>Remove</button><span class="zp-sp"></span><button class="btn small" id="cpCancel">Cancel</button><button class="btn small primary" id="cpDone">Use colour</button></div>
 </div>
-<button id="rmPage" class="rm-page" hidden>Remove page</button>
+<button id="pagesBtn" class="pages-btn" hidden aria-label="Pages"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>1/1</span></button>
+<section id="pages" hidden aria-labelledby="pagesTitle">
+  <header class="pg-head">
+    <button class="pg-back" id="pagesBack" aria-label="Back to your note"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="pagesPos">1/1</span></button>
+    <h1 id="pagesTitle">Pages</h1>
+  </header>
+  <div id="pageGrid" class="pg-grid"></div>
+</section>
 <button id="penPill" hidden title="Tap to let fingers draw again"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M16 3l5 5L8 21H3v-5z"/></svg><span><b>Pen mode</b> · fingers pan &amp; zoom</span><span class="x">✕</span></button>
 
 <script src="/app.js"></script>
