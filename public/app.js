@@ -1775,7 +1775,8 @@ const penArmed = e => e.pointerType === 'pen' && prefs.penButton === 'erase' && 
 function penContextMenu(e) {
   const fromPen = e.pointerType === 'pen' || Date.now() - lastPenTime < 400;
   if (!fromPen) return;
-  if (prefs.penButton === 'toggle') return toggleEraser();
+  // Firefox (Android) reports a side-button press while hovering only as a context menu, so a hover press switches tools
+  if (prefs.penButton === 'toggle' || (prefs.penButton === 'erase' && !penDown)) return toggleEraser();
   if (prefs.penButton !== 'erase') return;
   if (penDown) barrelHeld = true; // pen touching: the button is held
   if (gesture && gesture.kind === 'stroke' && lastPenEv) { // button pressed mid-stroke
@@ -3859,5 +3860,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
 })();
