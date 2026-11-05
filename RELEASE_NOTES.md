@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.7.4 — 5 November 2026
+
+### New
+- **Remove page button** — on a paged note with two or more pages, a **Remove page N** button sits at the top right, for the page you're looking at. It asks first, and you can undo it. (It was previously only in the ⋯ menu.)
+
 ## v1.7.3 — 5 November 2026
 
 ### Changed

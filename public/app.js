@@ -1005,8 +1005,18 @@ function withView(v, fn) {
   W = v.W; H = v.H; dpr = v.dpr; cam.x = v.x; cam.y = v.y; cam.z = v.z; auxPaint = true;
   try { return fn(); } finally { W = s.W; H = s.H; dpr = s.dpr; cam.x = s.x; cam.y = s.y; cam.z = s.z; auxPaint = s.a; }
 }
+// "Remove page N" for the page in view (paged notes with two or more pages only)
+function updateRmPage() {
+  const btn = $('#rmPage'), G = pageGeom();
+  if (!btn) return;
+  if (!G || G.count < 2) { btn.hidden = true; return; }
+  const label = `Remove page ${pageOf(G, viewCenter().y) + 1}`;
+  if (btn.textContent !== label) btn.textContent = label;
+  btn.hidden = false;
+}
 function render() {
   raf = 0;
+  updateRmPage();
   if (fastSnap && live) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fastSnap, 0, 0);
     setWorld(ctx); drawItem(ctx, live);
@@ -1836,6 +1846,7 @@ function updatePenPill() {
   if (show !== pillShown) { pillShown = show; $('#penPill').hidden = !show; }
 }
 setInterval(updatePenPill, 400);
+$('#rmPage').addEventListener('click', () => removePageInView());
 $('#penPill').addEventListener('click', () => { lastPenTime = 0; penDown = false; updatePenPill(); toast('Fingers draw again', 1200); });
 
 // ---------- pointer events ----------
