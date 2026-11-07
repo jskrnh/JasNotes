@@ -3,20 +3,10 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
-## v1.10.0 — 7 November 2026
+## v1.10.1 — 7 November 2026
 
-Features inspired by xnotes-android, a popular open-source handwriting app.
-
-### New
-- **Scribble to erase** — scratch back and forth over ink to delete it, as in Samsung Notes. A zigzag over empty space just draws, and Undo brings anything back. Turn it off under the pen's **Extras**.
-- **Glow** — make pen ink glow (pen **Extras**). It looks best on dark paper.
-- **Disappearing ink** — the new **Fading** pen is for presenting: its ink fades away about a second after you stop writing and is never saved.
-- **Tape** (new tool) — drag across something to cover it with tape, then tap the tape to peel it back and tap again to cover it. Good for testing yourself. **Peel all** and **Cover all** are in the tape options. Tape can be moved, resized and recoloured like a shape.
-- **Insert space** (new tool) — drag down anywhere to push everything below down and make room; drag up to close an empty gap (it stops at the next thing). Paged notes get extra pages if needed.
-- **Drag to reorder pages** — in the page sorter, drag a thumbnail onto another page's spot. On a phone, hold your finger on the page for a moment first, so the list still scrolls normally.
-
-### Removed
-- The **Pen mode · fingers pan & zoom** banner. Fingers still pan while you write and draw again a few seconds later. To change that, use ⋯ → **Fingers**.
+### Changed
+- Back to the v1.9.2 layout: v1.10.0's features (scribble to erase, glow, fading pen, tape, insert space, page drag) are taken out for now, and the pen-mode banner is back, while you choose which features to keep.
 
 ## v1.9.2 — 7 November 2026
 

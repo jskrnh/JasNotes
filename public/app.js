@@ -18,7 +18,6 @@ const INK = ['#1f2328', '#5c6370', '#d1342f', '#e8590c', '#2f9e44', '#1c7ed6', '
 const HL = ['#ffd43b', '#8ce99a', '#74c0fc', '#faa2c1', '#ffa94d'];
 const FILLS = ['none', '#ffffff', '#f1f3f5', '#fff3bf', '#d3f9d8', '#d0ebff', '#e5dbff', '#ffe3e3'];
 const STICKY = ['#fff3a3', '#ffd8a8', '#c3fae8', '#d0ebff', '#f3d9fa', '#e9ecef'];
-const TAPE = ['#f2b544', '#ef8fb1', '#7fb8e6', '#8fcf7e', '#b9a3e3', '#6b7280'];
 const PEN_SIZES = [1.5, 2.5, 4, 7];
 const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
@@ -74,7 +73,7 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { tapeColor: TAPE[0], penGlow: '', scribble: '1', penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
 function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(prefs)); } catch {} }
@@ -83,7 +82,6 @@ function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(pre
 // Stored colors never change; dark mode only changes how they are displayed. Exports always use light colors.
 // `uiDark` = app chrome theme. `dark` = the current paper is dark, so stored ink colours are shown lightened.
 let dark = false, uiDark = false, paperOverride = null;
-let spaceGuide = null, fading = [], fadeWriting = false, fadeT = 0; // insert-space guide; disappearing ink
 const PAPERS = { white: '#ffffff', ivory: '#faf5e6', gray: '#e6e7ea', black: '#17181b' };
 const PAPER_NAMES = [['auto', 'Auto'], ['white', 'White'], ['ivory', 'Ivory'], ['gray', 'Gray'], ['black', 'Black']];
 const PAGE_SIZES = { letter: [612, 792, 'Letter'], a4: [595, 842, 'A4'], a5: [420, 595, 'A5'], legal: [612, 1008, 'Legal'], a3: [842, 1191, 'A3'], tabloid: [792, 1224, 'Tabloid'] };
@@ -509,7 +507,6 @@ function shapeGeom(it) {
   switch (it.kind) {
     case 'decision': p.moveTo(x + w / 2, y); p.lineTo(x + w, y + h / 2); p.lineTo(x + w / 2, y + h); p.lineTo(x, y + h / 2); p.closePath(); break;
     case 'terminator': roundRectPath(p, x, y, w, h, h / 2); break;
-    case 'tape': roundRectPath(p, x, y, w, h, Math.min(4, h / 3)); break;
     case 'data': { const s = Math.min(w * 0.2, h * 0.5); p.moveTo(x + s, y); p.lineTo(x + w, y); p.lineTo(x + w - s, y + h); p.lineTo(x, y + h); p.closePath(); break; }
     case 'document': { const wv = Math.min(h * 0.12, 16); p.moveTo(x, y); p.lineTo(x + w, y); p.lineTo(x + w, y + h - wv); p.bezierCurveTo(x + w * 0.7, y + h - wv * 3, x + w * 0.3, y + h + wv, x, y + h - wv); p.closePath(); break; }
     case 'database': {
@@ -569,7 +566,6 @@ const isEditing = (it, cell) => editing && editing.id === it.id && (!cell || (ed
 function drawStroke(c, it) {
   const g = strokeGeom(it);
   c.save();
-  if (it.glow) { c.shadowColor = it.hl ? it.color : tc(it.color); c.shadowBlur = Math.max(6, it.size * 2.6) * Math.abs(c.getTransform().a); } // neon
   if (it.hl) { c.globalAlpha *= dark ? 0.38 : 0.42; c.globalCompositeOperation = dark ? 'source-over' : 'multiply'; }
   const col = it.hl ? it.color : tc(it.color);
   if (g.fill) { c.fillStyle = col; c.fill(g.path); }
@@ -577,7 +573,6 @@ function drawStroke(c, it) {
   c.restore();
 }
 function drawShape(c, it) {
-  if (it.kind === 'tape') return drawTape(c, it);
   const g = shapeGeom(it);
   c.save();
   if (it.kind === 'sticky') {
@@ -593,24 +588,6 @@ function drawShape(c, it) {
     const t = shapeText(it);
     fillLines(c, t.lines, t.x, t.y, t.w, t.fs, t.align, it.kind === 'sticky' ? '#1f2328' : tc(it.color || INK[0]));
   }
-}
-// Tape: covers what's under it; tap it to peel it back (and again to cover).
-function drawTape(c, it) {
-  const g = shapeGeom(it), col = it.fill || TAPE[0], a0 = c.globalAlpha;
-  c.save();
-  if (it.open) { // peeled: a faint dashed outline so you can find it and cover it again
-    c.fillStyle = col; c.globalAlpha = a0 * 0.12; c.fill(g.p);
-    c.globalAlpha = a0 * 0.7; c.setLineDash([8, 6]); c.strokeStyle = col; c.lineWidth = 1.5; c.stroke(g.p);
-  } else {
-    c.shadowColor = 'rgba(0,0,0,.22)'; c.shadowBlur = 5; c.shadowOffsetY = 1.5;
-    c.fillStyle = col; c.fill(g.p);
-    c.shadowColor = 'transparent'; c.clip(g.p);
-    const { x, y, w, h } = it;
-    c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 7; c.beginPath();
-    for (let d = -h; d < w; d += 18) { c.moveTo(x + d, y + h); c.lineTo(x + d + h, y); }
-    c.stroke();
-  }
-  c.restore();
 }
 function drawTextItem(c, it) {
   if (isEditing(it)) return;
@@ -925,7 +902,7 @@ function renderPages() {
   $('#pagesPos').textContent = `${cur + 1}/${G.count}`;
   grid.innerHTML = '';
   for (let i = 0; i < G.count; i++) {
-    const card = document.createElement('div'); card.className = 'pg-card' + (i === cur ? ' on' : ''); card.dataset.i = i;
+    const card = document.createElement('div'); card.className = 'pg-card' + (i === cur ? ' on' : '');
     card.innerHTML = `<div class="pg-wrap"><button class="pg-thumb" data-go="${i}" aria-label="Go to page ${i + 1}"></button><button class="pg-more" data-more data-page="${i}" aria-label="Page ${i + 1} options"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div><div class="pg-num">${i + 1}</div>`;
     card.querySelector('.pg-thumb').appendChild(pageCanvas(i, G, 160, d));
     grid.appendChild(card);
@@ -935,7 +912,6 @@ function renderPages() {
   grid.appendChild(add);
 }
 $('#pageGrid').addEventListener('click', e => {
-  if (Date.now() < noPageClick) return; // the click that ends a page drag
   const more = e.target.closest('[data-page]'), go = e.target.closest('[data-go]');
   if (more) {
     const i = +more.dataset.page, n = pageGeom().count;
@@ -954,58 +930,6 @@ $('#pageGrid').addEventListener('click', e => {
   if (e.target.closest('[data-add]')) return insertPage(pageGeom().count);
   if (go) { goPage(+go.dataset.go); closePages(); }
 });
-// Move page `from` to position `to` (the pages in between shift over one).
-function movePage(from, to) {
-  const G = pageGeom(); if (!G || from === to) return;
-  commitEdit(); pushUndo();
-  const step = G.h + G.gap;
-  for (const [it, p] of items.map(it => [it, itemPage(it, G)])) {
-    const k = p === from ? to - from : from < to && p > from && p <= to ? -1 : to < from && p >= to && p < from ? 1 : 0;
-    if (k) translateFrom(it, clone(it), 0, k * step);
-  }
-  pagesChanged();
-}
-// Drag a page to move it: a mouse or pen drags right away; a finger holds first, so the list still scrolls.
-let pgDrag = null, noPageClick = 0;
-function endPgDrag(drop) {
-  if (!pgDrag) return;
-  clearTimeout(pgDrag.timer);
-  const d = pgDrag; pgDrag = null;
-  if (!d.on) return;
-  noPageClick = Date.now() + 400;
-  d.card.classList.remove('dragging'); d.card.style.transform = '';
-  $$('#pageGrid .pg-card.drop').forEach(c => c.classList.remove('drop'));
-  if (drop && d.to != null && d.to !== d.i) { movePage(d.i, d.to); toast(`Moved page ${d.i + 1} to ${d.to + 1}`, 1200); }
-}
-$('#pageGrid').addEventListener('pointerdown', e => {
-  const th = e.target.closest('.pg-thumb'); if (!th || e.button > 0) return;
-  const card = th.closest('.pg-card'), touch = e.pointerType === 'touch';
-  pgDrag = { i: +card.dataset.i, card, x0: e.clientX, y0: e.clientY, on: false, touch, to: null };
-  const start = () => {
-    if (!pgDrag) return;
-    pgDrag.on = true; pgDrag.to = pgDrag.i; card.classList.add('dragging');
-    if (navigator.vibrate) navigator.vibrate(12);
-  };
-  if (touch) pgDrag.timer = setTimeout(start, 350); else pgDrag.start = start;
-});
-addEventListener('pointermove', e => {
-  if (!pgDrag) return;
-  const dx = e.clientX - pgDrag.x0, dy = e.clientY - pgDrag.y0, d = Math.hypot(dx, dy);
-  if (!pgDrag.on) {
-    if (pgDrag.touch) { if (d > 8) { clearTimeout(pgDrag.timer); pgDrag = null; } } // scrolling, not dragging
-    else if (d > 6) pgDrag.start();
-    if (!pgDrag || !pgDrag.on) return;
-  }
-  pgDrag.card.style.transform = `translate(${dx}px, ${dy}px)`;
-  const over = document.elementFromPoint(e.clientX, e.clientY), target = over && over.closest('#pageGrid .pg-card[data-i]');
-  $$('#pageGrid .pg-card.drop').forEach(c => c !== target && c.classList.remove('drop'));
-  if (target && target !== pgDrag.card) { target.classList.add('drop'); pgDrag.to = +target.dataset.i; }
-  else if (!target) pgDrag.to = pgDrag.i;
-});
-addEventListener('pointerup', () => endPgDrag(true));
-addEventListener('pointercancel', () => endPgDrag(false));
-$('#pageGrid').addEventListener('touchmove', e => { if (pgDrag && pgDrag.on) e.preventDefault(); }, { passive: false }); // no scrolling mid-drag
-$('#pageGrid').addEventListener('contextmenu', e => e.preventDefault()); // a long press drags instead
 $('#pagesBack').addEventListener('click', closePages);
 $('#pagesBtn').addEventListener('click', openPages);
 // Shrink (never enlarge) everything to fit the page width, starting at the top of page 1.
@@ -1091,13 +1015,6 @@ function drawOverlay() {
   c.save();
   const acc = uiDark ? '#7d97f5' : ACCENT;
   c.lineWidth = 1.5 / z; c.strokeStyle = acc;
-  if (spaceGuide) { // insert space: the band being opened (or closed)
-    const x0 = cam.x, x1 = cam.x + W / z, y0 = spaceGuide.y0, y1 = y0 + spaceGuide.dy;
-    c.save(); c.fillStyle = acc; c.globalAlpha = 0.1; c.fillRect(x0, Math.min(y0, y1), x1 - x0, Math.abs(y1 - y0));
-    c.globalAlpha = 1; c.setLineDash([6 / z, 5 / z]); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y0); c.moveTo(x0, y1); c.lineTo(x1, y1); c.stroke();
-    c.setLineDash([]); c.font = `600 ${13 / z}px Instrument Sans, system-ui, sans-serif`; c.fillText((spaceGuide.dy >= 0 ? '+' : '−') + Math.round(Math.abs(spaceGuide.dy)), cam.x + 14 / z, Math.max(y0, y1) - 6 / z);
-    c.restore();
-  }
   const sel = selItems();
   for (const it of sel) {
     if (it.type !== 'line') continue;
@@ -1204,13 +1121,12 @@ function render() {
   updatePagesBtn();
   if (fastSnap && live) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fastSnap, 0, 0);
-    setWorld(ctx); drawItem(ctx, live); drawFading(ctx);
+    setWorld(ctx); drawItem(ctx, live);
     if (zoomOn) renderZoom();
     return;
   }
   renderBase();
   if (live) drawItem(ctx, live);
-  drawFading(ctx);
   drawOverlay();
   if (editing) layoutEditor();
   if (zoomOn) renderZoom();
@@ -1427,13 +1343,10 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
   const it = { id: uid(), type: 'stroke', color: hl ? prefs.hlColor : prefs.penColor, size: hl ? prefs.hlSize : prefs.penSize, pts: [] };
   if (hl) it.hl = 1; if (pr) it.pr = 1;
   if (!hl && prefs.penType === 'fountain') it.nib = 1;
-  const fade = !hl && prefs.penType === 'fade';
-  if (!hl && (prefs.penGlow || fade)) it.glow = 1;
-  if (fade) fadeWriting = true;
   const minD = 0.75 / zs;
   let last = null, lastP = 0.35, snapped = null, holdT = 0, anchor = { x: e.clientX, y: e.clientY };
   const tryShape = () => {
-    if (snapped || fade || !prefs.shapeSnap || it.pts.length < 5) return;
+    if (snapped || !prefs.shapeSnap || it.pts.length < 5) return;
     const r = recognizeShape(it.pts, !hl, zs); if (!r) return;
     snapped = r;
     if (r.kind === 'line' && !hl) { // a held straight pen line becomes a real line with handles at both ends
@@ -1472,13 +1385,11 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       clearTimeout(holdT);
       if (!snapped) { const w = map(ev); if (last && Math.hypot(w.x - last.x, w.y - last.y) > minD) it.pts.push([rd(w.x), rd(w.y), it.pts[it.pts.length - 1][2]]); }
       live = null; endFastLive();
-      if (fade) { addFading(it); return it; } // disappearing ink is never saved
-      if (!hl && !snapped && prefs.scribble !== '0' && scribbleOut(it, zs)) return null;
       pushUndo(); items.push(it); byId.set(it.id, it); changed();
       if (snapped) toast(snapped.kind === 'line' && it.type === 'line' ? 'Line — tap it later to move its ends' : `Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 1400);
       return it;
     },
-    cancel() { clearTimeout(holdT); live = null; endFastLive(); if (fade) { fadeWriting = false; fadeT = performance.now(); } requestRender(); },
+    cancel() { clearTimeout(holdT); live = null; endFastLive(); requestRender(); },
   };
 }
 
@@ -1500,127 +1411,6 @@ const strokeTouched = (it, a, b, tol) => {
   }
   return false;
 };
-// ---------- disappearing ink ----------
-// The "Fading" pen, for presenting: ink that's never saved and fades away a moment after you stop writing.
-const FADE_HOLD = 1500, FADE_OUT = 700;
-function addFading(it) { fading.push(it); fadeWriting = false; fadeT = performance.now(); requestRender(); }
-function drawFading(c) {
-  if (!fading.length) return;
-  const age = fadeWriting ? 0 : performance.now() - fadeT - FADE_HOLD;
-  if (age >= FADE_OUT) { fading = []; return; }
-  c.save(); c.globalAlpha = age <= 0 ? 1 : 1 - age / FADE_OUT;
-  for (const it of fading) drawStroke(c, it);
-  c.restore();
-  requestRender(); // keep fading
-}
-
-// ---------- scribble to erase ----------
-// Scratch back and forth over ink to delete it, as in Samsung Notes and xnotes.
-function isScribble(P, zs) {
-  if (P.length < 12) return false;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, len = 0;
-  for (let i = 0; i < P.length; i++) {
-    const [x, y] = P[i]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-    if (i) len += Math.hypot(x - P[i - 1][0], y - P[i - 1][1]);
-  }
-  const ext = Math.max(x1 - x0, y1 - y0), k = x1 - x0 >= y1 - y0 ? 0 : 1;
-  if (ext * zs < 24) return false;
-  const jitter = Math.max(ext * 0.18, 4 / zs);
-  let dir = 0, ref = P[0][k], turns = 0;
-  for (const p of P) { // count direction reversals along the long side, ignoring small wobbles
-    const v = p[k];
-    if (!dir) { if (Math.abs(v - ref) >= jitter) { dir = Math.sign(v - ref); ref = v; } }
-    else if (dir > 0) { if (v > ref) ref = v; else if (ref - v >= jitter) { turns++; dir = -1; ref = v; } }
-    else { if (v < ref) ref = v; else if (v - ref >= jitter) { turns++; dir = 1; ref = v; } }
-  }
-  return turns >= 4 && len >= ext * 4;
-}
-function scribbleOut(s, zs) {
-  if (!isScribble(s.pts, zs)) return false;
-  const sb = strokeGeom(s).bb, pad = 6 / zs, box = { x: sb.x - pad, y: sb.y - pad, w: sb.w + 2 * pad, h: sb.h + 2 * pad };
-  const covered = b => { // share of b inside the scribble's box
-    const w = Math.min(b.x + b.w, box.x + box.w) - Math.max(b.x, box.x), h = Math.min(b.y + b.h, box.y + box.h) - Math.max(b.y, box.y);
-    return w <= 0 || h <= 0 ? 0 : (Math.max(w, 1) * Math.max(h, 1)) / (Math.max(b.w, 1) * Math.max(b.h, 1));
-  };
-  const touched = it => {
-    const tol = (it.size + s.size) / 2 + 2 / zs;
-    for (let i = 1; i < s.pts.length; i++) {
-      if (strokeTouched(it, { x: s.pts[i - 1][0], y: s.pts[i - 1][1] }, { x: s.pts[i][0], y: s.pts[i][1] }, tol)) return true;
-    }
-    return false;
-  };
-  const del = new Set(items.filter(it => (it.type === 'stroke' || it.type === 'line') && !it.locked && visible(it)
-    && covered(bbox(it)) >= 0.5 && (it.type !== 'stroke' || touched(it))).map(it => it.id));
-  if (!del.size) return false;
-  pushUndo(); dropItems(del); changed(); requestRender();
-  toast('Scribbled out — Undo brings it back', 1400);
-  return true;
-}
-
-// ---------- tape ----------
-// A shape you tap to peel back, and tap again to cover: for testing yourself.
-const TAPE_TAP = new Set(['pen', 'highlighter', 'tape', 'hand', 'text', 'sticky', 'shape', 'connector']);
-function tapeAt(wp) {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if (it.type !== 'shape' || it.kind !== 'tape' || !visible(it)) continue;
-    let p = wp;
-    if (it.ang) { // into the tape's own (unrotated) frame
-      const cx = it.x + it.w / 2, cy = it.y + it.h / 2, a = -it.ang * Math.PI / 180, dx = wp.x - cx, dy = wp.y - cy;
-      p = { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
-    }
-    if (p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h) return it;
-  }
-  return null;
-}
-function tapeTapGesture(e, tp) {
-  const x0 = e.clientX, y0 = e.clientY; let sub = null;
-  return {
-    pid: e.pointerId, kind: 'tape', touch: e.pointerType === 'touch',
-    move(ev) {
-      if (!sub && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) sub = ev.pointerType === 'touch' ? panGesture(e) : {}; // a finger drag still pans
-      if (sub && sub.move) sub.move(ev);
-    },
-    up(ev) {
-      if (sub) return sub.up ? sub.up(ev) : undefined;
-      if (tp.open) delete tp.open; else tp.open = 1;
-      if (navigator.vibrate) navigator.vibrate(8);
-      markDirty(); requestRender();
-    },
-    cancel() { if (sub && sub.cancel) sub.cancel(); },
-  };
-}
-
-// ---------- insert space ----------
-// Drag down to open room at that height (everything below moves down); drag up to close an empty gap.
-function spaceGesture(e, wp) {
-  const y0 = wp.y, moving = items.filter(it => bbox(it).y >= y0), orig = new Map(moving.map(it => [it.id, clone(it)]));
-  const dyMin = moving.length ? Math.min(0, y0 - Math.min(...moving.map(it => bbox(it).y))) : 0; // up to the first thing below
-  let dy = 0, pushed = false;
-  const place = d => { for (const it of moving) translateFrom(it, orig.get(it.id), 0, d); };
-  spaceGuide = { y0, dy: 0 }; requestRender();
-  return {
-    pid: e.pointerId, kind: 'space', touch: e.pointerType === 'touch',
-    move(ev) {
-      const n = Math.max(dyMin, rd(evWorld(ev).y - y0)); if (n === dy) return;
-      if (!pushed && moving.length) { pushUndo(); pushed = true; }
-      dy = n; place(dy); spaceGuide.dy = dy; requestRender();
-    },
-    up() {
-      spaceGuide = null;
-      if (!pushed || Math.abs(dy) < 1) { if (pushed) { place(0); undoStack.pop(); } return requestRender(); }
-      let G = pageGeom();
-      if (G && dy > 0) { // pushed past the last page: add pages
-        const bottom = Math.max(...items.map(it => { const b = bbox(it); return b.y + b.h; }));
-        while (G.count < 500 && bottom > pageRect(G.count - 1, G).y + G.h) { board.page.count++; G = pageGeom(); }
-        syncMenu();
-      }
-      index(); changed(); toast(dy > 0 ? `Added space (${Math.round(dy)})` : `Closed the gap (${Math.round(-dy)})`, 1000);
-    },
-    cancel() { spaceGuide = null; if (pushed) { place(0); undoStack.pop(); } requestRender(); },
-  };
-}
-
 function eraseGesture(e, map = evWorld, zs = cam.z) {
   let pushed = false, last = map(e);
   // Partial mode: cut away only the ink under the eraser; what's left becomes separate strokes.
@@ -1929,10 +1719,9 @@ function selectGesture(e, wp) {
   return marqueeGesture(e, wp, e.shiftKey);
 }
 
-function shapeGesture(e, wp, sticky, tape) {
+function shapeGesture(e, wp, sticky) {
   const it = sticky
     ? { id: uid(), type: 'shape', kind: 'sticky', x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.stickyColor, color: INK[0], text: '', fs: 18 }
-    : tape ? { id: uid(), type: 'shape', kind: 'tape', x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.tapeColor, color: prefs.tapeColor, sw: 0, text: '', fs: 16 }
     : { id: uid(), type: 'shape', kind: prefs.shapeKind, x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.shapeFill, color: INK[0], sw: 2, text: '', fs: 16 };
   live = it; requestRender();
   return {
@@ -1946,12 +1735,11 @@ function shapeGesture(e, wp, sticky, tape) {
     up() {
       live = null;
       if (it.w * cam.z < 12 && it.h * cam.z < 12) {
-        const [dw, dh] = sticky ? [200, 200] : tape ? [260, 52] : (SHAPE_SIZE[it.kind] || [170, 90]);
+        const [dw, dh] = sticky ? [200, 200] : (SHAPE_SIZE[it.kind] || [170, 90]);
         it.w = dw; it.h = dh; it.x = wp.x - dw / 2; it.y = wp.y - dh / 2;
       }
       it.x = rd(snapV(it.x)); it.y = rd(snapV(it.y)); it.w = rd(Math.max(20, snapV(it.w))); it.h = rd(Math.max(20, snapV(it.h)));
       pushUndo(); items.push(it); byId.set(it.id, it);
-      if (tape) return changed(); // keep taping: no text box, the tool stays
       autoSelect();
       selection = new Set([it.id]); markDirty();
       startEdit(it, null, { noUndo: true });
@@ -2168,6 +1956,13 @@ function penButtonTest() {
 // Like GoodNotes / Samsung Notes: while the pen is in use, fingers pan & zoom (palm rejection).
 // In "auto" mode fingers go back to drawing a few seconds after the pen was last used.
 const penMode = () => prefs.fingerMode === 'pan' || (prefs.fingerMode === 'auto' && (penDown || Date.now() - lastPenTime < prefs.penTimeout * 1000));
+let pillShown = false;
+function updatePenPill() {
+  const show = prefs.fingerMode === 'auto' && penMode();
+  if (show !== pillShown) { pillShown = show; $('#penPill').hidden = !show; }
+}
+setInterval(updatePenPill, 400);
+$('#penPill').addEventListener('click', () => { lastPenTime = 0; penDown = false; updatePenPill(); toast('Fingers draw again', 1200); });
 
 // ---------- pointer events ----------
 // The canvas must never steal focus from the text editor (mousedown's default action does).
@@ -2176,7 +1971,7 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (e.pointerType === 'touch' && e.width > 60 && e.height > 60) return; // palm-sized contact
   if (e.pointerType === 'pen') {
-    penDown = true; lastPenTime = Date.now();
+    penDown = true; lastPenTime = Date.now(); updatePenPill();
     lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; // a button press reported now switches this stroke
     if (!prefs.penSeen && prefs.fingerMode === 'auto') { prefs.penSeen = true; savePrefs(); toast(`Pen detected — while you write, fingers pan & zoom. They draw again ${fmtSecs(prefs.penTimeout)} after you put the pen down.`, 5000); }
     if (pinch) pinch = null;
@@ -2201,7 +1996,6 @@ cv.addEventListener('pointerdown', e => {
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
   if (penButtonErases(e) || penArmed(e)) { gesture = eraseGesture(e); return; }
   if (e.button === 2) return;
-  if (TAPE_TAP.has(tool)) { const tp = tapeAt(wp); if (tp) { gesture = tapeTapGesture(e, tp); return; } }
   const fingerPans = e.pointerType === 'touch' && penMode() && tool !== 'select';
   if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = panGesture(e); return; }
   switch (tool) {
@@ -2209,8 +2003,6 @@ cv.addEventListener('pointerdown', e => {
     case 'highlighter': gesture = strokeGesture(e, true); break;
     case 'eraser': gesture = eraseGesture(e); break;
     case 'shape': gesture = shapeGesture(e, wp, false); break;
-    case 'tape': gesture = shapeGesture(e, wp, false, true); break;
-    case 'space': gesture = spaceGesture(e, wp); break;
     case 'sticky': gesture = shapeGesture(e, wp, true); break;
     case 'text': gesture = textToolDown(e, wp); break;
     case 'connector': gesture = connectorGesture(e, wp, null); break;
@@ -2303,7 +2095,7 @@ function zoomDragGesture(e) {
 }
 zcv.addEventListener('pointerdown', e => {
   e.preventDefault();
-  if (e.pointerType === 'pen') { penDown = true; lastPenTime = Date.now(); }
+  if (e.pointerType === 'pen') { penDown = true; lastPenTime = Date.now(); updatePenPill(); }
   if (e.pointerType === 'touch' && penMode()) return; // palm while writing
   if (zg || gesture || !zb) return;
   try { zcv.setPointerCapture(e.pointerId); } catch {}
@@ -2318,7 +2110,7 @@ zcv.addEventListener('pointermove', e => {
   zg.move(e); renderZoom();
 });
 const zEnd = cancel => e => {
-  if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); }
+  if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); updatePenPill(); }
   if (!zg || zg.pid !== e.pointerId) return;
   const g = zg; zg = null;
   if (cancel) { g.cancel(); return renderZoom(); }
@@ -2394,7 +2186,7 @@ function finishHoldUnlock() {
 }
 
 cv.addEventListener('pointermove', e => {
-  if (e.pointerType === 'pen') { lastPenTime = Date.now(); lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; penHover(e); }
+  if (e.pointerType === 'pen') { lastPenTime = Date.now(); lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; if (!pillShown) updatePenPill(); penHover(e); }
   const p = pointers.get(e.pointerId);
   if (p) { p.x = e.clientX; p.y = e.clientY; }
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
@@ -2412,7 +2204,7 @@ cv.addEventListener('pointermove', e => {
 
 function endPointer(e, cancel) {
   if (e.pointerType === 'pen') {
-    penDown = false; barrelHeld = false; lastPenTime = Date.now();
+    penDown = false; barrelHeld = false; lastPenTime = Date.now(); updatePenPill();
     if (barrelTool) { const t = barrelTool; barrelTool = null; setTool(t); }
   }
   pointers.delete(e.pointerId);
@@ -2482,7 +2274,6 @@ const editText = (it, cell) => it.type === 'table' ? (it.cells[cell.r][cell.c] |
 function setEditText(it, cell, v) { if (it.type === 'table') it.cells[cell.r][cell.c] = v; else it.text = v; }
 
 function startEdit(it, wp, opts = {}) {
-  if (it.kind === 'tape') return; // tape has no text
   if (editing) commitEdit();
   let cell = null;
   if (it.type === 'table') cell = opts.cell || (wp && tableCellAt(it, toLocal(it, wp))) || { r: 0, c: 0 };
@@ -3121,8 +2912,8 @@ function updateDots() {
 }
 const section = (label, inner) => `<div class="lbl">${label}</div><div class="row">${inner}</div>`;
 // Favourite colours: one editable palette per kind of colour.
-const PALETTES = { ink: INK, hl: HL, fill: FILLS.slice(1), sticky: STICKY, tape: TAPE };
-const PAL_OF = { penColor: 'ink', textColor: 'ink', color: 'ink', hlColor: 'hl', shapeFill: 'fill', fill: 'fill', stickyColor: 'sticky', stickyfill: 'sticky', tapeColor: 'tape' };
+const PALETTES = { ink: INK, hl: HL, fill: FILLS.slice(1), sticky: STICKY };
+const PAL_OF = { penColor: 'ink', textColor: 'ink', color: 'ink', hlColor: 'hl', shapeFill: 'fill', fill: 'fill', stickyColor: 'sticky', stickyfill: 'sticky' };
 const pal = g => (prefs.palettes && Array.isArray(prefs.palettes[g]) ? prefs.palettes[g] : PALETTES[g]);
 function setPal(g, list) { prefs.palettes = Object.assign({}, prefs.palettes, { [g]: list.slice(0, 16) }); savePrefs(); }
 let editingPal = null;
@@ -3150,8 +2941,7 @@ function updateSubbar() {
     case 'pen':
       h = section('Color', colorRow('data-set', 'penColor', prefs.penColor))
         + section('Thickness', PEN_SIZES.map(v => sizeBtn('penSize', v, prefs.penSize, Math.max(3, v * 2))).join('') + slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
-        + section('Pen', chip('Ballpoint', 'data-set="penType" data-v="ball"', prefs.penType !== 'fountain' && prefs.penType !== 'fade') + chip('Fountain', 'data-set="penType" data-v="fountain"', prefs.penType === 'fountain') + chip('Fading', 'data-set="penType" data-v="fade" title="Disappearing ink for presenting: fades away after a moment and is never saved"', prefs.penType === 'fade'))
-        + section('Extras', chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow) + chip('Scribble to erase', `data-set="scribble" data-v="${prefs.scribble === '0' ? '1' : '0'}" title="Scratch back and forth over ink to delete it"`, prefs.scribble !== '0')); break;
+        + section('Pen', chip('Ballpoint', 'data-set="penType" data-v="ball"', prefs.penType !== 'fountain') + chip('Fountain', 'data-set="penType" data-v="fountain"', prefs.penType === 'fountain')); break;
     case 'highlighter':
       h = section('Color', colorRow('data-set', 'hlColor', prefs.hlColor))
         + section('Thickness', HL_SIZES.map(v => sizeBtn('hlSize', v, prefs.hlSize, v * 0.7)).join('') + slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize)); break;
@@ -3167,11 +2957,6 @@ function updateSubbar() {
         + section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill)); break;
     case 'sticky':
       h = section('Note color', colorRow('data-set', 'stickyColor', prefs.stickyColor)); break;
-    case 'tape':
-      h = section('Tape color', colorRow('data-set', 'tapeColor', prefs.tapeColor))
-        + section('All tape', chip('Cover all', 'data-act="tapeall" data-v="0"', false) + chip('Peel all', 'data-act="tapeall" data-v="1"', false)); break;
-    case 'space':
-      h = section('Insert space', '<span class="chip" style="cursor:default">Drag down to make room · drag up to close a gap</span>'); break;
     case 'connector':
       h = section('Path', chip('Elbow', 'data-set="route" data-v="elbow"', prefs.route === 'elbow') + chip('Straight', 'data-set="route" data-v="straight"', prefs.route === 'straight'))
         + section('Arrow', chip('None', 'data-set="arrow" data-v="none"', prefs.arrow === 'none') + chip('→', 'data-set="arrow" data-v="end"', prefs.arrow === 'end') + chip('↔', 'data-set="arrow" data-v="both"', prefs.arrow === 'both')); break;
@@ -3372,12 +3157,6 @@ $('#subbar').addEventListener('click', e => {
   if (a === 'edit') { const it = selItems()[0]; if (it) startEdit(it, null); return; }
   if (a === 'rotl' || a === 'rotr') return rotateImages(a === 'rotr' ? 1 : -1);
   if (a === 'crop') { const it = selItems()[0]; if (it && it.type === 'image') cropImage(it); return; }
-  if (a === 'tapeall') {
-    const peel = b.dataset.v === '1'; let n = 0;
-    for (const it of items) if (it.kind === 'tape') { n++; if (peel) it.open = 1; else delete it.open; }
-    if (!n) return toast('No tape on this note yet', 1200);
-    markDirty(); requestRender(); return toast(peel ? 'All tape peeled' : 'All tape covered', 1000);
-  }
   if (a === 'group') return groupSel();
   if (a === 'ungroup') return ungroupSel();
   if (a === 'label') { const it = selItems().find(i => i.type === 'line'); if (it) { selection = new Set([it.id]); startEdit(it, null); } return; }
@@ -3961,7 +3740,7 @@ function syncMenu() {
 $('#startupSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.startup = b.dataset.s; savePrefs(); syncMenu(); });
 $('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
 $('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
-$('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); });
+$('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); updatePenPill(); });
 $('#penTimeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penTimeout = +b.dataset.sec; savePrefs(); syncMenu(); });
 $('#paperSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !board) return;
@@ -4225,5 +4004,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, movePage, get fading() { return fading; }, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
 })();
