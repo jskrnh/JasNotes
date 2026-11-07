@@ -3,6 +3,17 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.9.0 — 7 November 2026
+
+### New
+- **jasNotes for Android, with the S-Pen button** — a small Android app that opens your jasNotes and reads the S-Pen side button straight from the phone. Firefox never passes the button to a web page, so the web version couldn't see it. The app reads it the way xnotes-android does, including the special codes some Samsung phones send while the button is held.
+  - **Hold to erase:** hold the side button while writing to erase, including when you press it partway through a stroke. Let go and the pen writes again.
+  - **Click to switch:** each press switches between pen and eraser.
+  - **Downloads:** files you save (page images, PDFs, backups) land in **Downloads/jasNotes**.
+  - **Status bar:** it follows the app's light or dark theme.
+- **Get it:** open the **jasNotes for Android** release on GitHub (Releases → *android*) on your phone, download `jasnotes.apk` and install it. Later versions install over it.
+- The pen button test (⋯ → **Test your pen button…**) shows "app button down/up" when the app reports a press.
+
 ## v1.8.0 — 5 November 2026
 
 ### New

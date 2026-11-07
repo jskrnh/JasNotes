@@ -124,7 +124,14 @@ Without Access, visitors can still open the app and use it with boards stored in
 - **Click to switch** — click the button while the pen hovers to switch between pen and eraser.
 - **Off**
 
-Chrome on Android uses the S-Pen button for its own text selection, so some phones never pass "button held + touching" to a web page. If holding doesn't erase, open ⋯ → **Test your pen button…**: it tells you what your phone reports and switches you to **Click to switch** if that's what works. **Copy log** gives a report to share if neither works.
+Browsers on Android often don't pass the S-Pen button to web pages at all (Firefox doesn't). The **Android app** below reads the button from the system, so both options work there. In a browser, open ⋯ → **Test your pen button…** to see what your phone reports. **Copy log** gives a report to share.
+
+## Android app (S-Pen button)
+`android/` is jasNotes for Android: your jasNotes site in an app, plus the S-Pen side button. It reads the button the way [xnotes-android](https://github.com/shardulvs/xnotes-android) does (MIT): from the touch stream, the hover stream and stylus key events. It also rewrites the special codes older Samsung builds use for a stroke made with the button held. The page gets the button through `window.jnPenButton(held)`. Files you save (PNG, PDF, backups) go to **Downloads/jasNotes**. The status bar follows the app's light or dark theme.
+
+- **Get it:** on every push to `main` that changes `android/`, GitHub Actions builds `jasnotes.apk` and puts it on the **jasNotes for Android** release (`/releases/tag/android`). Pushes to `dev` build it as a test download under the workflow run. On the phone, open the release while signed in to GitHub, download `jasnotes.apk`, and open it to install. If Android asks, allow installs from your browser.
+- **Updates** install over the old version. The signing key is in `android/signing/`, which is fine in this private repo. Don't make the repo public with it there.
+- **Another address:** the app opens `https://note.jskrnh.xyz/`. Build with `-PsiteUrl=https://…/` to point it somewhere else.
 
 ## Where the data lives
 ```
