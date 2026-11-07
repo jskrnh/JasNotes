@@ -1956,13 +1956,6 @@ function penButtonTest() {
 // Like GoodNotes / Samsung Notes: while the pen is in use, fingers pan & zoom (palm rejection).
 // In "auto" mode fingers go back to drawing a few seconds after the pen was last used.
 const penMode = () => prefs.fingerMode === 'pan' || (prefs.fingerMode === 'auto' && (penDown || Date.now() - lastPenTime < prefs.penTimeout * 1000));
-let pillShown = false;
-function updatePenPill() {
-  const show = prefs.fingerMode === 'auto' && penMode();
-  if (show !== pillShown) { pillShown = show; $('#penPill').hidden = !show; }
-}
-setInterval(updatePenPill, 400);
-$('#penPill').addEventListener('click', () => { lastPenTime = 0; penDown = false; updatePenPill(); toast('Fingers draw again', 1200); });
 
 // ---------- pointer events ----------
 // The canvas must never steal focus from the text editor (mousedown's default action does).
@@ -1971,7 +1964,7 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (e.pointerType === 'touch' && e.width > 60 && e.height > 60) return; // palm-sized contact
   if (e.pointerType === 'pen') {
-    penDown = true; lastPenTime = Date.now(); updatePenPill();
+    penDown = true; lastPenTime = Date.now();
     lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; // a button press reported now switches this stroke
     if (!prefs.penSeen && prefs.fingerMode === 'auto') { prefs.penSeen = true; savePrefs(); toast(`Pen detected — while you write, fingers pan & zoom. They draw again ${fmtSecs(prefs.penTimeout)} after you put the pen down.`, 5000); }
     if (pinch) pinch = null;
@@ -2095,7 +2088,7 @@ function zoomDragGesture(e) {
 }
 zcv.addEventListener('pointerdown', e => {
   e.preventDefault();
-  if (e.pointerType === 'pen') { penDown = true; lastPenTime = Date.now(); updatePenPill(); }
+  if (e.pointerType === 'pen') { penDown = true; lastPenTime = Date.now(); }
   if (e.pointerType === 'touch' && penMode()) return; // palm while writing
   if (zg || gesture || !zb) return;
   try { zcv.setPointerCapture(e.pointerId); } catch {}
@@ -2110,7 +2103,7 @@ zcv.addEventListener('pointermove', e => {
   zg.move(e); renderZoom();
 });
 const zEnd = cancel => e => {
-  if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); updatePenPill(); }
+  if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); }
   if (!zg || zg.pid !== e.pointerId) return;
   const g = zg; zg = null;
   if (cancel) { g.cancel(); return renderZoom(); }
@@ -2186,7 +2179,7 @@ function finishHoldUnlock() {
 }
 
 cv.addEventListener('pointermove', e => {
-  if (e.pointerType === 'pen') { lastPenTime = Date.now(); lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; if (!pillShown) updatePenPill(); penHover(e); }
+  if (e.pointerType === 'pen') { lastPenTime = Date.now(); lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; penHover(e); }
   const p = pointers.get(e.pointerId);
   if (p) { p.x = e.clientX; p.y = e.clientY; }
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
@@ -2204,7 +2197,7 @@ cv.addEventListener('pointermove', e => {
 
 function endPointer(e, cancel) {
   if (e.pointerType === 'pen') {
-    penDown = false; barrelHeld = false; lastPenTime = Date.now(); updatePenPill();
+    penDown = false; barrelHeld = false; lastPenTime = Date.now();
     if (barrelTool) { const t = barrelTool; barrelTool = null; setTool(t); }
   }
   pointers.delete(e.pointerId);
@@ -3740,7 +3733,7 @@ function syncMenu() {
 $('#startupSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.startup = b.dataset.s; savePrefs(); syncMenu(); });
 $('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
 $('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
-$('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); updatePenPill(); });
+$('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); });
 $('#penTimeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penTimeout = +b.dataset.sec; savePrefs(); syncMenu(); });
 $('#paperSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !board) return;

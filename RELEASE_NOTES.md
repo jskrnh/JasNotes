@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.10.2 — 7 November 2026
+
+### Removed
+- The **Pen mode · fingers pan & zoom** banner. Fingers still pan while you write and draw again a few seconds later. To change that, use ⋯ → **Fingers**.
+
 ## v1.10.1 — 7 November 2026
 
 ### Changed
