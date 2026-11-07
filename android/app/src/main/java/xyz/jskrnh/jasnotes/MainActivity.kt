@@ -136,29 +136,58 @@ class MainActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return super.dispatchTouchEvent(ev)
         val samsung = samsungPenAction(ev.actionMasked)
+        val bits = (ev.buttonState and BUTTON_MASK) != 0
         when {
             samsung == MotionEvent.ACTION_DOWN || samsung == MotionEvent.ACTION_MOVE -> touchHeld = true
-            samsung == -1 && ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL ->
-                touchHeld = (ev.buttonState and BUTTON_MASK) != 0
+            samsung == -1 && ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL -> touchHeld = bits
             // on lift the button may still be down: the hover stream that follows says which
         }
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN || samsung == MotionEvent.ACTION_DOWN)
+            log("pen down, buttons=${ev.buttonState}" + if (samsung >= 0) " (Samsung code ${ev.actionMasked})" else "")
         publish() // before the page sees the touch, so the stroke starts as the right tool
-        if (samsung < 0) return super.dispatchTouchEvent(ev)
-        // Older Samsung builds tag a button-held stroke with their own action codes, which nothing else
-        // understands, so the stroke is dropped. Rewrite them as a normal down / move / up.
-        val fixed = MotionEvent.obtain(ev)
-        fixed.action = samsung
+        if (samsung < 0 && !bits) return super.dispatchTouchEvent(ev)
+        // A button-held stroke. The WebView would turn it into a context-menu gesture and drop the stroke,
+        // and older Samsung builds tag it with their own action codes, which nothing understands. The page
+        // already knows the button is down, so hand the WebView a plain pen stroke: standard action, no buttons.
+        val action = if (samsung >= 0) samsung else ev.action
+        var handled = false
+        if ((action and MotionEvent.ACTION_MASK) == MotionEvent.ACTION_MOVE) {
+            for (h in 0 until ev.historySize) { // keep every in-between point so lines stay smooth
+                val e = plainPen(ev, MotionEvent.ACTION_MOVE, h)
+                handled = super.dispatchTouchEvent(e) || handled
+                e.recycle()
+            }
+        }
+        val e = plainPen(ev, action, -1)
         try {
-            return super.dispatchTouchEvent(fixed)
+            return super.dispatchTouchEvent(e) || handled
         } finally {
-            fixed.recycle()
+            e.recycle()
         }
     }
+
+    /** [ev] (or its historical sample [h]) as a touch with no buttons pressed. */
+    private fun plainPen(ev: MotionEvent, action: Int, h: Int): MotionEvent {
+        val n = ev.pointerCount
+        val props = Array(n) { i -> MotionEvent.PointerProperties().also { ev.getPointerProperties(i, it) } }
+        val coords = Array(n) { i ->
+            MotionEvent.PointerCoords().also { if (h < 0) ev.getPointerCoords(i, it) else ev.getHistoricalPointerCoords(i, h, it) }
+        }
+        val time = if (h < 0) ev.eventTime else ev.getHistoricalEventTime(h)
+        return MotionEvent.obtain(ev.downTime, time, action, n, props, coords, ev.metaState, 0,
+            ev.xPrecision, ev.yPrecision, ev.deviceId, ev.edgeFlags, ev.source, ev.flags)
+    }
+
+    /** A line in the page's pen test log, when it's open. */
+    private fun log(msg: String) =
+        web.evaluateJavascript("window.jnNativeLog&&window.jnNativeLog(${org.json.JSONObject.quote(msg)})", null)
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
             touchHeld = false // hovering again: the hover stream knows the button now
+            val was = hoverHeld
             hoverHeld = ev.actionMasked != MotionEvent.ACTION_HOVER_EXIT && (ev.buttonState and BUTTON_MASK) != 0
+            if (hoverHeld != was) log("hover, buttons=${ev.buttonState}")
             publish()
         }
         return super.dispatchGenericMotionEvent(ev)
@@ -166,6 +195,7 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (isStylusKey(e.keyCode)) {
+            if (e.repeatCount == 0) log("pen key ${e.keyCode} ${if (e.action == KeyEvent.ACTION_DOWN) "down" else "up"}")
             if (e.action == KeyEvent.ACTION_DOWN) keyHeld = true
             if (e.action == KeyEvent.ACTION_UP) keyHeld = false
             publish()

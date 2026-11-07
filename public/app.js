@@ -1941,6 +1941,7 @@ function penButtonTest() {
     pad.addEventListener('contextmenu', e => { e.preventDefault(); if (tipDown) seen.contact = true; else seen.menu = true; log(`contextmenu ${e.pointerType || ''} btn=${e.button}`); judge(); });
     pad.addEventListener('auxclick', e => log(`auxclick btn=${e.button}`));
     padHook = held => { if (held) seen.contact = true; log(`app button ${held ? 'down' : 'up'}`); judge(); };
+    window.jnNativeLog = m => log('app: ' + m); // what the Android app sees, for the log
     const key = e => log(`key ${e.key}`); document.addEventListener('keydown', key);
     card.querySelector('[data-copy]').onclick = async () => {
       const txt = `${navigator.userAgent}\n${verdict.textContent}\n${lines.join('\n')}`;
