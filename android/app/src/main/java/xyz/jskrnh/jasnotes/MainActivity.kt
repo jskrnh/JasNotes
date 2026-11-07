@@ -271,7 +271,6 @@ class MainActivity : Activity() {
 
         private fun isStylusKey(code: Int) =
             code == KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY || code == KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY ||
-                code == KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY || code == KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL ||
-                code == KeyEvent.KEYCODE_F21 // a vendor code some pens send for a held button
+                code == KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY || code == KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL
     }
 }
