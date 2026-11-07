@@ -366,3 +366,6 @@ body.dock-bottom #pagePanel { bottom: calc(var(--tb) + 28px + var(--safe-b)); }
 .bpin svg { width: 13px; height: 13px; vertical-align: -1px; margin-right: 4px; color: var(--accent); stroke: currentColor; fill: none; stroke-width: 2; }
 .bsnip { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 .hint { font-size: 12px; color: var(--muted); align-self: center; padding: 0 4px; }
+
+/* Shapes tool tabs */
+#subbar .row.tabs .chip { flex: 1; justify-content: center; }

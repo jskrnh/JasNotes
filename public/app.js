@@ -594,6 +594,7 @@ function shapeGeom(it) {
   switch (it.kind) {
     case 'decision': p.moveTo(x + w / 2, y); p.lineTo(x + w, y + h / 2); p.lineTo(x + w / 2, y + h); p.lineTo(x, y + h / 2); p.closePath(); break;
     case 'terminator': roundRectPath(p, x, y, w, h, h / 2); break;
+    case 'poly': (it.pts || []).forEach(([u, v], i) => i ? p.lineTo(x + u * w, y + v * h) : p.moveTo(x + u * w, y + v * h)); p.closePath(); break;
     case 'tape': roundRectPath(p, x, y, w, h, Math.min(4, h / 3)); break;
     case 'data': { const s = Math.min(w * 0.2, h * 0.5); p.moveTo(x + s, y); p.lineTo(x + w, y); p.lineTo(x + w - s, y + h); p.lineTo(x, y + h); p.closePath(); break; }
     case 'document': { const wv = Math.min(h * 0.12, 16); p.moveTo(x, y); p.lineTo(x + w, y); p.lineTo(x + w, y + h - wv); p.bezierCurveTo(x + w * 0.7, y + h - wv * 3, x + w * 0.3, y + h + wv, x, y + h - wv); p.closePath(); break; }
@@ -1176,6 +1177,49 @@ const hitR = t => (t === 'touch' ? 22 : 12);
 function hitHandle(sp, pt) { const B = handleBox(); if (!B) return null; const hs = handlesOf(B); for (let i = 0; i < 4; i++) if (near(sp, hs[i], hitR(pt))) return i; return null; }
 function hitQuick(sp, pt) { return quickTargets().find(q => near(sp, q, hitR(pt))) || null; }
 function hitEnd(sp, pt) { return lineEnds().find(q => near(sp, q, hitR(pt))) || null; }
+// ---------- shapes from hold-to-shape ----------
+// Rectangles, circles and ellipses become the same shapes the Shapes tool makes; triangles and other
+// four-sided shapes keep the corners you drew, as a polygon with a handle on each corner.
+function polyBox(P) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of P) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1), r4 = v => Math.round(v * 10000) / 10000;
+  return { x: rd(x0), y: rd(y0), w: rd(w), h: rd(h), pts: P.map(p => [r4((p.x - x0) / w), r4((p.y - y0) / h)]) };
+}
+function shapeFromSnap(r, s) {
+  const base = { id: s.id, type: 'shape', color: s.color, sw: s.size, fill: 'none', text: '', fs: 16 };
+  if (s.dash) base.dash = s.dash;
+  if (r.box) return { ...base, kind: r.kind === 'rectangle' ? 'rect' : 'ellipse', x: rd(r.box.x), y: rd(r.box.y), w: rd(r.box.w), h: rd(r.box.h) };
+  return { ...base, kind: 'poly', ...polyBox(r.corners) };
+}
+function polyWorld(it) { // the polygon's corners on the page, after mirroring and rotation
+  const cx = it.x + it.w / 2, cy = it.y + it.h / 2, a = (it.ang || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+  return (it.pts || []).map(([u, v]) => {
+    const x = it.x + (it.fx ? 1 - u : u) * it.w, y = it.y + (it.fy ? 1 - v : v) * it.h, dx = x - cx, dy = y - cy;
+    return { x: cx + dx * cs - dy * sn, y: cy + dx * sn + dy * cs };
+  });
+}
+function polyCorners() {
+  const sel = selItems();
+  if (sel.length !== 1 || sel[0].kind !== 'poly' || editing || (tool !== 'select' && tool !== 'lasso')) return [];
+  return polyWorld(sel[0]).map((p, i) => ({ i, it: sel[0], ...toScreen(p.x, p.y) }));
+}
+function hitCorner(sp, pt) { return polyCorners().find(q => near(sp, q, hitR(pt))) || null; }
+function cornerGesture(e, h) {
+  const it = h.it, orig = clone(it), P0 = polyWorld(it); let moved = false;
+  return {
+    pid: e.pointerId, kind: 'corner', touch: e.pointerType === 'touch',
+    move(ev) {
+      if (!moved) { pushUndo(); moved = true; }
+      const w = evWorld(ev), P = P0.map(p => ({ ...p }));
+      P[h.i] = { x: snapV(w.x), y: snapV(w.y) };
+      Object.assign(it, polyBox(P)); delete it.ang; delete it.fx; delete it.fy; // rotation and mirroring are folded into the corners
+      requestRender();
+    },
+    up() { if (moved) changed(); },
+    cancel() { for (const k of Object.keys(it)) delete it[k]; Object.assign(it, orig); if (moved) undoStack.pop(); requestRender(); },
+  };
+}
 
 function drawOverlay() {
   const z = cam.z, c = ctx;
@@ -1239,7 +1283,7 @@ function drawOverlay() {
     c.fillStyle = '#fff'; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) c.fillRect(t.x + 13 + i * 6, t.y + 6 + j * 6, 2.5, 2.5);
     c.restore();
   }
-  for (const h of lineEnds()) { c.fillStyle = paper(); c.beginPath(); c.arc(h.x, h.y, 6, 0, Math.PI * 2); c.fill(); c.stroke(); }
+  for (const h of lineEnds().concat(polyCorners())) { c.fillStyle = paper(); c.beginPath(); c.arc(h.x, h.y, 6, 0, Math.PI * 2); c.fill(); c.stroke(); }
   if (!gesture) for (const q of quickTargets()) {
     c.fillStyle = paper(); c.beginPath(); c.arc(q.x, q.y, 10, 0, Math.PI * 2); c.fill(); c.stroke();
     c.beginPath(); c.moveTo(q.x - 5, q.y); c.lineTo(q.x + 5, q.y); c.moveTo(q.x, q.y - 5); c.lineTo(q.x, q.y + 5); c.stroke();
@@ -1488,13 +1532,13 @@ function recognizeShape(raw, closedOK, z) {
   if (poly.length > 2 && Math.hypot(poly[0].x - poly[poly.length - 1].x, poly[0].y - poly[poly.length - 1].y) < 0.15 * L) poly = poly.slice(0, -1);
   const fitErr = pg => { let s = 0; for (const p of P) { let m = Infinity; for (let i = 0; i < pg.length; i++) m = Math.min(m, distSeg(p, pg[i], pg[(i + 1) % pg.length])); s += m; } return s / P.length / L; };
   if ((poly.length === 3 || poly.length === 4) && fitErr(poly) < 0.02) {
-    if (poly.length === 3) return { kind: 'triangle', pts: along(poly, step, true) };
+    if (poly.length === 3) return { kind: 'triangle', pts: along(poly, step, true), corners: poly };
     const axis = poly.every((p, i) => { const q = poly[(i + 1) % 4], t = Math.abs(Math.atan2(q.y - p.y, q.x - p.x)) % (Math.PI / 2); return t < 0.22 || t > Math.PI / 2 - 0.22; });
-    if (axis) return { kind: 'rectangle', pts: along([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], step, true) };
+    if (axis) return { kind: 'rectangle', pts: along([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], step, true), box: { x: x0, y: y0, w, h } };
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const diamond = poly.every(p => Math.min(Math.hypot(p.x - cx, p.y - y0), Math.hypot(p.x - x1, p.y - cy), Math.hypot(p.x - cx, p.y - y1), Math.hypot(p.x - x0, p.y - cy)) < 0.15 * Math.max(w, h));
-    if (diamond) return { kind: 'diamond', pts: along([{ x: cx, y: y0 }, { x: x1, y: cy }, { x: cx, y: y1 }, { x: x0, y: cy }], step, true) };
-    return { kind: 'quad', pts: along(poly, step, true) };
+    if (diamond) return { kind: 'diamond', pts: along([{ x: cx, y: y0 }, { x: x1, y: cy }, { x: cx, y: y1 }, { x: x0, y: cy }], step, true), corners: [{ x: cx, y: y0 }, { x: x1, y: cy }, { x: cx, y: y1 }, { x: x0, y: cy }] };
+    return { kind: 'quad', pts: along(poly, step, true), corners: poly };
   }
   // ellipse / circle
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; let rx = w / 2, ry = h / 2;
@@ -1503,7 +1547,7 @@ function recognizeShape(raw, closedOK, z) {
   if (Math.abs(w - h) < 0.14 * Math.max(w, h)) rx = ry = (w + h) / 4;
   const n = Math.max(48, Math.ceil(Math.PI * (rx + ry) / step)), out = [];
   for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2; out.push([rd(cx + rx * Math.cos(t)), rd(cy + ry * Math.sin(t)), 0.5]); }
-  return { kind: rx === ry ? 'circle' : 'ellipse', pts: out };
+  return { kind: rx === ry ? 'circle' : 'ellipse', pts: out, box: { x: cx - rx, y: cy - ry, w: 2 * rx, h: 2 * ry } };
 }
 
 // map: pointer event -> world point; zs: screen pixels per world unit (main canvas or zoom box)
@@ -1527,6 +1571,10 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       const A = { x: r.pts[0][0], y: r.pts[0][1] }, B = { x: r.pts.at(-1)[0], y: r.pts.at(-1)[1] };
       it.sw = it.size; delete it.pts; delete it.size; delete it.pr; delete it.nib;
       Object.assign(it, { type: 'line', a: { x: rd(A.x), y: rd(A.y) }, b: { x: rd(B.x), y: rd(B.y) }, route: 'straight', arrow: 'none', text: '' });
+    } else if (!hl && (r.corners || r.box)) { // a held closed shape becomes a shape object: handles, resize, fill, eraser
+      const sh = shapeFromSnap(r, it);
+      for (const k of Object.keys(it)) delete it[k];
+      Object.assign(it, sh);
     } else { it.pts = r.pts; delete it.pr; delete it.nib; }
     if (navigator.vibrate) navigator.vibrate(12);
     requestRender(); if (zoomOn) renderZoom();
@@ -1562,7 +1610,7 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       if (fade) { addFading(it); return it; } // disappearing ink is never saved
       if (!hl && !snapped && prefs.scribble !== '0' && scribbleOut(it, zs)) return null;
       pushUndo(); items.push(it); byId.set(it.id, it); changed();
-      if (snapped) toast(snapped.kind === 'line' && it.type === 'line' ? 'Line — tap it later to move its ends' : `Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 1400);
+      if (snapped) toast(it.type === 'line' ? 'Line — tap it later to move its ends' : it.kind === 'poly' ? 'Shape — select it to drag its corners or resize it' : it.type === 'shape' ? 'Shape — select it to resize it' : `Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 1600);
       return it;
     },
     cancel() { clearTimeout(holdT); live = null; endFastLive(); if (fade) { fadeWriting = false; fadeT = performance.now(); } requestRender(); },
@@ -1765,6 +1813,27 @@ function findText(list, q) { // a short snippet around the first match, or ''
   return '';
 }
 
+// Does an eraser stroke from a to b (radius rad) touch this shape's outline (or its fill) or this connector?
+function eraserTouches(it, a, b, rad) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(rad / 2, 0.5)));
+  const at = k => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+  if (it.type === 'line') {
+    const P = linePts(it), tol = rad + (it.sw || 2) / 2;
+    for (let k = 0; k <= n; k++) { const q = at(k); for (let i = 1; i < P.length; i++) if (distSeg(q, P[i - 1], P[i]) < tol) return true; }
+    return false;
+  }
+  const g = shapeGeom(it), filled = it.kind === 'sticky' || it.kind === 'tape' || (it.fill && it.fill !== 'none');
+  mctx.save(); mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.lineWidth = 2 * rad + (it.sw || 2);
+  try {
+    for (let k = 0; k <= n; k++) {
+      let q = toLocal(it, at(k));
+      if (it.fx) q = { x: 2 * (it.x + it.w / 2) - q.x, y: q.y };
+      if (it.fy) q = { x: q.x, y: 2 * (it.y + it.h / 2) - q.y };
+      if (mctx.isPointInStroke(g.p, q.x, q.y) || (filled && mctx.isPointInPath(g.p, q.x, q.y))) return true;
+    }
+  } finally { mctx.restore(); }
+  return false;
+}
 function eraseGesture(e, map = evWorld, zs = cam.z) {
   let pushed = false, last = map(e);
   // Partial mode: cut away only the ink under the eraser; what's left becomes separate strokes.
@@ -1784,7 +1853,17 @@ function eraseGesture(e, map = evWorld, zs = cam.z) {
     }
     if (any) { if (!pushed) { pushUndo(); pushed = true; } items = out; index(); markDirty(); }
   };
+  const eraseObjects = (a, b) => { // shapes and connectors go as a whole when the eraser touches them
+    const rad = prefs.eraserSize / 2 / zs, del = new Set();
+    const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
+    for (const it of items) {
+      if ((it.type !== 'shape' && it.type !== 'line') || it.locked || !visible(it) || !inter(bbox(it), box)) continue;
+      if (eraserTouches(it, a, b, rad)) del.add(it.id);
+    }
+    if (del.size) { if (!pushed) { pushUndo(); pushed = true; } dropItems(del); markDirty(); }
+  };
   const erase = (a, b) => {
+    eraseObjects(a, b);
     if (prefs.eraserMode === 'partial') return erasePartial(a, b);
     const rad = prefs.eraserSize / 2 / zs;
     const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
@@ -2035,6 +2114,7 @@ function selectGesture(e, wp) {
   const sp = { x: e.clientX, y: e.clientY };
   const q = hitQuick(sp, e.pointerType); if (q) return quickGesture(e, q);
   const end = hitEnd(sp, e.pointerType); if (end) return endpointGesture(e, end);
+  const corner = hitCorner(sp, e.pointerType); if (corner) return cornerGesture(e, corner);
   if (hitRotate(sp, e.pointerType)) return rotateGesture(e);
   const h = hitHandle(sp, e.pointerType); if (h != null) return pickResize(e, h);
   // dragging inside a multi-item selection moves the whole group, even between the items
@@ -2598,7 +2678,7 @@ function updateHover(e) {
     let cls = '';
     const h = hitHandle(sp, e.pointerType);
     if (h != null) cls = (h + Math.round(((handleBox() || { a: 0 }).a) / 90)) % 2 === 0 ? 'c-nwse' : 'c-nesw';
-    else if (hitQuick(sp, e.pointerType) || hitEnd(sp, e.pointerType)) cls = 'c-cross';
+    else if (hitQuick(sp, e.pointerType) || hitEnd(sp, e.pointerType) || hitCorner(sp, e.pointerType)) cls = 'c-cross';
     else if (hitRotate(sp, e.pointerType)) cls = 'c-rotate';
     else if (hitItem(toWorld(sp.x, sp.y), e.pointerType)) cls = 'c-move';
     if (spaceDown) cls = 'c-hand';
@@ -3303,6 +3383,8 @@ const slider = (attrs, min, max, step, v, unit = '') => `<div class="slrow"><inp
 const chip = (label, attrs, on, extra = '') => `<button class="chip${on ? ' on' : ''}${extra}" ${attrs}>${label}</button>`;
 const shapeBtn = (attr, k, cur, name, icon) => `<button class="shapebtn${k === cur ? ' on' : ''}" ${attr}="kind" data-v="${k}" title="${name}"><svg viewBox="0 0 38 26">${icon}</svg></button>`;
 
+const FLOW_SHAPES = SHAPES.filter(([k]) => k !== 'ellipse');
+const shapeTab = () => prefs.shapeTab || (BASIC_SHAPES.some(([k]) => k === prefs.shapeKind) ? 'basic' : 'flow');
 function updateSubbar() {
   const sb = $('#subbar'); let h = '';
   switch (tool) {
@@ -3322,9 +3404,10 @@ function updateSubbar() {
       h = section('Color', colorRow('data-set', 'textColor', prefs.textColor))
         + section('Size', chip('A−', 'data-act="tfs-"') + `<span class="chip">${prefs.textSize}</span>` + chip('A+', 'data-act="tfs+"')); break;
     case 'shape':
-      h = section('Shapes', BASIC_SHAPES.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join(''))
-        + section('Flowchart', SHAPES.filter(([k]) => k !== 'ellipse').map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join(''))
-        + section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill) + '<span class="hint">Tap a shape to fill it</span>'); break;
+      { const tab = shapeTab(), list = tab === 'flow' ? FLOW_SHAPES : BASIC_SHAPES;
+        h = `<div class="row tabs">${chip('Shapes', 'data-set="shapeTab" data-v="basic"', tab === 'basic')}${chip('Flowchart', 'data-set="shapeTab" data-v="flow"', tab === 'flow')}</div>`
+          + `<div class="row">${list.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join('')}</div>`; }
+      h += section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill) + '<span class="hint">Tap a shape to fill it</span>'); break;
     case 'sticky':
       h = section('Note color', colorRow('data-set', 'stickyColor', prefs.stickyColor)); break;
     case 'tape':
@@ -3360,7 +3443,10 @@ function selectionProps() {
   if (colored.length) h += section('Color', colorRow('data-prop', 'color', colored[0].color));
   if (norm.length) {
     h += section('Fill', colorRow('data-prop', 'fill', norm[0].fill));
-    if (norm.length === sel.length) h += section('Shape', BASIC_SHAPES.concat(SHAPES.filter(([k]) => !BASIC_SHAPES.some(b => b[0] === k))).map(([k, n, ic]) => shapeBtn('data-prop', k, norm[0].kind, n, ic)).join(''));
+    if (norm.length === sel.length && !norm.some(i => i.kind === 'tape')) { // change shape: just the set it belongs to (Shapes or Flowchart)
+      const set = FLOW_SHAPES.some(([k]) => k === norm[0].kind) && !BASIC_SHAPES.some(([k]) => k === norm[0].kind) ? FLOW_SHAPES : BASIC_SHAPES;
+      h += section('Shape', set.map(([k, n, ic]) => shapeBtn('data-prop', k, norm[0].kind, n, ic)).join(''));
+    }
   }
   if (sticky.length) h += section('Note color', colorRow('data-prop', 'stickyfill', sticky[0].fill));
   const lined = sel.filter(i => i.type === 'stroke' || i.type === 'line' || (i.type === 'shape' && i.kind !== 'sticky'));
@@ -3513,7 +3599,9 @@ $('#subbar').addEventListener('click', e => {
   if (b.dataset.pick) { openColorPicker(b, { kind: b.dataset.pick, key: b.dataset.key }); return; }
   if (b.dataset.set) {
     const key = b.dataset.set; let v = b.dataset.v; if (NUMERIC.has(key)) v = +v;
-    prefs[key] = v; savePrefs(); updateSubbar(); updateDots(); requestRender(); return;
+    prefs[key] = v;
+    if (key === 'shapeTab') { const L = v === 'flow' ? FLOW_SHAPES : BASIC_SHAPES; if (!L.some(([k]) => k === prefs.shapeKind)) prefs.shapeKind = L[0][0]; } // a shape from the tab you're on
+    savePrefs(); updateSubbar(); updateDots(); requestRender(); return;
   }
   if (b.dataset.prop) return applyProp(b.dataset.prop, b.dataset.v);
   const a = b.dataset.act; if (!a) return;
@@ -4401,5 +4489,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
 })();

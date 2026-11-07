@@ -3,6 +3,14 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.12.0 — 7 November 2026
+
+### Shapes
+- **Hold-to-shape makes real shapes.** Draw a shape, hold still, and it becomes a shape object, the same kind the Shapes tool makes. Before, it stayed as pen ink. It keeps your pen colour, thickness and line style, with no fill. Rectangles, circles and ellipses snap to the clean Rectangle and Ellipse. Triangles and other four-sided shapes keep the corners you drew.
+- **Corner handles.** Select a shape you drew by holding and each corner gets a handle you can drag. The usual box still moves, resizes and rotates the whole shape. Corner moves can be undone.
+- **The eraser removes shapes and connectors.** Rub across a shape's outline, or anywhere on a filled shape, and the whole shape goes, with any text inside it. Lines and arrows go the same way. This works in both Whole and Partial modes, and Undo brings anything back. Rubbing inside an empty shape leaves it alone.
+- **Shapes | Flowchart tabs.** The Shapes tool now has two tabs: basic shapes (rectangle, circle, triangle, star, arrow…) and flowchart shapes (process, decision, document…), with nothing repeated. Switching tabs picks a shape from that tab. When a shape is selected, its "change shape" list shows only the set it belongs to.
+
 ## v1.11.0 — 7 November 2026
 
 The toolbar layout stays the same: no new toolbar buttons.

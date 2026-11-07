@@ -7,7 +7,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Welcome page** — first-time visitors see a short tour of what jasNotes does (`/welcome.html`), then go straight to the app.
 - **Start without an account** — the app opens straight into a fresh note (or your last one — your choice), saved in that browser. Sign in and those notes move to your server.
 - **Notes page** — the grid button (or B) opens all your notes: folders, thumbnails, search, sort, and a ⋯ menu on each note to rename, move or delete it. Folders can be created, renamed and deleted (their notes are kept).
-- **Neat shapes** — draw a line, circle, rectangle, triangle or diamond and hold the pen still; it snaps into a clean shape.
+- **Neat shapes** — draw a line, circle, rectangle, triangle or four-sided shape and hold the pen still; it becomes a real shape (the same as the Shapes tool) with handles to resize it, and drawn triangles and quads get a handle on each corner. The eraser removes shapes and connectors it touches.
 - **Zoom writing box** — write big in a panel at the bottom of the screen; it lands small on the page and moves along as you write (great on phones).
 - **Monthly backup** of all notes to a private GitHub repo.
 - **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank, plus page templates: ruled with margin, Cornell notes, to-do list, weekly planner and music staff.
