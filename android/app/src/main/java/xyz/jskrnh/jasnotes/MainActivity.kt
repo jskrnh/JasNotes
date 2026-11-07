@@ -137,6 +137,7 @@ class MainActivity : Activity() {
         if (ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return super.dispatchTouchEvent(ev)
         val samsung = samsungPenAction(ev.actionMasked)
         val bits = (ev.buttonState and BUTTON_MASK) != 0
+        hoverHeld = false // touching: the touch stream knows the button now
         when {
             samsung == MotionEvent.ACTION_DOWN || samsung == MotionEvent.ACTION_MOVE -> touchHeld = true
             samsung == -1 && ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL -> touchHeld = bits
@@ -183,10 +184,12 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.jnNativeLog&&window.jnNativeLog(${org.json.JSONObject.quote(msg)})", null)
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
+        // Hover exit says nothing about the button (it also fires as the pen touches down), so it's skipped:
+        // reading it as "released" made every stroke flip the button up and down.
+        if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS && ev.actionMasked != MotionEvent.ACTION_HOVER_EXIT) {
             touchHeld = false // hovering again: the hover stream knows the button now
             val was = hoverHeld
-            hoverHeld = ev.actionMasked != MotionEvent.ACTION_HOVER_EXIT && (ev.buttonState and BUTTON_MASK) != 0
+            hoverHeld = (ev.buttonState and BUTTON_MASK) != 0
             if (hoverHeld != was) log("hover, buttons=${ev.buttonState}")
             publish()
         }

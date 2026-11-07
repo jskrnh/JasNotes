@@ -1972,6 +1972,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && e.width > 60 && e.height > 60) return; // palm-sized contact
   if (e.pointerType === 'pen') {
     penDown = true; lastPenTime = Date.now(); updatePenPill();
+    lastPenEv = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, pointerType: 'pen' }; // a button press reported now switches this stroke
     if (!prefs.penSeen && prefs.fingerMode === 'auto') { prefs.penSeen = true; savePrefs(); toast(`Pen detected — while you write, fingers pan & zoom. They draw again ${fmtSecs(prefs.penTimeout)} after you put the pen down.`, 5000); }
     if (pinch) pinch = null;
     if (gesture && gesture.touch) { gesture.cancel(); gesture = null; }

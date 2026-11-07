@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.9.2 — 7 November 2026
+
+### Fixed
+- **S-Pen button in the Android app** — as the pen touched the screen, Android's "pen stopped hovering" event made the app report the button as released, then pressed again a moment later. So **Hold to erase** started the stroke as ink, and **Click to switch** toggled twice, which looked like nothing happened. The app now keeps the button state through that event. A press that lands just as the pen touches down also switches that stroke to erasing. Install the new `jasnotes.apk` from the **jasNotes for Android** release.
+
 ## v1.9.1 — 7 November 2026
 
 ### Fixed
