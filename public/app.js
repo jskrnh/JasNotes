@@ -109,6 +109,7 @@ function applyTheme() {
   uiDark = prefs.theme === 'dark' || (prefs.theme === 'auto' && !!(darkMQ && darkMQ.matches));
   document.documentElement.dataset.theme = uiDark ? 'dark' : 'light';
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = uiDark ? '#18191c' : '#f6f5f1';
+  if (window.JasAndroid) try { JasAndroid.setDark(uiDark); } catch {} // the Android app matches its status bar
   if (board) syncMenu();
   updateInk();
 }
@@ -1859,11 +1860,23 @@ function movePinch() {
 const penBtnBits = e => e.pointerType === 'pen'
   ? (e.buttons & 38) !== 0 || e.button === 2 || e.button === 5
   : e.pointerType === 'mouse' && ((e.buttons & 2) !== 0 || e.button === 2); // mouse: right-drag
-const penButtonErases = e => prefs.penButton === 'erase' && penBtnBits(e);
+const penButtonErases = e => prefs.penButton === 'erase' && (penBtnBits(e) || (nativeBtn && e.pointerType === 'pen'));
 let penBtnHover = 0, penBtnDownAt = 0, lastToggle = 0, toolBeforeEraser = 'pen', lastPenEv = null;
 // Firefox (Android) doesn't report the S-Pen button as a pointer button: a press shows up as a context menu while the tip
 // is down, and the pen's later moves arrive as mouse events. barrelHeld keeps erasing until the pen lifts.
 let barrelHeld = false, barrelTool = null;
+// jasNotes for Android reads the S-Pen side button from the system (browsers often never show it to a page)
+// and reports it here, before the touch it belongs to.
+let nativeBtn = false, padHook = null;
+window.jnPenButton = held => {
+  held = !!held; if (held === nativeBtn) return;
+  nativeBtn = held; if (padHook) padHook(held);
+  if (!held) return;
+  if (prefs.penButton === 'toggle') return toggleEraser();
+  if (prefs.penButton === 'erase' && gesture && gesture.kind === 'stroke' && penDown && lastPenEv) { // pressed mid-stroke
+    const pid = gesture.pid; gesture.cancel(); gesture = eraseGesture(lastPenEv); gesture.pid = pid;
+  }
+};
 const penStream = e => e.pointerType === 'pen' || (penDown && e.pointerType === 'mouse');
 const hovering = e => e.pointerType === 'pen' && !pointers.has(e.pointerId) && !(e.pressure > 0);
 function toggleEraser() {
@@ -1927,6 +1940,7 @@ function penButtonTest() {
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => pad.addEventListener(t, on));
     pad.addEventListener('contextmenu', e => { e.preventDefault(); if (tipDown) seen.contact = true; else seen.menu = true; log(`contextmenu ${e.pointerType || ''} btn=${e.button}`); judge(); });
     pad.addEventListener('auxclick', e => log(`auxclick btn=${e.button}`));
+    padHook = held => { if (held) seen.contact = true; log(`app button ${held ? 'down' : 'up'}`); judge(); };
     const key = e => log(`key ${e.key}`); document.addEventListener('keydown', key);
     card.querySelector('[data-copy]').onclick = async () => {
       const txt = `${navigator.userAgent}\n${verdict.textContent}\n${lines.join('\n')}`;
@@ -3793,8 +3807,14 @@ async function exportPNG() {
   c.toBlob(blob => download(blob, '.png'), 'image/png');
 }
 function download(blob, ext) {
+  const name = (board ? board.name : 'board').replace(/[\\/:*?"<>|]/g, '_') + ext;
+  if (window.JasAndroid) { // the Android app saves files itself: blob links don't download inside an app
+    const r = new FileReader();
+    r.onload = () => JasAndroid.saveFile(name, blob.type || 'application/octet-stream', String(r.result).split(',')[1]);
+    r.readAsDataURL(blob); return;
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = (board ? board.name : 'board').replace(/[\\/:*?"<>|]/g, '_') + ext;
+  a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

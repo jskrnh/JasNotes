@@ -1,0 +1,277 @@
+package xyz.jskrnh.jasnotes
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import java.io.File
+
+/**
+ * jasNotes for Android: the jasNotes site in a WebView, plus the one thing a browser can't give it,
+ * the S-Pen side button.
+ *
+ * Browsers (Firefox for Android in particular) don't pass the stylus button to web pages, and some
+ * Samsung builds send button-held strokes with their own action codes that a browser drops. Android
+ * itself reports the button to an app, so this activity reads it here and hands it to the page through
+ * window.jnPenButton(held). The approach follows xnotes-android's StylusButtons (MIT, Shardul Vikram Singh).
+ */
+class MainActivity : Activity() {
+
+    private lateinit var root: FrameLayout
+    private lateinit var web: WebView
+    private var filePick: ValueCallback<Array<Uri>>? = null
+    private val siteHost by lazy { Uri.parse(BuildConfig.SITE_URL).host }
+
+    // ---------- S-Pen side button, from whichever route the pen uses ----------
+    private var touchHeld = false // the touch stream's buttonState, or a Samsung button-held code
+    private var hoverHeld = false // the hover stream, for pens that report the button only while hovering
+    private var keyHeld = false   // a key event, for Bluetooth / USI pens
+    private var sentHeld = false
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        root = FrameLayout(this)
+        web = WebView(this)
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        fitSystemBars()
+        applyBars(isNight())
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            setSupportZoom(false) // the canvas does its own pinch zoom
+            builtInZoomControls = false
+            userAgentString = "$userAgentString jasNotesAndroid/${BuildConfig.VERSION_NAME}"
+            if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = false // the site has its own dark mode
+        }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(web, true)
+        }
+        web.addJavascriptInterface(Bridge(), "JasAndroid")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                val u = req.url
+                if (u.host == siteHost || u.scheme == "blob" || u.scheme == "data") return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) {}
+                return true // other sites open in the browser
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                filePick?.onReceiveValue(null)
+                filePick = cb
+                return try {
+                    startActivityForResult(params.createIntent(), PICK_FILE); true
+                } catch (_: ActivityNotFoundException) {
+                    filePick = null; false
+                }
+            }
+        }
+        if (state != null) web.restoreState(state) else web.loadUrl(BuildConfig.SITE_URL)
+    }
+
+    // The canvas draws to the edges itself; keep it clear of the status bar, navigation bar and keyboard.
+    private fun fitSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            root.setOnApplyWindowInsetsListener { v, ins ->
+                val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+                WindowInsets.CONSUMED
+            }
+        } else {
+            root.fitsSystemWindows = true
+        }
+    }
+
+    private fun isNight() =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Match the bars to the page: light icons on the dark theme, dark icons on the light one. */
+    @Suppress("DEPRECATION")
+    private fun applyBars(dark: Boolean) {
+        val bg = getColor(if (dark) R.color.bg_dark else R.color.bg)
+        root.setBackgroundColor(bg)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
+        } else {
+            var f = window.decorView.systemUiVisibility
+            val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+            f = if (dark) f and light.inv() else f or light
+            window.decorView.systemUiVisibility = f
+        }
+    }
+
+    // ---------- S-Pen ----------
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return super.dispatchTouchEvent(ev)
+        val samsung = samsungPenAction(ev.actionMasked)
+        when {
+            samsung == MotionEvent.ACTION_DOWN || samsung == MotionEvent.ACTION_MOVE -> touchHeld = true
+            samsung == -1 && ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL ->
+                touchHeld = (ev.buttonState and BUTTON_MASK) != 0
+            // on lift the button may still be down: the hover stream that follows says which
+        }
+        publish() // before the page sees the touch, so the stroke starts as the right tool
+        if (samsung < 0) return super.dispatchTouchEvent(ev)
+        // Older Samsung builds tag a button-held stroke with their own action codes, which nothing else
+        // understands, so the stroke is dropped. Rewrite them as a normal down / move / up.
+        val fixed = MotionEvent.obtain(ev)
+        fixed.action = samsung
+        try {
+            return super.dispatchTouchEvent(fixed)
+        } finally {
+            fixed.recycle()
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
+            touchHeld = false // hovering again: the hover stream knows the button now
+            hoverHeld = ev.actionMasked != MotionEvent.ACTION_HOVER_EXIT && (ev.buttonState and BUTTON_MASK) != 0
+            publish()
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (isStylusKey(e.keyCode)) {
+            if (e.action == KeyEvent.ACTION_DOWN) keyHeld = true
+            if (e.action == KeyEvent.ACTION_UP) keyHeld = false
+            publish()
+            return true // the pen's button, not a key for the page
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) { keyHeld = false; publish() } // a key-up may never arrive once focus is gone
+    }
+
+    private fun publish() {
+        val held = touchHeld || hoverHeld || keyHeld
+        if (held == sentHeld) return
+        sentHeld = held
+        web.evaluateJavascript("window.jnPenButton&&window.jnPenButton($held)", null)
+    }
+
+    // ---------- files ----------
+    // The activity result API needs androidx; this app has no dependencies.
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_FILE) {
+            filePick?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            filePick = null
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /** Blob links don't download inside an app's WebView, so the page hands files over here. */
+    private fun saveFile(name: String, mime: String, bytes: ByteArray) {
+        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "jasNotes" }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safe)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/jasNotes")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no download folder")
+                contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+                toast("Saved to Downloads/jasNotes")
+            } else {
+                val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                File(dir, safe).writeBytes(bytes)
+                toast("Saved to ${dir.absolutePath}")
+            }
+        } catch (e: Exception) {
+            toast("Couldn't save $safe")
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun saveFile(name: String, mime: String, base64: String) {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            runOnUiThread { this@MainActivity.saveFile(name, mime, bytes) }
+        }
+
+        @JavascriptInterface
+        fun setDark(dark: Boolean) = runOnUiThread { applyBars(dark) }
+
+        @JavascriptInterface
+        fun version(): String = BuildConfig.VERSION_NAME
+    }
+
+    // ---------- lifecycle ----------
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        web.saveState(out)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush() // keep the login
+    }
+
+    // Back goes through the page's own history first (the page sorter, the notes page).
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    companion object {
+        private const val PICK_FILE = 1
+
+        // Any side button counts, as in xnotes: pens differ in which bit they set.
+        private const val BUTTON_MASK = MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
+            MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY
+
+        // Old One UI codes for a stroke made with the S-Pen button held.
+        private fun samsungPenAction(action: Int) = when (action) {
+            211 -> MotionEvent.ACTION_DOWN
+            212 -> MotionEvent.ACTION_UP
+            213 -> MotionEvent.ACTION_MOVE
+            else -> -1
+        }
+
+        private fun isStylusKey(code: Int) =
+            code == KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY || code == KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY ||
+                code == KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY || code == KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL ||
+                code == KeyEvent.KEYCODE_F21 // a vendor code some pens send for a held button
+    }
+}

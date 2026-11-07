@@ -1,0 +1,41 @@
+name: Android app
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build the signed APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle -p android assembleRelease -PappVersion=1.0.${{ github.run_number }} --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk jasnotes.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jasnotes-apk-${{ github.ref_name }}
+          path: jasnotes.apk
+      - name: Publish to the "android" release (main only)
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Latest jasNotes for Android, version 1.0.${{ github.run_number }}. On your phone, download jasnotes.apk and open it to install (allow installs from your browser if Android asks). New versions install over the old one."
+          gh release view android >/dev/null 2>&1 || gh release create android --title "jasNotes for Android" --notes "$notes" --latest=false
+          gh release upload android jasnotes.apk --clobber
+          gh release edit android --notes "$notes"
