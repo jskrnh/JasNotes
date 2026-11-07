@@ -35,52 +35,51 @@
 </div>
 
 <div id="moreMenu" class="panel menu" hidden>
-  <button data-act="zoombox">Zoom writing box</button>
-  <button data-act="layers">Layers…</button>
-  <button data-act="pdf">Import PDF…</button>
-  <button data-act="unlock" id="unlockBtn" hidden>Unlock PDF pages &amp; pictures</button>
-  <button data-act="fit">Zoom to fit (selection or all)</button>
-  <button data-act="zoom100">Zoom to 100%</button>
-  <button data-act="export">Export PNG (selection or all)</button>
-  <button data-act="exportpdf">Export PDF…</button>
   <button data-act="signin" id="signInMenu" class="signin-only" hidden>Sign in to save on your server…</button>
-  <div class="sep"></div>
-  <div class="menu-label">Paper</div>
-  <div class="seg small-seg" id="paperSeg"></div>
-  <div class="menu-row"><select id="pageSel" class="select" aria-label="Page size"></select></div>
-  <div class="seg" id="orientSeg" hidden><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div>
-  <button data-act="fitpage" id="fitPageBtn" hidden>Scale everything to fit the page</button>
-  <button data-act="pages" id="removePageBtn" hidden>Pages…</button>
-  <div class="sep"></div>
-  <div class="menu-label">Pattern</div>
-  <div class="menu-row" id="tplRow" hidden><select id="tplSel" class="select" aria-label="Page template"></select></div>
-  <div class="seg" id="bgSeg">
-    <button data-bg="dots">Dots</button><button data-bg="grid">Grid</button><button data-bg="lines">Lines</button><button data-bg="blank">Blank</button>
+  <div class="mquick">
+    <button data-act="pages" id="removePageBtn" hidden>Pages…</button>
+    <button data-act="layers">Layers…</button>
+    <button data-act="tape">Tape</button>
+    <button data-act="zoombox">Zoom box</button>
+    <button data-act="pdf">Import PDF…</button>
+    <button data-act="unlock" id="unlockBtn" hidden>Unlock pages</button>
   </div>
-  <div class="sep"></div>
-  <div class="menu-label">Theme</div>
-  <div class="seg" id="themeSeg">
-    <button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button>
-  </div>
-  <div class="sep"></div>
-  <div class="menu-label">Fingers</div>
-  <div class="seg" id="fingerSeg">
-    <button data-finger="auto">Auto</button><button data-finger="draw">Always draw</button><button data-finger="pan">Always pan</button>
-  </div>
-  <div class="menu-label" id="penTimeLabel">After the pen is put down, fingers draw again after</div>
-  <div class="seg" id="penTimeSeg">
-    <button data-sec="5">5 s</button><button data-sec="15">15 s</button><button data-sec="60">1 min</button>
-  </div>
-  <div class="menu-label">S-Pen / stylus side button</div>
-  <div class="seg" id="penBtnSeg"><button data-b="erase">Hold to erase</button><button data-b="toggle">Click to switch</button><button data-b="none">Off</button></div>
-  <button data-act="pentest">Test your pen button…</button>
-  <div class="sep"></div>
-  <div class="menu-label">When jasNotes opens</div>
-  <div class="seg" id="startupSeg"><button data-s="new">New note</button><button data-s="last">Last note</button></div>
-  <label class="check"><input type="checkbox" id="snapGrid"> Snap shapes to grid</label>
-  <label class="check"><input type="checkbox" id="shapeSnapChk"> Draw a shape and hold still to make it neat</label>
-  <div class="sep"></div>
-  <button data-act="help">Shortcuts &amp; tips</button>
+  <details class="mgroup" name="mm"><summary>Page &amp; paper</summary><div class="mbody">
+    <div class="menu-label">Paper</div>
+    <div class="seg small-seg" id="paperSeg"></div>
+    <div class="menu-row"><select id="pageSel" class="select" aria-label="Page size"></select></div>
+    <div class="seg" id="orientSeg" hidden><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div>
+    <div class="menu-label">Pattern</div>
+    <div class="menu-row"><select id="patSel" class="select" aria-label="Paper pattern"></select></div>
+    <label class="check" id="ppRow" hidden><input type="checkbox" id="ppChk"> Page thumbnails beside the page</label>
+    <button data-act="fitpage" id="fitPageBtn" hidden>Scale everything to fit the page</button>
+  </div></details>
+  <details class="mgroup" name="mm"><summary>View</summary><div class="mbody">
+    <button data-act="fit">Zoom to fit (selection or all)</button>
+    <button data-act="zoom100">Zoom to 100%</button>
+    <div class="menu-label">Theme</div>
+    <div class="seg" id="themeSeg"><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button></div>
+  </div></details>
+  <details class="mgroup" name="mm"><summary>Export</summary><div class="mbody">
+    <button data-act="export">PNG (selection or all)</button>
+    <button data-act="exportpdf">PDF…</button>
+  </div></details>
+  <details class="mgroup" name="mm"><summary>Pen &amp; fingers</summary><div class="mbody">
+    <div class="menu-label">Fingers</div>
+    <div class="seg" id="fingerSeg"><button data-finger="auto">Auto</button><button data-finger="draw">Always draw</button><button data-finger="pan">Always pan</button></div>
+    <div class="menu-label" id="penTimeLabel">Fingers draw again after the pen is put down for</div>
+    <div class="seg" id="penTimeSeg"><button data-sec="5">5 s</button><button data-sec="15">15 s</button><button data-sec="60">1 min</button></div>
+    <div class="menu-label">S-Pen / stylus side button</div>
+    <div class="seg" id="penBtnSeg"><button data-b="erase">Hold to erase</button><button data-b="toggle">Click to switch</button><button data-b="none">Off</button></div>
+    <button data-act="pentest">Test your pen button…</button>
+  </div></details>
+  <details class="mgroup" name="mm"><summary>Settings</summary><div class="mbody">
+    <div class="menu-label">When jasNotes opens</div>
+    <div class="seg" id="startupSeg"><button data-s="new">New note</button><button data-s="last">Last note</button></div>
+    <label class="check"><input type="checkbox" id="snapGrid"> Snap shapes to grid</label>
+    <label class="check"><input type="checkbox" id="shapeSnapChk"> Draw a shape and hold still to make it neat</label>
+    <button data-act="help">Shortcuts &amp; tips</button>
+  </div></details>
 </div>
 
 <!-- Tools -->
@@ -172,6 +171,7 @@
   <div class="btns"><button class="btn small" id="cpFav" title="Keep this colour in your favourites">☆ Favourite</button><button class="btn small danger" id="cpRemove" hidden>Remove</button><span class="zp-sp"></span><button class="btn small" id="cpCancel">Cancel</button><button class="btn small primary" id="cpDone">Use colour</button></div>
 </div>
 <button id="pagesBtn" class="pages-btn" hidden aria-label="Pages"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>1/1</span></button>
+<aside id="pagePanel" class="panel" hidden aria-label="Pages"><div class="pp-head"><span>Pages</span><button class="ib" id="ppClose" title="Hide page thumbnails" aria-label="Hide page thumbnails"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="ppList"></div></aside>
 <section id="pages" hidden aria-labelledby="pagesTitle">
   <header class="pg-head">
     <button class="pg-back" id="pagesBack" aria-label="Back to your note"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="pagesPos">1/1</span></button>

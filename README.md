@@ -19,7 +19,12 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Movable toolbar** — drag its grip to any edge: horizontal along the top or bottom, vertical on the left or right, centred on that side. On small screens extra tools sit behind an expand button.
 - **Shapes** — rectangle, rounded rectangle, circle, triangles, diamond, pentagon, hexagon, octagon, star, heart, cloud, arrow, plus and speech bubble.
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
-- **Text and sticky notes** — double-tap empty space to start typing anywhere.
+- **Text and sticky notes** — double-tap empty space to start typing anywhere. Text boxes understand basic markdown: headings, lists, checkboxes, quotes, bold, italic, code and strike.
+- **Pens** — ballpoint, fountain, pencil, and a fading pen for presenting; solid, dashed or dotted lines; neon glow; scribble over ink to erase it.
+- **Tape** — ⋯ → Tape: cover answers, tap to peel them back, tap again to cover. Cover all / Peel all in its options.
+- **Mirror and fill** — flip a selection left-right or upside down; with the Shapes tool, tap a shape to fill it.
+- **Paper** — dots, grid, graph, isometric, lined or blank; on pages also ruled-with-margin, Cornell notes, to-do, weekly and daily planners and music staff. Page thumbnails can sit beside the page.
+- **Notes page** — pin notes to the top; search finds note names and the typed text inside notes.
 - **Tables** — insert any size, or paste cells straight from Excel, Google Sheets or a web page. Tab / Enter move between cells.
 - **Pictures** — insert, paste or drag in; rotate (free rotation handle on any selection) and crop. Large phone photos are shrunk before upload; on page boards pictures and PDFs are scaled to fit the page.
 - **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere", no public sign-up by default. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.

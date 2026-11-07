@@ -3,6 +3,43 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.11.0 — 7 November 2026
+
+The toolbar layout stays the same: no new toolbar buttons.
+
+### Pens
+- **Pencil:** a new pen type with a grainy, real-pencil look.
+- **Fading:** disappearing ink for presenting. It fades a second or so after you stop writing and is never saved.
+- **Line style:** solid, dashed or dotted, for the pen and for selected ink, shapes and connectors.
+- **Glow:** a neon glow on pen ink.
+- **Scribble to erase:** scratch back and forth over ink to delete it, and Undo brings it back. You can turn it off in the pen's Style row.
+- **Coloured icons:** the pen and highlighter icons show the colour you're writing with, as it looks on your paper. Very light or very dark inks get a thin outline so the icon still shows.
+
+### Shapes and selections
+- **Tap to fill:** with the Shapes tool, tap an existing shape to fill it with the chosen fill colour.
+- **Mirror:** ⇆ and ⇅ in the selection options flip what's selected left-right or upside down, as one block. Text stays readable.
+
+### Tape
+- **Tape** (⋯ menu → Tape): drag to cover something, then tap the tape to peel it back and tap again to cover it. **Cover all** and **Peel all** are in its options. It's good for testing yourself.
+
+### Paper
+- **New paper:** Graph paper, Isometric, and a **Daily planner** page template (hours, top 3, notes).
+- **One Pattern picker:** a single list for both the infinite canvas and pages.
+- **Page thumbnails beside the page:** turn them on in ⋯ → Page & paper; tap a thumbnail to jump to that page.
+
+### Text
+- **Markdown in text boxes:** `#` headings, `-` lists, `1.` lists, `- [ ]` and `- [x]` checkboxes, `>` quotes, `**bold**`, `*italic*`, `` `code` `` and `~~strike~~`. You see the formatting once you finish typing.
+
+### Notes page
+- **Pin to top:** from a note's ⋯ menu. Pinned notes stay first, show a pin, and stay pinned on every device.
+- **Search inside notes:** the search box now also finds typed text in text boxes, sticky notes, shapes, connector labels and tables, with a snippet under each result. Handwriting and imported PDF pages aren't searched.
+
+### Menu
+- **A shorter ⋯ menu:** quick actions at the top (Pages, Layers, Tape, Zoom box, Import PDF), then five groups that open one at a time: Page & paper, View, Export, Pen & fingers, Settings.
+
+### Fixed
+- **Esc with a menu checkbox selected:** pressing Esc while a checkbox or slider in a menu was selected didn't close the menu.
+
 ## v1.10.2 — 7 November 2026
 
 ### Removed

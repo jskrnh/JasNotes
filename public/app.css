@@ -152,8 +152,8 @@ body.zooming.dock-bottom #subbar { bottom: calc(24px + var(--tb) + var(--zp-h) +
 
 /* Menus / popovers */
 .menu { position: fixed; top: calc(60px + var(--safe-t)); right: 10px; z-index: 20; padding: 6px; width: 260px; display: flex; flex-direction: column; }
-.menu > button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; }
-.menu > button:hover { background: var(--paper); }
+.menu > button, .mbody > button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; color: inherit; font: inherit; }
+.menu > button:hover, .mbody > button:hover, .mquick > button:hover, .mgroup > summary:hover { background: var(--paper); }
 .menu-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 10px 4px; }
 .sep { height: 1px; background: var(--line); margin: 5px 4px; }
 .seg { display: flex; gap: 4px; padding: 2px 8px 6px; }
@@ -330,3 +330,39 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; color:
 .lyr-top { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .lyr-name { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: transparent; color: inherit; }
 .lyr-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* compact menu: quick actions, then groups that open one at a time */
+.mquick { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 0 0 4px; }
+.mquick > button { text-align: left; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mquick > button[hidden] { display: none; }
+.mgroup { border-top: 1px solid var(--line); }
+.mgroup > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 10px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; }
+.mgroup > summary::-webkit-details-marker { display: none; }
+.mgroup > summary::after { content: ''; width: 7px; height: 7px; margin-right: 4px; border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; transform: rotate(45deg); opacity: .55; transition: transform .15s; }
+.mgroup[open] > summary::after { transform: rotate(-135deg); }
+.mbody { padding: 0 0 8px; }
+@media (prefers-reduced-motion: reduce) { .mgroup > summary::after { transition: none; } }
+#moreMenu { max-height: calc(100vh - 80px - var(--safe-t)); overflow: auto; }
+
+/* page thumbnails beside the page */
+#pagePanel { position: fixed; top: calc(var(--bar-top) + 54px); right: 10px; bottom: 16px; width: 108px; z-index: 10; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+#pagePanel[hidden] { display: none; }
+body.dock-right #pagePanel { right: auto; left: 10px; }
+body.dock-bottom #pagePanel { bottom: calc(var(--tb) + 28px + var(--safe-b)); }
+.pp-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pp-head .ib { width: 28px; height: 28px; }
+#ppList { display: flex; flex-direction: column; gap: 4px; }
+#ppList button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; overflow: hidden; }
+#ppList button.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+#ppList canvas { display: block; width: 100%; height: auto; }
+.pp-n { font-size: 11px; text-align: center; color: var(--muted); margin-bottom: 4px; }
+
+/* pen and highlighter icons in the ink colour */
+.tool.tinted svg { stroke: var(--tint); }
+.tool.tinted.low svg { filter: drop-shadow(0 0 .6px rgba(0,0,0,.6)) drop-shadow(0 0 .6px rgba(0,0,0,.35)); }
+:root[data-theme="dark"] .tool.tinted.low svg { filter: drop-shadow(0 0 .7px rgba(255,255,255,.75)) drop-shadow(0 0 .7px rgba(255,255,255,.4)); }
+
+/* notes page: pins and search snippets */
+.bpin svg { width: 13px; height: 13px; vertical-align: -1px; margin-right: 4px; color: var(--accent); stroke: currentColor; fill: none; stroke-width: 2; }
+.bsnip { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.hint { font-size: 12px; color: var(--muted); align-self: center; padding: 0 4px; }

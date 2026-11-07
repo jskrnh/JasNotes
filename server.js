@@ -223,7 +223,7 @@ app.post('/api/password', auth, json, (req, res) => {
 // ---------- boards ----------
 const PAPERS = ['auto', 'white', 'ivory', 'gray', 'black'];
 const PAGE_SIZES = ['letter', 'a4', 'a5', 'legal', 'a3', 'tabloid'];
-const BGS = ['dots', 'grid', 'lines', 'blank', 'margin', 'cornell', 'todo', 'planner', 'music'];
+const BGS = ['dots', 'grid', 'graph', 'iso', 'lines', 'blank', 'margin', 'cornell', 'todo', 'planner', 'daily', 'music'];
 function cleanPage(p, fallback) {
   if (!p || typeof p !== 'object') return fallback || { size: 'infinite' };
   if (!PAGE_SIZES.includes(p.size)) return { size: 'infinite' };
@@ -321,6 +321,7 @@ app.patch('/api/boards/:id', auth, json, (req, res) => {
     meta.name = cur.name; meta.updatedAt = cur.updatedAt;
   }
   if ('folder' in body) { const f = cleanFolder(body.folder); if (f) meta.folder = f; else delete meta.folder; }
+  if ('pinned' in body) { if (body.pinned) meta.pinned = 1; else delete meta.pinned; }
   idx[id] = meta;
   saveIndex(req.user, idx);
   res.json({ ok: true, version: cur.version });
@@ -328,6 +329,31 @@ app.patch('/api/boards/:id', auth, json, (req, res) => {
 
 // folder names (folders can be empty, so they are kept apart from the notes)
 function foldersFile(user) { return path.join(userDir('boards', user), 'folders.json'); }
+// search inside notes: typed text (text boxes, sticky notes, shapes, connector labels, table cells)
+function noteTexts(list) {
+  const out = [];
+  for (const it of Array.isArray(list) ? list : []) {
+    if (it && typeof it.text === 'string' && it.text) out.push(it.text);
+    if (it && it.type === 'table' && Array.isArray(it.cells)) for (const row of it.cells) for (const c of row || []) if (c) out.push(String(c));
+  }
+  return out;
+}
+app.get('/api/search', auth, (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 100);
+  if (q.length < 2) return res.json([]);
+  const out = [];
+  for (const id of Object.keys(loadIndex(req.user))) {
+    const b = readJSON(boardFile(req.user, id), null); if (!b) continue;
+    for (const t of noteTexts(b.items)) {
+      const i = t.toLowerCase().indexOf(q); if (i < 0) continue;
+      const a = Math.max(0, i - 24), snip = t.slice(a, i + q.length + 40).replace(/\s+/g, ' ').trim();
+      out.push({ id, snippet: (a ? '…' : '') + snip + (i + q.length + 40 < t.length ? '…' : '') });
+      break;
+    }
+    if (out.length >= 100) break;
+  }
+  res.json(out);
+});
 app.get('/api/folders', auth, (req, res) => res.json(readJSON(foldersFile(req.user), [])));
 app.put('/api/folders', auth, json, (req, res) => {
   const list = req.body && req.body.folders;
