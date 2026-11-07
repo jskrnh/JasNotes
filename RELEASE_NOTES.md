@@ -3,6 +3,12 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.9.1 — 7 November 2026
+
+### Fixed
+- **S-Pen button in the Android app** — with the side button held, the phone's web view treated the pen as a long press for a context menu, so the stroke never reached your note. The app now tells jasNotes the button is down, then passes the stroke on as a normal pen stroke, so holding the button erases. Install the new `jasnotes.apk` from the **jasNotes for Android** release; it installs over the old one.
+- **Pen button test** — inside the app, the log now also shows what the app itself sees: "app: pen down, buttons=…", hover presses and pen keys.
+
 ## v1.9.0 — 7 November 2026
 
 ### New
