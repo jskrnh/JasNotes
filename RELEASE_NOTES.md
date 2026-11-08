@@ -3,6 +3,16 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.13.0 — 7 November 2026
+
+### New
+- **A finger tap selects while you're using the pen.** While you write with the pen, fingers pan. Now a quick finger tap on something selects it, and the selection tool comes up. Tap empty space to go back to the pen. A finger drag still pans.
+- **The version shows in the menu:** ⋯ → Settings, at the bottom (for example "jasNotes 1.13.0"). It tells you whether an update has reached your phone.
+
+### Changed
+- **Basic shapes are plain drawings.** Shapes from the Shapes tab use your pen colour, thickness and line style. They have no fill by default (the Shapes tab has its own fill choice), no text box pops up, and there are no + connector buttons. A new shape is selected straight away, so you can resize it, and tapping empty space takes you back to the Shapes tool. Held pen shapes work the same way. Flowchart shapes keep their white fill, text box and + buttons.
+- **The eraser removes a shape when you rub anywhere on it**, inside or on its outline, not just across the outline.
+
 ## v1.12.0 — 7 November 2026
 
 ### Shapes

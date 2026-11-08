@@ -24,6 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
+const APP_VERSION = '1.13.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -74,7 +75,7 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { tapeColor: TAPE[0], penGlow: '', scribble: '1', penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
 function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(prefs)); } catch {} }
@@ -1153,7 +1154,7 @@ function handlesOf(f) {
 }
 function quickTargets() {
   const sel = selItems();
-  if (sel.length !== 1 || sel[0].type !== 'shape' || sel[0].ang || editing || tool !== 'select') return [];
+  if (sel.length !== 1 || sel[0].type !== 'shape' || sel[0].plain || sel[0].kind === 'tape' || sel[0].ang || editing || tool !== 'select') return []; // + connector buttons: flowchart boxes only
   const it = sel[0], a = toScreen(it.x, it.y), b = toScreen(it.x + it.w, it.y + it.h);
   if (b.x - a.x < 30 || b.y - a.y < 20) return [];
   const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, o = 24;
@@ -1187,7 +1188,7 @@ function polyBox(P) {
   return { x: rd(x0), y: rd(y0), w: rd(w), h: rd(h), pts: P.map(p => [r4((p.x - x0) / w), r4((p.y - y0) / h)]) };
 }
 function shapeFromSnap(r, s) {
-  const base = { id: s.id, type: 'shape', color: s.color, sw: s.size, fill: 'none', text: '', fs: 16 };
+  const base = { id: s.id, type: 'shape', plain: 1, color: s.color, sw: s.size, fill: 'none', text: '', fs: 16 };
   if (s.dash) base.dash = s.dash;
   if (r.box) return { ...base, kind: r.kind === 'rectangle' ? 'rect' : 'ellipse', x: rd(r.box.x), y: rd(r.box.y), w: rd(r.box.w), h: rd(r.box.h) };
   return { ...base, kind: 'poly', ...polyBox(r.corners) };
@@ -1481,6 +1482,22 @@ const editable = it => it && ['text', 'shape', 'table', 'line'].includes(it.type
 // ---------- gestures ----------
 const evWorld = e => toWorld(e.clientX, e.clientY);
 
+// While you write with a pen, fingers pan. A quick finger tap on something selects it instead
+// (the selection tool comes up; tap empty space to go back to the pen).
+function fingerPanOrSelect(e, wp) {
+  const pan = panGesture(e), x0 = e.clientX, y0 = e.clientY, t0 = Date.now(); let moved = false;
+  return {
+    ...pan,
+    move(ev) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) moved = true; pan.move(ev); },
+    up(ev) {
+      pan.up(ev);
+      if (moved || Date.now() - t0 > 600) return;
+      const it = hitItem(wp, 'touch'); if (!it) return;
+      if (tool !== 'select' && tool !== 'lasso') autoSelect();
+      selection = expandGroups(new Set([it.id])); updateSubbar(); requestRender();
+    },
+  };
+}
 function panGesture(e) {
   const s = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
   cv.classList.add('c-grabbing');
@@ -1822,14 +1839,14 @@ function eraserTouches(it, a, b, rad) {
     for (let k = 0; k <= n; k++) { const q = at(k); for (let i = 1; i < P.length; i++) if (distSeg(q, P[i - 1], P[i]) < tol) return true; }
     return false;
   }
-  const g = shapeGeom(it), filled = it.kind === 'sticky' || it.kind === 'tape' || (it.fill && it.fill !== 'none');
+  const g = shapeGeom(it);
   mctx.save(); mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.lineWidth = 2 * rad + (it.sw || 2);
   try {
     for (let k = 0; k <= n; k++) {
       let q = toLocal(it, at(k));
       if (it.fx) q = { x: 2 * (it.x + it.w / 2) - q.x, y: q.y };
       if (it.fy) q = { x: q.x, y: 2 * (it.y + it.h / 2) - q.y };
-      if (mctx.isPointInStroke(g.p, q.x, q.y) || (filled && mctx.isPointInPath(g.p, q.x, q.y))) return true;
+      if (mctx.isPointInStroke(g.p, q.x, q.y) || mctx.isPointInPath(g.p, q.x, q.y)) return true; // the outline or anywhere inside
     }
   } finally { mctx.restore(); }
   return false;
@@ -2157,6 +2174,7 @@ function shapeGesture(e, wp, sticky, tape) {
   const it = sticky
     ? { id: uid(), type: 'shape', kind: 'sticky', x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.stickyColor, color: INK[0], text: '', fs: 18 }
     : tape ? { id: uid(), type: 'shape', kind: 'tape', x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.tapeColor, color: prefs.tapeColor, sw: 0, text: '', fs: 16 }
+    : shapeTab() === 'basic' ? { id: uid(), type: 'shape', kind: prefs.shapeKind, plain: 1, x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.basicFill || 'none', color: prefs.penColor, sw: prefs.penSize, text: '', fs: 16, ...(prefs.penDash ? { dash: prefs.penDash } : {}) }
     : { id: uid(), type: 'shape', kind: prefs.shapeKind, x: wp.x, y: wp.y, w: 0, h: 0, fill: prefs.shapeFill, color: INK[0], sw: 2, text: '', fs: 16 };
   const under = !sticky && !tape && hitItem(wp, e.pointerType), fillTarget = under && under.type === 'shape' && under.kind !== 'tape' && under.kind !== 'sticky' ? under : null;
   live = it; requestRender();
@@ -2171,7 +2189,7 @@ function shapeGesture(e, wp, sticky, tape) {
     up() {
       live = null;
       if (fillTarget && it.w * cam.z < 12 && it.h * cam.z < 12) { // tapped a shape: fill it with the chosen colour
-        pushUndo(); fillTarget.fill = prefs.shapeFill; changed(); return toast('Filled', 700);
+        pushUndo(); fillTarget.fill = shapeTab() === 'basic' ? (prefs.basicFill || 'none') : prefs.shapeFill; changed(); return toast('Filled', 700);
       }
       if (it.w * cam.z < 12 && it.h * cam.z < 12) {
         const [dw, dh] = sticky ? [200, 200] : tape ? [260, 52] : (SHAPE_SIZE[it.kind] || [170, 90]);
@@ -2180,6 +2198,7 @@ function shapeGesture(e, wp, sticky, tape) {
       it.x = rd(snapV(it.x)); it.y = rd(snapV(it.y)); it.w = rd(Math.max(20, snapV(it.w))); it.h = rd(Math.max(20, snapV(it.h)));
       pushUndo(); items.push(it); byId.set(it.id, it);
       if (tape) return changed(); // keep taping: no text box, the tool stays
+      if (it.plain) { autoSelect(); selection = new Set([it.id]); return changed(); } // a plain shape: handles to resize, no text box
       autoSelect();
       selection = new Set([it.id]); markDirty();
       startEdit(it, null, { noUndo: true });
@@ -2431,7 +2450,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
   if (TAPE_TAP.has(tool)) { const tp = tapeAt(wp); if (tp) { gesture = tapeTapGesture(e, tp); return; } }
   const fingerPans = e.pointerType === 'touch' && penMode() && tool !== 'select';
-  if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = panGesture(e); return; }
+  if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = fingerPans ? fingerPanOrSelect(e, wp) : panGesture(e); return; }
   switch (tool) {
     case 'pen': gesture = strokeGesture(e, false); break;
     case 'highlighter': gesture = strokeGesture(e, true); break;
@@ -3361,7 +3380,7 @@ function contrast(a, b) { // WCAG contrast ratio of two #rrggbb colours
 const section = (label, inner) => `<div class="lbl">${label}</div><div class="row">${inner}</div>`;
 // Favourite colours: one editable palette per kind of colour.
 const PALETTES = { ink: INK, hl: HL, fill: FILLS.slice(1), sticky: STICKY, tape: TAPE };
-const PAL_OF = { penColor: 'ink', textColor: 'ink', color: 'ink', hlColor: 'hl', shapeFill: 'fill', fill: 'fill', stickyColor: 'sticky', stickyfill: 'sticky', tapeColor: 'tape' };
+const PAL_OF = { penColor: 'ink', textColor: 'ink', color: 'ink', hlColor: 'hl', shapeFill: 'fill', fill: 'fill', stickyColor: 'sticky', stickyfill: 'sticky', tapeColor: 'tape', basicFill: 'fill' };
 const pal = g => (prefs.palettes && Array.isArray(prefs.palettes[g]) ? prefs.palettes[g] : PALETTES[g]);
 function setPal(g, list) { prefs.palettes = Object.assign({}, prefs.palettes, { [g]: list.slice(0, 16) }); savePrefs(); }
 let editingPal = null;
@@ -3407,7 +3426,9 @@ function updateSubbar() {
       { const tab = shapeTab(), list = tab === 'flow' ? FLOW_SHAPES : BASIC_SHAPES;
         h = `<div class="row tabs">${chip('Shapes', 'data-set="shapeTab" data-v="basic"', tab === 'basic')}${chip('Flowchart', 'data-set="shapeTab" data-v="flow"', tab === 'flow')}</div>`
           + `<div class="row">${list.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join('')}</div>`; }
-      h += section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill) + '<span class="hint">Tap a shape to fill it</span>'); break;
+      h += shapeTab() === 'basic'
+        ? section('Fill', colorRow('data-set', 'basicFill', prefs.basicFill || 'none') + '<span class="hint">Uses your pen colour and thickness · tap a shape to fill it</span>')
+        : section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill) + '<span class="hint">Tap a shape to fill it</span>'); break;
     case 'sticky':
       h = section('Note color', colorRow('data-set', 'stickyColor', prefs.stickyColor)); break;
     case 'tape':
@@ -4223,6 +4244,7 @@ function syncMenu() {
   $('#signInMenu').hidden = !!account;
   $$('#startupSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === prefs.startup));
   $$('#penBtnSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === prefs.penButton));
+  $('#verLabel').textContent = 'jasNotes ' + APP_VERSION;
 }
 $('#startupSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.startup = b.dataset.s; savePrefs(); syncMenu(); });
 $('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
