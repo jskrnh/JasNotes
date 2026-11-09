@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.16.0'; // shown in ⋯ → Settings
+const APP_VERSION = '1.17.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -76,8 +76,9 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'new', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
+if (!prefs.startupV2) { prefs.startup = 'files'; prefs.startupV2 = 1; } // v1.17: open on the notes list (once; you can change it in Settings)
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
 function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(prefs)); } catch {} }
 
@@ -4686,6 +4687,7 @@ async function init() {
     const name = 'Notes ' + now.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     await newBoard({ name, ...lastNewBoardMeta() }, true);
   } else await openBoard(id);
+  if (prefs.startup === 'files') openDrawer(); // opens on the notes list, the last note behind it
   renderBoardList();
   if (document.body.classList.contains('noserver')) $('#whoami').textContent = 'This copy has no JasNotes server — notes are saved in this browser only.';
   setTool(['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');

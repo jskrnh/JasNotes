@@ -29,7 +29,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Notes page** — pin notes to the top; search finds note names and the typed text inside notes.
 - **Tables** — insert any size, or paste cells straight from Excel, Google Sheets or a web page. Tab / Enter move between cells.
 - **Pictures** — insert, paste or drag in; rotate (free rotation handle on any selection) and crop. Large phone photos are shrunk before upload; on page boards pictures are scaled to fit the page.
-- **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere", no public sign-up by default. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.
+- **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere". Anyone can create an account from the sign-in page (at most 5 new accounts per address every 15 minutes); each account has its own private notes. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.
 - **Your storage** — every board and picture lives in one folder on your server.
 - Undo/redo, copy/paste between boards, export to PNG (and PDF for page boards), autosave with offline retry, conflict handling when two devices edit the same board.
 
@@ -115,7 +115,6 @@ Without Access, visitors can still open the app and use it with boards stored in
 ## Settings (environment variables)
 | Variable | Default | Meaning |
 |---|---|---|
-| `ALLOW_SIGNUP` | `false` | `true` shows a "Create an account" link so family members can have their own private boards |
 | `SESSION_DAYS` | `30` | How long a device stays signed in |
 | `COOKIE_SECURE` | `auto` | Marks the login cookie HTTPS-only when served over HTTPS |
 | `MAX_IMAGE_MB` | `20` | Largest picture upload |

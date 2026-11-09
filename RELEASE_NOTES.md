@@ -3,6 +3,15 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.17.0 — 9 November 2026
+
+### New
+- **Opens on your notes list.** Visiting the site now shows the Files page first, with your last note open behind it, instead of starting a new note. To change this, go to ⋯ → Settings → *When JasNotes opens* and pick Files, New note or Last note.
+- **Anyone can create an account.** The sign-in page now has a **Create an account** link. Each account gets its own private notes. To limit abuse, at most 5 new accounts can be created from one address every 15 minutes.
+
+### Notes for the server
+- The `ALLOW_SIGNUP` setting is gone, because sign-up is always on. If your Dockge stack still sets it, that line is ignored and can be removed.
+
 ## v1.16.0 — 9 November 2026
 
 ### New

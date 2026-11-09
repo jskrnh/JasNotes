@@ -10,7 +10,6 @@ const path = require('path');
 
 const PORT = +process.env.PORT || 3000;
 const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
-const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP === 'true';
 const SESSION_DAYS = +process.env.SESSION_DAYS || 30;
 const COOKIE_SECURE = process.env.COOKIE_SECURE || 'auto'; // auto | true | false
 const MAX_BOARD_MB = +process.env.MAX_BOARD_MB || 50;
@@ -137,7 +136,7 @@ const json = express.json({ limit: MAX_BOARD_MB + 'mb' });
 
 // ---------- auth routes ----------
 app.get('/api/state', (req, res) => {
-  res.json({ setupNeeded: Object.keys(users).length === 0, allowSignup: ALLOW_SIGNUP, user: currentUser(req) });
+  res.json({ setupNeeded: Object.keys(users).length === 0, allowSignup: true, user: currentUser(req) });
 });
 
 function createUser(req, res, { username, password }) {
@@ -159,8 +158,10 @@ app.post('/api/setup', json, (req, res) => {
 });
 
 app.post('/api/signup', json, (req, res) => {
-  if (!ALLOW_SIGNUP) return res.status(403).json({ error: 'Sign-up is disabled' });
-  createUser(req, res, req.body || {});
+  // anyone can sign up; at most 5 new accounts per address per 15 minutes
+  const key = 'su:' + ipOf(req);
+  if (over(key, 5)) return res.status(429).json({ error: 'Too many new accounts from here. Try again in 15 minutes.' });
+  bump(key); createUser(req, res, req.body || {});
 });
 
 app.post('/api/login', json, (req, res) => {

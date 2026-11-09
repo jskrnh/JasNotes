@@ -8,7 +8,6 @@ services:
     ports:
       - "3080:3000"          # LAN test address: http://<truenas-ip>:3080
     environment:
-      - ALLOW_SIGNUP=false   # true lets others create their own accounts
       - SESSION_DAYS=30      # how long you stay signed in on a device
       - COOKIE_SECURE=auto   # leave on auto behind Cloudflare Tunnel
       # Monthly backup to a private GitHub repo (optional - see README "Monthly backups"):
