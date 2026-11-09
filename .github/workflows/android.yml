@@ -38,4 +38,4 @@ jobs:
           notes="Latest JasNotes for Android, version 1.0.${{ github.run_number }}. On your phone, download jasnotes.apk and open it to install (allow installs from your browser if Android asks). New versions install over the old one."
           gh release view android >/dev/null 2>&1 || gh release create android --title "JasNotes for Android" --notes "$notes" --latest=false
           gh release upload android jasnotes.apk --clobber
-          gh release edit android --notes "$notes"
+          gh release edit android --title "JasNotes for Android" --notes "$notes"
