@@ -3,6 +3,20 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.19.0 — 9 November 2026
+
+### New
+- **Trash.** Deleted notes go to a **Trash** tile on the Files page. You can **restore** a note, which puts it back in its folder, delete it for good, or **empty the trash**. Notes are erased from the server automatically after **30 days**.
+- **Deleting really deletes.** When you delete a note from the Trash, or it expires, it's erased from the server with no copy kept. Pictures and PDF pages that no other note uses are erased too, which frees their space.
+- **Export all.** A new button on the Files page puts every note into **one PDF** in a single click, grouped by folder.
+- **Drag notes into folders.** Drag a note card onto a folder to move it there, or onto "Your notes" to take it out again. With a mouse, just drag. On touch or with the pen, press and hold the card, then drag.
+- **Folder menu on every folder tile.** Each folder now has a **⋯** button with Rename and Delete, so you no longer have to open a folder to delete it.
+
+### Changed
+- **The trash counts toward an account's storage limit.** Empty it to free space.
+- **Your old trash has been emptied.** The notes your account had already deleted were erased from the server once, when this version started.
+- Empty notes the app opened for you and you never used are now erased outright, so they don't fill up the Trash.
+
 ## v1.18.0 — 9 November 2026
 
 ### New

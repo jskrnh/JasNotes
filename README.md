@@ -21,6 +21,8 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Shapes** — rectangle, rounded rectangle, circle, triangles, diamond, pentagon, hexagon, octagon, star, heart, cloud, arrow, plus and speech bubble.
 - **Flowcharts** — Process, Decision, Start/End, Input/Output, Document, Database, Subprocess, Preparation, Ellipse. Connectors stay attached when shapes move (elbow or straight, arrows, dashed, labels). Select a shape and tap a blue **+** to add the next connected step in one tap.
 - **Text and sticky notes** — double-tap empty space to start typing anywhere. Text boxes understand basic markdown: headings, lists, checkboxes, quotes, bold, italic, code and strike. Four fonts: Sans, Serif, Mono and Handwriting (Caveat, served locally under the SIL Open Font License).
+- **Trash** — deleted notes can be restored for 30 days, then they're erased from the server along with pictures no other note uses; the trash counts toward storage.
+- **Export all** — every note into one PDF from the Files page.
 - **Compact tool options** — each tool shows its name, your 4 most recently used colours and its size; ˅ opens everything else.
 - **Pens** — ballpoint, fountain, pencil, and a fading pen for presenting; solid, dashed or dotted lines; neon glow; scribble over ink to erase it.
 - **Tape** — ⋯ → Tape: cover answers, tap to peel them back, tap again to cover. Cover all / Peel all in its options.

@@ -53,13 +53,12 @@ const IMG_RE = /^[a-f0-9]{32}\.(png|jpg|webp|gif)$/;
 
 // ---------- storage limits ----------
 // New accounts get DEFAULT_LIMIT_MB; the owner (first account) and accounts made before limits have none.
-// The owner can change any account's limit (Files → Accounts). Notes in the trash don't count.
+// The owner can change any account's limit (Files → Accounts). Notes in the trash count too.
 const DEFAULT_LIMIT_MB = 50, MB = 1024 * 1024;
 function dirSize(d) {
   let n = 0;
   let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return 0; }
   for (const e of ents) {
-    if (e.name === '.trash') continue;
     const f = path.join(d, e.name);
     if (e.isDirectory()) n += dirSize(f); else try { n += fs.statSync(f).size; } catch {}
   }
@@ -71,7 +70,7 @@ const limitBytes = user => { const l = users[user] && users[user].limitMB; retur
 // adding `extra` bytes would go over the limit? (saves that make things smaller always go through)
 function overLimit(user, extra) { const lim = limitBytes(user); return !!lim && extra > 0 && usedBytes(user) + extra > lim; }
 const fmtMB = b => (b / MB).toFixed(b < 10 * MB ? 1 : 0) + ' MB';
-const fullMsg = user => ({ error: `Storage full: ${fmtMB(usedBytes(user))} of ${fmtMB(limitBytes(user))} used. Delete some notes or pictures, or ask the owner for more space.`, full: true });
+const fullMsg = user => ({ error: `Storage full: ${fmtMB(usedBytes(user))} of ${fmtMB(limitBytes(user))} used. Delete some notes or pictures and empty the trash, or ask the owner for more space.`, full: true });
 
 function userDir(kind, user) {
   const d = path.join(DATA, kind, user.toLowerCase());
@@ -418,14 +417,70 @@ app.delete('/api/boards/:id', auth, (req, res) => {
   const id = req.params.id;
   if (!ID_RE.test(id)) return res.status(400).json({ error: 'Bad id' });
   const file = boardFile(req.user, id);
-  // move to a trash folder instead of deleting outright
-  const trash = userDir('boards', req.user + '/.trash');
-  if (fs.existsSync(file)) fs.renameSync(file, path.join(trash, id + '-' + Date.now() + '.json'));
+  // into the trash (restorable for TRASH_DAYS), remembering its folder and dates
+  const idx = loadIndex(req.user), cur = readJSON(file, null);
+  // ?purge=1 erases an empty scratch note outright (the app clears those away on start) instead of trashing it
+  if (cur && req.query.purge === '1' && !(cur.items || []).length) fs.unlinkSync(file);
+  else if (cur) { writeJSON(path.join(trashDir(req.user), id + '-' + Date.now() + '.json'), { ...cur, trashMeta: idx[id] || {} }); fs.unlinkSync(file); }
   try { fs.unlinkSync(thumbFile(req.user, id)); } catch {}
-  const idx = loadIndex(req.user);
   delete idx[id];
   saveIndex(req.user, idx);
   res.json({ ok: true });
+});
+
+// ---------- trash ----------
+// Deleted notes wait in boards/<user>/.trash for TRASH_DAYS, then are erased for good. Deleting from the
+// trash erases the file at once, and pictures no note uses any more are erased too.
+const TRASH_DAYS = 30, TRASH_RE = /^([a-z0-9]{6,40})-(\d{10,15})\.json$/;
+const trashDir = user => userDir('boards', user + '/.trash');
+const trashFiles = user => fs.readdirSync(trashDir(user)).filter(f => TRASH_RE.test(f));
+function purgeImages(user) { // erase this account's pictures that no note (or trashed note) points at
+  const dir = path.join(DATA, 'images', user); let imgs; try { imgs = fs.readdirSync(dir); } catch { return; }
+  const used = new Set(), grab = f => { try { for (const m of fs.readFileSync(f, 'utf8').matchAll(/[a-f0-9]{32}\.(?:png|jpg|webp|gif)/g)) used.add(m[0]); } catch {} };
+  const bd = path.join(DATA, 'boards', user);
+  for (const f of fs.readdirSync(bd)) if (f.endsWith('.json')) grab(path.join(bd, f));
+  for (const f of trashFiles(user)) grab(path.join(trashDir(user), f));
+  const dayAgo = Date.now() - 864e5; // a picture just uploaded may belong to a note that hasn't saved yet
+  for (const f of imgs) if (IMG_RE.test(f) && !used.has(f)) { const p = path.join(dir, f); try { if (fs.statSync(p).mtimeMs < dayAgo) fs.unlinkSync(p); } catch {} }
+}
+function purgeOldTrash() { // every account: erase trash older than TRASH_DAYS
+  let accts; try { accts = fs.readdirSync(path.join(DATA, 'boards')); } catch { return; }
+  const cutoff = Date.now() - TRASH_DAYS * 864e5;
+  for (const u of accts) {
+    if (!users[u]) continue;
+    for (const f of trashFiles(u)) if (+f.match(TRASH_RE)[2] < cutoff) try { fs.unlinkSync(path.join(trashDir(u), f)); } catch {}
+    purgeImages(u);
+  }
+}
+app.get('/api/trash', auth, (req, res) => {
+  res.json(trashFiles(req.user).map(f => {
+    const p = path.join(trashDir(req.user), f), b = readJSON(p, {}), [, , t] = f.match(TRASH_RE);
+    return { tid: f.slice(0, -5), name: b.name || 'Untitled', deletedAt: +t, size: fs.statSync(p).size, purgeAt: +t + TRASH_DAYS * 864e5 };
+  }).sort((a, b) => b.deletedAt - a.deletedAt));
+});
+const trashPath = (req, res) => {
+  const f = req.params.tid + '.json';
+  if (!TRASH_RE.test(f)) { res.status(400).json({ error: 'Bad id' }); return null; }
+  const p = path.join(trashDir(req.user), f);
+  if (!fs.existsSync(p)) { res.status(404).json({ error: 'Not in the trash' }); return null; }
+  return p;
+};
+app.post('/api/trash/:tid/restore', auth, (req, res) => {
+  const p = trashPath(req, res); if (!p) return;
+  const { trashMeta = {}, ...b } = readJSON(p, {}), idx = loadIndex(req.user);
+  if (!ID_RE.test(b.id || '') || idx[b.id] || fs.existsSync(boardFile(req.user, b.id))) b.id = crypto.randomBytes(8).toString('hex');
+  b.updatedAt = Date.now(); writeJSON(boardFile(req.user, b.id), b); fs.unlinkSync(p);
+  idx[b.id] = { name: b.name, created: trashMeta.created || b.updatedAt, updatedAt: b.updatedAt, ...(trashMeta.folder ? { folder: trashMeta.folder } : {}) };
+  saveIndex(req.user, idx);
+  res.json({ ok: true, id: b.id });
+});
+app.delete('/api/trash/:tid', auth, (req, res) => { // erase one for good
+  const p = trashPath(req, res); if (!p) return;
+  fs.unlinkSync(p); purgeImages(req.user); res.json({ ok: true });
+});
+app.delete('/api/trash', auth, (req, res) => { // empty the trash
+  for (const f of trashFiles(req.user)) fs.unlinkSync(path.join(trashDir(req.user), f));
+  purgeImages(req.user); res.json({ ok: true });
 });
 
 // ---------- images ----------
@@ -593,6 +648,17 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+// the owner asked for their old trash to be emptied once (v1.19); after that, trash is kept TRASH_DAYS
+{
+  const mark = path.join(DATA, '.owner-trash-emptied');
+  const owner = ownerName();
+  if (owner && !fs.existsSync(mark)) {
+    try { for (const f of fs.readdirSync(trashDir(owner))) fs.rmSync(path.join(trashDir(owner), f), { recursive: true, force: true }); } catch {}
+    fs.writeFileSync(mark, new Date().toISOString());
+  }
+}
+purgeOldTrash(); setInterval(purgeOldTrash, 6 * 3600e3).unref();
 
 app.listen(PORT, () => {
   console.log(`JasNotes listening on :${PORT} — data in ${DATA}`);

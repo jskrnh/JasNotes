@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.18.0'; // shown in ⋯ → Settings
+const APP_VERSION = '1.19.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -206,7 +206,7 @@ const serverStore = {
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'thumbnail failed');
     return d.thumbAt;
   },
-  del: id => send('DELETE', '/api/boards/' + id),
+  del: (id, purge) => send('DELETE', '/api/boards/' + id + (purge ? '?purge=1' : '')), // purge: only empty notes, erased instead of trashed
   async image(blob) {
     const r = await fetch('/api/images', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
     if (r.status === 401) { location.href = '/login.html'; throw new Error('signed out'); }
@@ -3997,8 +3997,10 @@ const localKey = id => 'jn-unsaved-' + id;
 function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
 function clearLocal(id) { try { localStorage.removeItem(localKey(id)); } catch {} }
 function readLocal(id) { try { return JSON.parse(localStorage.getItem(localKey(id)) || 'null'); } catch { return null; } }
+let exporting = false;
 async function save() {
   clearTimeout(saveTimer);
+  if (exporting) return scheduleSave(2000);
   if (!board || !dirty) return;
   if (saving) { again = true; return; }
   saving = true; dirty = false; setSave('Saving…');
@@ -4104,8 +4106,8 @@ function fmtDate(t) {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
 }
 async function loadBoards() {
-  const [list, folders] = await Promise.all([store.list(), store.folders().catch(() => folderList)]);
-  boardsList = list; folderList = Array.isArray(folders) ? folders : []; renderBoardList();
+  const [list, folders, trash] = await Promise.all([store.list(), store.folders().catch(() => folderList), store.local ? [] : api('/api/trash').catch(() => trashList)]);
+  boardsList = list; folderList = Array.isArray(folders) ? folders : []; trashList = Array.isArray(trash) ? trash : []; renderBoardList();
 }
 function boardMeta(b) {
   const page = b.page && PAGE_SIZES[b.page.size] ? { size: b.page.size, landscape: !!b.page.landscape, count: Math.max(1, b.page.count || 1), ...(Array.isArray(b.page.sizes) && b.page.sizes.length ? { sizes: b.page.sizes } : {}) } : { size: 'infinite' };
@@ -4123,7 +4125,8 @@ function renderBoardList() {
   $('#filesTitle').textContent = q ? `Search: ${$('#boardSearch').value.trim()}` : fv || 'Your notes';
   $('#btnFolderMenu').hidden = !fv;
   $('#fileSort').value = SORTS[prefs.fileSort] ? prefs.fileSort : 'recent';
-  $('#folderGrid').innerHTML = q || fv ? '' : folders.map(f => `<li><button data-folder="${esc(f)}"><span class="ficon">${ICON_FOLDER}</span><span class="ftext"><span class="fname">${esc(f)}</span><span class="fcount">${plural(boardsList.filter(b => b.folder === f).length, 'note')}</span></span></button></li>`).join('');
+  $('#folderGrid').innerHTML = q || fv ? '' : folders.map(f => `<li class="fl-folder" data-drop="${esc(f)}"><button data-folder="${esc(f)}"><span class="ficon">${ICON_FOLDER}</span><span class="ftext"><span class="fname">${esc(f)}</span><span class="fcount">${plural(boardsList.filter(b => b.folder === f).length, 'note')}</span></span></button><button class="ib fmore" data-fmore="${esc(f)}" title="Folder options" aria-label="Options for folder ${esc(f)}">${ICON_DOTS}</button></li>`).join('')
+    + (store.local ? '' : `<li class="fl-trash"><button data-trash><span class="ficon">${ICON_TRASH}</span><span class="ftext"><span class="fname">Trash</span><span class="fcount">${trashList.length ? plural(trashList.length, 'note') : 'Empty'}</span></span></button></li>`);
   const sorter = SORTS[$('#fileSort').value];
   const list = boardsList.filter(b => q ? b.name.toLowerCase().includes(q) || contentHits.has(b.id) : (b.folder || '') === fv).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || sorter(a, b));
   $('#boardList').innerHTML = list.map(b => `<li class="${board && b.id === board.id ? 'on' : ''}" data-id="${b.id}"><button class="bopen"><span class="bthumb" data-thumb="${b.id}">${ICON_BOARD}</span><span class="btext"><span class="bname">${b.pinned ? `<span class="bpin" title="Pinned">${ICON_PIN}</span>` : ''}${esc(b.name)}</span><span class="bdate">${fmtDate(b.updatedAt)}${q && b.folder ? ' · ' + esc(b.folder) : ''}</span>${q && contentHits.has(b.id) ? `<span class="bsnip">${esc(contentHits.get(b.id))}</span>` : ''}</span></button><button class="ib bmore" data-more title="More" aria-label="More options for ${esc(b.name)}">${ICON_DOTS}</button></li>`).join('')
@@ -4166,7 +4169,12 @@ async function togglePin(entry) {
 }
 const ICON_PIN = '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4z"/><path d="M12 14v7"/></svg>';
 $('#fileSort').addEventListener('change', e => { prefs.fileSort = e.target.value; savePrefs(); renderBoardList(); });
-$('#folderGrid').addEventListener('click', e => { const b = e.target.closest('[data-folder]'); if (b) showFolder(b.dataset.folder); });
+$('#folderGrid').addEventListener('click', e => {
+  if (dragJustEnded) return;
+  const m = e.target.closest('[data-fmore]'); if (m) return folderMenu(m, m.dataset.fmore);
+  if (e.target.closest('[data-trash]')) return showTrash();
+  const b = e.target.closest('[data-folder]'); if (b) showFolder(b.dataset.folder);
+});
 $('#crumbs').addEventListener('click', e => { const b = e.target.closest('[data-folder]'); if (b) showFolder(b.dataset.folder); });
 const cleanName = v => String(v || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60);
 async function saveFolders(list) {
@@ -4178,22 +4186,122 @@ $('#btnNewFolder').addEventListener('click', async () => {
   if (!folderNames().includes(name)) await saveFolders(folderList.concat(name));
   showFolder(name);
 });
-$('#btnFolderMenu').addEventListener('click', e => {
-  const f = prefs.folderView; if (!f) return;
-  popMenu(e.currentTarget, [
+$('#btnFolderMenu').addEventListener('click', e => { if (prefs.folderView) folderMenu(e.currentTarget, prefs.folderView); });
+function folderMenu(anchor, f) {
+  const inFolder = prefs.folderView === f;
+  popMenu(anchor, [
     ['Rename folder', async () => {
       const name = cleanName(await promptDialog('Rename folder', f)); if (!name || name === f) return;
       for (const b of boardsList.filter(x => x.folder === f)) { await store.setFolder(b.id, name); b.folder = name; }
-      await saveFolders(folderList.filter(x => x !== f).concat(name)); showFolder(name);
+      await saveFolders(folderList.filter(x => x !== f).concat(name)); if (inFolder) showFolder(name); else renderBoardList();
     }],
     ['Delete folder', async () => {
       const inside = boardsList.filter(x => x.folder === f);
       if (!await confirmDialog(`Delete “${f}”?`, inside.length ? `The ${plural(inside.length, 'note')} inside will move to Your notes. No notes are deleted.` : 'The folder is empty.', 'Delete folder', true)) return;
-      for (const b of inside) { await store.setFolder(b.id, ''); b.folder = ''; }
-      await saveFolders(folderList.filter(x => x !== f)); showFolder('');
+      try { for (const b of inside) { await store.setFolder(b.id, ''); b.folder = ''; } }
+      catch (err) { toast('Couldn’t move the notes out: ' + err.message, 3000); return renderBoardList(); }
+      await saveFolders(folderList.filter(x => x !== f)); showFolder(inFolder ? '' : prefs.folderView);
     }],
   ]);
+}
+
+// ---------- trash ----------
+let trashList = [];
+const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+const ago = t => { const d = Math.floor((Date.now() - t) / 864e5); return d < 1 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+async function showTrash() {
+  try { trashList = await api('/api/trash'); } catch (err) { return toast(err.message); }
+  const row = t => `<li data-tid="${esc(t.tid)}"><span class="tr-text"><b>${esc(t.name)}</b><span class="muted small">Deleted ${ago(t.deletedAt)} · ${fmtMB(t.size)} · gone for good in ${Math.max(1, Math.ceil((t.purgeAt - Date.now()) / 864e5))} days</span></span>`
+    + `<button class="btn small" data-restore>Restore</button><button class="btn small danger" data-erase>Delete</button></li>`;
+  const body = () => trashList.length ? `<ul class="trash-list">${trashList.map(row).join('')}</ul>` : '<p class="muted">The trash is empty.</p>';
+  renderBoardList();
+  openDialog(`<h2>Trash</h2><p class="muted" style="margin:0 0 10px">Deleted notes wait here for 30 days, then they’re erased from the server for good. They count toward your storage.</p>
+    <div id="trashBody">${body()}</div><div class="btns"><button class="btn danger" data-empty${trashList.length ? '' : ' disabled'}>Empty trash</button><button class="btn primary" data-x>Done</button></div>`, (card, close) => {
+    const redraw = () => { card.querySelector('#trashBody').innerHTML = body(); card.querySelector('[data-empty]').disabled = !trashList.length; };
+    card.querySelector('[data-x]').onclick = () => close(null);
+    // there's one dialog box, so a question replaces the Trash; it comes back afterwards
+    card.querySelector('[data-empty]').onclick = async () => {
+      if (await confirmDialog('Empty the trash?', `${plural(trashList.length, 'note')} will be erased from the server for good. This can’t be undone.`, 'Empty trash', true))
+        try { await send('DELETE', '/api/trash'); toast('Trash emptied'); showStorage(); } catch (err) { toast(err.message); }
+      showTrash();
+    };
+    card.querySelector('#trashBody').onclick = async e => {
+      const li = e.target.closest('[data-tid]'); if (!li) return;
+      const t = trashList.find(x => x.tid === li.dataset.tid); if (!t) return;
+      if (e.target.closest('[data-restore]')) {
+        try { await send('POST', `/api/trash/${encodeURIComponent(t.tid)}/restore`); } catch (err) { return toast(err.message); }
+        trashList = trashList.filter(x => x !== t); redraw(); toast(`Restored “${t.name}”`); loadBoards().catch(() => {});
+      } else if (e.target.closest('[data-erase]')) {
+        if (await confirmDialog('Delete for good?', `“${t.name}” will be erased from the server. This can’t be undone.`, 'Delete', true))
+          try { await send('DELETE', `/api/trash/${encodeURIComponent(t.tid)}`); showStorage(); } catch (err) { toast(err.message); }
+        showTrash();
+      }
+    };
+  });
+}
+
+// ---------- drag a note onto a folder (mouse: just drag; touch/pen: press and hold, then drag) ----------
+let drag = null, dragJustEnded = false;
+$('#boardList').addEventListener('pointerdown', e => {
+  const li = e.target.closest('li[data-id]'); if (!li || e.target.closest('[data-more]') || e.button > 0) return;
+  drag = { li, id: li.dataset.id, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false, ghost: null, over: null,
+    hold: e.pointerType === 'mouse' ? 0 : setTimeout(() => startDrag(), 380) };
 });
+function startDrag() {
+  if (!drag || drag.on) return;
+  const zones = $$('#folderGrid [data-drop], #crumbs [data-folder]').length || (prefs.folderView ? 1 : 0);
+  if (!zones) { drag = null; return; } // nowhere to drop
+  drag.on = true;
+  const r = drag.li.getBoundingClientRect(), g = drag.li.cloneNode(true);
+  g.className = 'drag-ghost'; g.style.width = Math.min(170, r.width) + 'px'; g.style.left = (drag.x - Math.min(170, r.width) / 2) + 'px'; g.style.top = (drag.y - 30) + 'px';
+  document.body.appendChild(g); drag.ghost = g; drag.li.classList.add('dragging');
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const far = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8;
+  if (!drag.on) { if (far) { if (drag.hold) { clearTimeout(drag.hold); drag = null; } else startDrag(); } if (!drag || !drag.on) return; }
+  e.preventDefault();
+  drag.ghost.style.left = (e.clientX - drag.ghost.offsetWidth / 2) + 'px'; drag.ghost.style.top = (e.clientY - 30) + 'px';
+  const el = document.elementFromPoint(e.clientX, e.clientY), t = el && el.closest('#folderGrid [data-drop], #crumbs [data-folder]');
+  if (drag.over !== t) { if (drag.over) drag.over.classList.remove('drop-on'); drag.over = t; if (t) t.classList.add('drop-on'); }
+}, { passive: false });
+$('#boardList').addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, { passive: false }); // hold-to-drag: don't scroll
+const endDrag = async e => {
+  if (!drag || (e && e.pointerId !== drag.pid)) return;
+  const d = drag; drag = null; clearTimeout(d.hold);
+  if (!d.on) return;
+  d.ghost.remove(); d.li.classList.remove('dragging'); if (d.over) d.over.classList.remove('drop-on');
+  dragJustEnded = true; setTimeout(() => { dragJustEnded = false; }, 50);
+  const f = d.over ? (d.over.dataset.drop ?? d.over.dataset.folder) : null, entry = boardsList.find(b => b.id === d.id);
+  if (f == null || !entry || (entry.folder || '') === f) return;
+  try { await store.setFolder(entry.id, f); } catch (err) { return toast('Couldn’t move it: ' + err.message, 2500); }
+  entry.folder = f; renderBoardList(); toast(f ? `Moved to ${f}` : 'Moved to Your notes', 1200);
+};
+addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+
+// ---------- export every note into one PDF ----------
+async function exportAllPDF() {
+  if (!boardsList.length) return toast('No notes to export');
+  commitEdit(); if (dirty) await save();
+  const keep = { board, items, layers }, opt = (() => { try { return { size: 'letter', fit: 'width', ...JSON.parse(localStorage.getItem('jn-pdfexport') || '{}') }; } catch { return { size: 'letter', fit: 'width' }; } })();
+  const order = [...boardsList].sort((a, b) => (a.folder || '').localeCompare(b.folder || '') || SORTS[prefs.fileSort || 'recent'](a, b));
+  const pages = []; exporting = true;
+  try {
+    for (let i = 0; i < order.length; i++) {
+      toast(`Making PDF… note ${i + 1} of ${order.length}`, 600000);
+      let b; try { b = await store.get(order[i].id); } catch { continue; }
+      board = boardMeta(b); items = normalize(b.items || []); layers = normLayers(b.layers); index();
+      if (!items.length && !pageGeom()) continue; // nothing on an endless canvas
+      await waitForImages(items);
+      pages.push(...await renderPdfPages(pdfPageSpecs(opt), 200)); // 200 dpi keeps a whole account's PDF a sensible size
+    }
+  } finally { ({ board, items, layers } = keep); index(); exporting = false; requestRender(); }
+  hideToast();
+  if (!pages.length) return toast('Nothing to export yet');
+  download(buildPdf(pages), '.pdf', 'JasNotes – all notes');
+}
+$('#btnExportAll').addEventListener('click', exportAllPDF);
 async function moveToFolder(entry) {
   const folders = folderNames();
   const pick = await openDialog(`<h2>Move “${esc(entry.name)}”</h2>
@@ -4221,9 +4329,10 @@ async function renameNote(entry) {
 }
 async function deleteNote(entry) {
   const id = entry.id;
-  if (!await confirmDialog('Delete note?', store.local ? `“${entry.name}” will be removed from this browser.` : `“${entry.name}” will be removed. (A copy is kept in the server's trash folder.)`, 'Delete', true)) return;
+  if (!await confirmDialog('Delete note?', store.local ? `“${entry.name}” will be removed from this browser.` : `“${entry.name}” will move to the Trash. You can restore it from there for 30 days.`, 'Delete', true)) return;
   await store.del(id);
   boardsList = boardsList.filter(b => b.id !== id); clearLocal(id);
+  if (!store.local) api('/api/trash').then(t => { trashList = t; renderBoardList(); }).catch(() => {});
   if (board && board.id === id) {
     board = null; dirty = false;
     if (boardsList.length) await openBoard(boardsList[0].id); else await newBoard({ name: 'Untitled note' });
@@ -4231,7 +4340,7 @@ async function deleteNote(entry) {
   renderBoardList();
 }
 $('#boardList').addEventListener('click', async e => {
-  const li = e.target.closest('li[data-id]'); if (!li) return;
+  const li = e.target.closest('li[data-id]'); if (!li || dragJustEnded) return;
   const entry = boardsList.find(b => b.id === li.dataset.id); if (!entry) return;
   const more = e.target.closest('[data-more]');
   if (more) return popMenu(more, [['Open', () => openFromFiles(entry.id)], [entry.pinned ? 'Unpin' : 'Pin to top', () => togglePin(entry)], ['Rename', () => renameNote(entry)], ['Move to folder…', () => moveToFolder(entry)], ['-'], ['Delete', () => deleteNote(entry)]]);
@@ -4249,7 +4358,7 @@ async function dropIfUntouched(id) {
   try {
     const b = await store.get(id);
     if ((b.items || []).length) return false;
-    await store.del(id); boardsList = boardsList.filter(x => x.id !== id); return true;
+    await store.del(id, true); boardsList = boardsList.filter(x => x.id !== id); return true;
   } catch { return false; }
 }
 const lastNewChoice = () => { try { return JSON.parse(localStorage.getItem('jn-newboard') || '{}') || {}; } catch { return {}; } };
@@ -4530,8 +4639,8 @@ async function exportPNG() {
   });
   c.toBlob(blob => download(blob, '.png'), 'image/png');
 }
-function download(blob, ext) {
-  const name = (board ? board.name : 'board').replace(/[\\/:*?"<>|]/g, '_') + ext;
+function download(blob, ext, base) {
+  const name = (base || (board ? board.name : 'board')).replace(/[\\/:*?"<>|]/g, '_') + ext;
   if (window.JasAndroid) { // the Android app saves files itself: blob links don't download inside an app
     const r = new FileReader();
     r.onload = () => JasAndroid.saveFile(name, blob.type || 'application/octet-stream', String(r.result).split(',')[1]);
@@ -4591,10 +4700,15 @@ async function exportPDFDialog() {
 async function exportPDF(opt) {
   commitEdit();
   await waitForImages(items);
-  const specs = pdfPageSpecs(opt), pages = [];
   toast('Making PDF…', 60000);
+  const pages = await renderPdfPages(pdfPageSpecs(opt), 300);
+  download(buildPdf(pages), '.pdf');
+  hideToast();
+}
+async function renderPdfPages(specs, dpi) {
+  const pages = [];
   for (const sp of specs) {
-    const scale = Math.min(300 / 72, Math.sqrt(16e6 / (sp.wPt * sp.hPt))); // ~300 dpi, kept under 16 megapixels a page
+    const scale = Math.min(dpi / 72, Math.sqrt(16e6 / (sp.wPt * sp.hPt))); // ~dpi, kept under 16 megapixels a page
     const c = document.createElement('canvas'); c.width = Math.round(sp.wPt * scale); c.height = Math.round(sp.hPt * scale);
     const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
     // draw through the normal renderer, with the camera parked on this page
@@ -4608,8 +4722,7 @@ async function exportPDF(opt) {
     c.width = c.height = 0;
     pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: Math.round(sp.wPt * scale), ph: Math.round(sp.hPt * scale), wPt: sp.wPt, hPt: sp.hPt });
   }
-  download(buildPdf(pages), '.pdf');
-  hideToast();
+  return pages;
 }
 function buildPdf(pages) {
   const enc = new TextEncoder(), parts = [], offs = [];
