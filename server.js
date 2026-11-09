@@ -221,7 +221,7 @@ app.post('/api/password', auth, json, (req, res) => {
 });
 
 // ---------- boards ----------
-const PAPERS = ['auto', 'white', 'ivory', 'gray', 'black'];
+const PAPERS = ['auto', 'white', 'ivory', 'gray', 'black', 'oled'];
 const PAGE_SIZES = ['letter', 'a4', 'a5', 'legal', 'a3', 'tabloid'];
 const BGS = ['dots', 'grid', 'graph', 'iso', 'lines', 'blank', 'margin', 'cornell', 'todo', 'planner', 'daily', 'music'];
 function cleanPage(p, fallback) {

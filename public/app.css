@@ -18,6 +18,13 @@
   color: var(--ink);
   color-scheme: light;
 }
+:root[data-theme="dark"][data-oled] { /* OLED black: true black, for OLED phone screens */
+  --paper: #000000;
+  --panel: #0b0b0c;
+  --line: #222327;
+  --accent-soft: #18203e;
+  --shadow: 0 0 0 1px #1d1e22;
+}
 :root[data-theme="dark"] {
   --paper: #18191c;
   --ink: #e7e6e3;
@@ -369,3 +376,11 @@ body.dock-bottom #pagePanel { bottom: calc(var(--tb) + 28px + var(--safe-b)); }
 
 /* Shapes tool tabs */
 #subbar .row.tabs .chip { flex: 1; justify-content: center; }
+
+/* fold the tool / selection options down to one button */
+#subbar .sb-fold { align-self: flex-end; order: -1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 24px; margin: -4px -4px -2px 0; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+#subbar .sb-fold:hover { background: var(--paper); color: var(--ink); }
+#subbar .sb-fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#subbar.folded { padding: 4px; }
+#subbar.folded .sb-fold { margin: 0; height: 32px; padding: 0 10px 0 8px; color: var(--ink); }
+body.dock-top #subbar .sb-fold, body.dock-bottom #subbar .sb-fold { align-self: center; margin: 0; }

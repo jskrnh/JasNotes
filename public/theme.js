@@ -2,10 +2,11 @@
 (function () {
   var t = 'auto';
   try { t = (JSON.parse(localStorage.getItem('jn-prefs') || '{}').theme) || 'auto'; } catch (e) {}
-  var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  var dark = t === 'dark' || t === 'oled' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  if (t === 'oled') document.documentElement.dataset.oled = '';
   var m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = dark ? '#18191c' : '#f6f5f1';
+  if (m) m.content = t === 'oled' ? '#000000' : dark ? '#18191c' : '#f6f5f1';
   // First visit to the app itself: show the welcome page once.
   try {
     var app = location.pathname === '/' || location.pathname === '/index.html';

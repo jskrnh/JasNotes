@@ -12,7 +12,7 @@ let W = innerWidth, H = innerHeight, dpr = 1;
 const FONT = 'ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const font = (fs, bold) => `${bold ? '600 ' : ''}${fs}px ${FONT}`;
 const LH = 1.3;
-const PAPER_LIGHT = '#fbfaf7', PAPER_DARK = '#18191c';
+const PAPER_LIGHT = '#fbfaf7', PAPER_DARK = '#18191c', PAPER_OLED = '#000000';
 const ACCENT = '#3157d5';
 const INK = ['#1f2328', '#5c6370', '#d1342f', '#e8590c', '#2f9e44', '#1c7ed6', '#7048e8', '#c2255c'];
 const HL = ['#ffd43b', '#8ce99a', '#74c0fc', '#faa2c1', '#ffa94d'];
@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.13.0'; // shown in ⋯ → Settings
+const APP_VERSION = '1.14.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -85,10 +85,10 @@ function savePrefs() { try { localStorage.setItem('jn-prefs', JSON.stringify(pre
 // `uiDark` = app chrome theme. `dark` = the current paper is dark, so stored ink colours are shown lightened.
 let dark = false, uiDark = false, paperOverride = null;
 let fading = [], fadeWriting = false, fadeT = 0; // disappearing ink
-const PAPERS = { white: '#ffffff', ivory: '#faf5e6', gray: '#e6e7ea', black: '#17181b' };
-const PAPER_NAMES = [['auto', 'Auto'], ['white', 'White'], ['ivory', 'Ivory'], ['gray', 'Gray'], ['black', 'Black']];
+const PAPERS = { white: '#ffffff', ivory: '#faf5e6', gray: '#e6e7ea', black: '#17181b', oled: '#000000' };
+const PAPER_NAMES = [['auto', 'Auto'], ['white', 'White'], ['ivory', 'Ivory'], ['gray', 'Gray'], ['black', 'Black'], ['oled', 'OLED']];
 const PAGE_SIZES = { letter: [612, 792, 'Letter'], a4: [595, 842, 'A4'], a5: [420, 595, 'A5'], legal: [612, 1008, 'Legal'], a3: [842, 1191, 'A3'], tabloid: [792, 1224, 'Tabloid'] };
-const paperIsDark = (p, ui) => p === 'black' || ((!p || p === 'auto') && ui);
+const paperIsDark = (p, ui) => p === 'black' || p === 'oled' || ((!p || p === 'auto') && ui);
 const DARK_MAP = {
   '#1f2328': '#e7e6e3', '#5c6370': '#a7abb3', '#ffffff': '#26282c', '#fff': '#26282c', '#f1f3f5': '#31343a',
   '#fff3bf': '#4b4322', '#d3f9d8': '#21402a', '#d0ebff': '#1e3a52', '#e5dbff': '#362b56', '#ffe3e3': '#512b2b',
@@ -98,21 +98,26 @@ const tc = c => (dark && typeof c === 'string' && DARK_MAP[c.toLowerCase()]) || 
 function paper() {
   if (paperOverride) return paperOverride;
   const p = board && board.paper;
-  return p && PAPERS[p] ? PAPERS[p] : (uiDark ? PAPER_DARK : PAPER_LIGHT);
+  return p && PAPERS[p] ? PAPERS[p] : (uiDark ? (prefs.theme === 'oled' ? PAPER_OLED : PAPER_DARK) : PAPER_LIGHT);
 }
 function updateInk() { dark = paperIsDark(board && board.paper, uiDark); updateDots(); requestRender(); }
 // Run `fn` drawing as it should look when exported (auto paper exports as white).
 function asExported(fn) {
   const p = board && board.paper, was = dark;
-  dark = p === 'black'; paperOverride = p && PAPERS[p] ? PAPERS[p] : '#ffffff';
+  dark = p === 'black' || p === 'oled'; paperOverride = p && PAPERS[p] ? PAPERS[p] : '#ffffff';
   try { return fn(paperOverride); } finally { dark = was; paperOverride = null; }
 }
 const darkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
 function applyTheme() {
-  uiDark = prefs.theme === 'dark' || (prefs.theme === 'auto' && !!(darkMQ && darkMQ.matches));
+  const oled = prefs.theme === 'oled';
+  uiDark = oled || prefs.theme === 'dark' || (prefs.theme === 'auto' && !!(darkMQ && darkMQ.matches));
   document.documentElement.dataset.theme = uiDark ? 'dark' : 'light';
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = uiDark ? '#18191c' : '#f6f5f1';
-  if (window.JasAndroid) try { JasAndroid.setDark(uiDark); } catch {} // the Android app matches its status bar
+  if (oled) document.documentElement.dataset.oled = ''; else delete document.documentElement.dataset.oled;
+  const bar = oled ? '#000000' : uiDark ? '#18191c' : '#f6f5f1';
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = bar;
+  if (window.JasAndroid) { // the Android app matches its status bar (setBars is in app 1.0.9+)
+    try { if (JasAndroid.setBars) JasAndroid.setBars(uiDark, bar); else JasAndroid.setDark(uiDark); } catch {}
+  }
   if (board) syncMenu();
   updateInk();
 }
@@ -2711,7 +2716,10 @@ function updateHover(e) {
 cv.addEventListener('wheel', e => {
   e.preventDefault();
   const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1;
-  if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * k * 0.01));
+  if (e.ctrlKey || e.metaKey) { // a mouse-wheel notch (about 100) zooms ~12%; small trackpad-pinch steps stay smooth
+    const d = e.deltaY * k, step = Math.abs(d) > 30 ? Math.sign(d) * Math.min(12, Math.abs(d) * 0.12) : d;
+    zoomAt(e.clientX, e.clientY, Math.exp(-step * 0.01));
+  }
   else {
     let dx = e.deltaX * k, dy = e.deltaY * k;
     if (e.shiftKey && !dx) { dx = dy; dy = 0; }
@@ -2945,13 +2953,13 @@ async function importPDF(file) {
       const page = await doc.getPage(i);
       const vp1 = page.getViewport({ scale: 1 });
       if (x === null) x = all ? all.x + all.w + 120 : viewCenter().x - vp1.width / 2;
-      const scale = Math.min(2, 2400 / Math.max(vp1.width, vp1.height));
+      const scale = Math.min(3, 3300 / Math.max(vp1.width, vp1.height)); // sharp enough to print at ~300 dpi
       const vp = page.getViewport({ scale });
       const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
       const cx = c.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: cx, viewport: vp }).promise;
       page.cleanup();
-      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
       c.width = c.height = 0;
       const url = await uploadBlob(blob);
       const it = { id: uid(), type: 'image', x: rd(x), y: rd(y), w: rd(vp1.width), h: rd(vp1.height), src: url, locked: 1, pdf: name, page: i };
@@ -3441,8 +3449,16 @@ function updateSubbar() {
       if (selection.size) h = selectionProps(); break;
   }
   if (optsTucked && !((tool === 'select' || tool === 'lasso') && selection.size)) h = '';
-  sb.innerHTML = h; sb.hidden = !h;
+  const folded = !!h && (kbdUp() ? !kbdUnfold : !!prefs.subFold);
+  sb.classList.toggle('folded', folded);
+  sb.innerHTML = h && `<button class="sb-fold" data-fold aria-expanded="${!folded}" title="${folded ? 'Show options' : 'Hide options'}" aria-label="${folded ? 'Show options' : 'Hide options'}"><svg viewBox="0 0 24 24"><path d="${folded ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${folded ? '<span>Options</span>' : ''}</button>` + (folded ? '' : h);
+  sb.hidden = !h;
 }
+// The options panel can fold down to one small button. While you type with the on-screen keyboard up,
+// it folds itself so it doesn't cover the text; tap Options to open it anyway.
+let kbdUnfold = false;
+const kbdUp = () => !!(editing && window.visualViewport && visualViewport.height < innerHeight * 0.78);
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (!kbdUp()) kbdUnfold = false; updateSubbar(); });
 // Touching the page tucks the tool options (and an expanded toolbar) away; tapping the tool brings them back.
 let optsTucked = false;
 cv.addEventListener('pointerdown', () => {
@@ -3613,6 +3629,11 @@ $('#cpFav').addEventListener('click', () => {
 
 $('#subbar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if ('fold' in b.dataset) {
+    const folded = $('#subbar').classList.contains('folded');
+    if (kbdUp()) kbdUnfold = folded; else { prefs.subFold = !folded; savePrefs(); }
+    return updateSubbar();
+  }
   if ('paledit' in b.dataset) { editingPal = b.dataset.paledit || null; return updateSubbar(); }
   if (b.dataset.palreset) { const g = b.dataset.palreset; prefs.palettes = Object.assign({}, prefs.palettes); delete prefs.palettes[g]; savePrefs(); return updateSubbar(); }
   if (b.dataset.paladd) return openColorPicker(b, { kind: 'pal', g: b.dataset.paladd, idx: -1 });
@@ -4248,7 +4269,7 @@ function syncMenu() {
 }
 $('#startupSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.startup = b.dataset.s; savePrefs(); syncMenu(); });
 $('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
-$('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
+$('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; if (b.dataset.theme === 'dark' || b.dataset.theme === 'oled') prefs.darkKind = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
 $('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); });
 $('#penTimeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penTimeout = +b.dataset.sec; savePrefs(); syncMenu(); });
 $('#paperSeg').addEventListener('click', e => {
@@ -4265,7 +4286,7 @@ $('#orientSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !board || board.page.size === 'infinite') return;
   board.page.landscape = b.dataset.o === '1'; syncMenu(); markDirty(); requestRender();
 });
-$('#btnTheme').addEventListener('click', () => { prefs.theme = uiDark ? 'light' : 'dark'; savePrefs(); applyTheme(); syncMenu(); });
+$('#btnTheme').addEventListener('click', () => { prefs.theme = uiDark ? 'light' : (prefs.darkKind || 'dark'); savePrefs(); applyTheme(); syncMenu(); }); // remembers Dark or OLED
 $('#snapGrid').addEventListener('change', e => { prefs.snap = e.target.checked; savePrefs(); });
 $('#shapeSnapChk').addEventListener('change', e => { prefs.shapeSnap = e.target.checked; savePrefs(); });
 $('#patSel').addEventListener('change', e => { if (!board) return; board.bg = e.target.value; syncMenu(); markDirty(); requestRender(); });
@@ -4376,11 +4397,12 @@ async function exportPDFDialog() {
 async function exportPDF(opt) {
   commitEdit();
   await waitForImages(items);
-  const specs = pdfPageSpecs(opt), scale = 2, pages = [];
+  const specs = pdfPageSpecs(opt), pages = [];
   toast('Making PDF…', 60000);
   for (const sp of specs) {
+    const scale = Math.min(300 / 72, Math.sqrt(16e6 / (sp.wPt * sp.hPt))); // ~300 dpi, kept under 16 megapixels a page
     const c = document.createElement('canvas'); c.width = Math.round(sp.wPt * scale); c.height = Math.round(sp.hPt * scale);
-    const x = c.getContext('2d');
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
     // draw through the normal renderer, with the camera parked on this page
     withView({ W: sp.wPt, H: sp.hPt, dpr: scale, x: sp.camX, y: sp.camY, z: sp.z }, () => asExported(bgColor => {
       x.setTransform(scale, 0, 0, scale, 0, 0); x.fillStyle = bgColor; x.fillRect(0, 0, W, H);
@@ -4388,8 +4410,9 @@ async function exportPDF(opt) {
       setWorld(x);
       for (const it of drawOrder()) if (inter(bbox(it), sp.rect)) drawItemOp(x, it);
     }));
-    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
-    pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: c.width, ph: c.height, wPt: sp.wPt, hPt: sp.hPt });
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.95));
+    c.width = c.height = 0;
+    pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), pw: Math.round(sp.wPt * scale), ph: Math.round(sp.hPt * scale), wPt: sp.wPt, hPt: sp.hPt });
   }
   download(buildPdf(pages), '.pdf');
   hideToast();

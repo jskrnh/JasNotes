@@ -3,6 +3,17 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.14.0 — 8 November 2026
+
+### New
+- **OLED black.** ⋯ → View → Theme → **OLED** makes the app, and notes on Auto paper, true black, like xnotes. That saves battery on OLED screens. There's also an **OLED** paper colour for individual notes (⋯ → Page & paper). The moon button remembers whether you use Dark or OLED.
+- **Fold the options.** The panel of tool and selection options has a small ⌄ button at the top that folds it down to a single **Options** button; tap it to open the panel again. It stays folded until you open it. While you type with the phone's keyboard up, the panel folds itself so it doesn't cover your text.
+
+### Fixed
+- **Scroll-zoom jumps.** A small Ctrl/⌘ + mouse-wheel scroll could jump from 50% to 1200%. Each wheel notch now zooms about 12%, and trackpad pinch zoom stays smooth.
+- **Blurry PDF export.** Pages are now drawn at about 300 dpi instead of 144, with higher-quality image scaling and JPEG compression. Newly imported PDFs are also stored sharper, so they print well; PDFs you imported before keep their old resolution.
+- **Android app (version 1.0.9 or later):** the status bar turns true black with the OLED theme. Install the new `jasnotes.apk` from the **jasNotes for Android** release to get this.
+
 ## v1.13.0 — 7 November 2026
 
 ### New

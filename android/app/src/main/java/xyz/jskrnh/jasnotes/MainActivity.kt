@@ -116,8 +116,8 @@ class MainActivity : Activity() {
 
     /** Match the bars to the page: light icons on the dark theme, dark icons on the light one. */
     @Suppress("DEPRECATION")
-    private fun applyBars(dark: Boolean) {
-        val bg = getColor(if (dark) R.color.bg_dark else R.color.bg)
+    private fun applyBars(dark: Boolean, color: Int? = null) {
+        val bg = color ?: getColor(if (dark) R.color.bg_dark else R.color.bg)
         root.setBackgroundColor(bg)
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -265,6 +265,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setDark(dark: Boolean) = runOnUiThread { applyBars(dark) }
+
+        /** The page's bar colour too (pure black for the OLED theme). */
+        @JavascriptInterface
+        fun setBars(dark: Boolean, hex: String) {
+            val color = try { android.graphics.Color.parseColor(hex) } catch (_: IllegalArgumentException) { null }
+            runOnUiThread { applyBars(dark, color) }
+        }
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
