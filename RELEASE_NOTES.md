@@ -3,6 +3,17 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.15.0 — 9 November 2026
+
+### New
+- **Pages can be different sizes.** One notebook can now hold portrait, landscape and different paper sizes together. To change one page, open **Pages**, tap the page's **⋯** and choose **Page size…**. Only that page changes, and what's on it stays put.
+- **Imported PDF pages keep their own size.** A landscape slide or a different-size PDF page now gets a page of exactly that size and fills it edge to edge, with no empty margins or squashed pages. This applies to imports from now on; pages you imported earlier stay as they are.
+
+### Improved
+- **Export to PDF** gives each page its own size, matching the notebook.
+- **Notebook size or orientation changes** (⋯ → Page & paper) now move what's on each page along with that page. Before, your writing stayed where it was while the pages moved underneath it. Pages with their own size, such as PDF pages, keep that size.
+- Copying, pasting and deleting a page keep each page's size, and the page sorter shows each page in its real shape.
+
 ## v1.14.3 — 9 November 2026
 
 ### Changed

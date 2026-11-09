@@ -227,7 +227,13 @@ const BGS = ['dots', 'grid', 'graph', 'iso', 'lines', 'blank', 'margin', 'cornel
 function cleanPage(p, fallback) {
   if (!p || typeof p !== 'object') return fallback || { size: 'infinite' };
   if (!PAGE_SIZES.includes(p.size)) return { size: 'infinite' };
-  return { size: p.size, landscape: !!p.landscape, count: Math.max(1, Math.min(500, parseInt(p.count, 10) || 1)) };
+  const count = Math.max(1, Math.min(500, parseInt(p.count, 10) || 1)), out = { size: p.size, landscape: !!p.landscape, count };
+  if (Array.isArray(p.sizes)) { // per-page sizes: null or [w, h] in points
+    const sizes = p.sizes.slice(0, count).map(z => Array.isArray(z) && z.length === 2 && z.every(n => Number.isFinite(n) && n >= 100 && n <= 5000) ? [Math.round(z[0]), Math.round(z[1])] : null);
+    while (sizes.length && !sizes[sizes.length - 1]) sizes.pop();
+    if (sizes.length) out.sizes = sizes;
+  }
+  return out;
 }
 function indexFile(user) { return path.join(userDir('boards', user), 'index.json'); }
 function loadIndex(user) { return readJSON(indexFile(user), {}); }

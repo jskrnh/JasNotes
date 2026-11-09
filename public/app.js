@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.14.3'; // shown in ⋯ → Settings
+const APP_VERSION = '1.15.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -832,9 +832,40 @@ function pageGeom() {
   if (!pg || !PAGE_SIZES[pg.size]) return null;
   let [w, h] = PAGE_SIZES[pg.size];
   if (pg.landscape) [w, h] = [h, w];
-  return { w, h, gap: 40, count: Math.max(1, pg.count || 1) };
+  // each page may have its own size (pg.sizes[i] = [w, h], e.g. an imported PDF page); pages are centred on the notebook width
+  const count = Math.max(1, pg.count || 1), sizes = Array.isArray(pg.sizes) ? pg.sizes : [], rects = [];
+  let y = 0;
+  for (let i = 0; i < count; i++) {
+    const sz = sizes[i], pw = sz ? sz[0] : w, ph = sz ? sz[1] : h;
+    rects.push({ x: Math.round((w - pw) / 2), y, w: pw, h: ph }); y += ph + 40;
+  }
+  return { w, h, gap: 40, count, rects, end: y };
 }
-const pageRect = (i, G) => ({ x: 0, y: i * (G.h + G.gap), w: G.w, h: G.h });
+const pageRect = (i, G) => i < G.count ? G.rects[Math.max(0, i)] : { x: 0, y: G.end + (i - G.count) * (G.h + G.gap), w: G.w, h: G.h };
+// page index at world y, not clamped (past the last page counts on in notebook-size pages); the gap after a page belongs to it
+function pageIdx(G, y) {
+  if (y < 0) return Math.floor(y / (G.h + G.gap));
+  if (y >= G.end) return G.count + Math.floor((y - G.end) / (G.h + G.gap));
+  let lo = 0, hi = G.count - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (G.rects[m].y <= y) lo = m; else hi = m - 1; }
+  return lo;
+}
+const sizesOf = () => (board.page.sizes = Array.isArray(board.page.sizes) ? board.page.sizes : []);
+const tidySizes = () => { const a = sizesOf(); a.length = Math.min(a.length, board.page.count || 1); while (a.length && !a[a.length - 1]) a.pop(); if (!a.length) delete board.page.sizes; };
+// move everything with its page after the page layout changed (same page count)
+function relayout(oldG, newG) {
+  for (const it of items) {
+    const p = itemPage(it, oldG); if (p < 0 || p >= oldG.count || p >= newG.count) continue;
+    const a = oldG.rects[p], b = newG.rects[p], dx = b.x - a.x, dy = b.y - a.y;
+    if (dx || dy) translateFrom(it, clone(it), dx, dy);
+  }
+}
+function setPageSize(i, sz) { // sz = [w, h] or null for the notebook size
+  const oldG = pageGeom(); if (!oldG) return;
+  commitEdit(); pushUndo();
+  sizesOf()[i] = sz; tidySizes();
+  relayout(oldG, pageGeom()); pagesChanged();
+}
 function addPageBtn() { // screen rect of the "+ Add page" button under the last page
   const G = pageGeom(); if (!G) return null;
   const r = pageRect(G.count - 1, G), a = toScreen(r.x + r.w / 2, r.y + r.h);
@@ -846,7 +877,7 @@ const TEMPLATES = { margin: 'Ruled with margin', cornell: 'Cornell notes', todo:
 const PATTERN_NAMES = { lines: 'Lined', margin: 'Ruled with margin', cornell: 'Cornell notes', todo: 'To-do list', planner: 'Weekly planner', daily: 'Daily planner', music: 'Music staff', dots: 'Dots', grid: 'Grid', graph: 'Graph paper', iso: 'Isometric', blank: 'Blank' };
 const FREE_PATTERNS = ['dots', 'grid', 'graph', 'iso', 'lines', 'blank']; // infinite canvas
 function drawTemplate(c, R, bg) {
-  const G = pageGeom(), z = cam.z, PW = G.w, PH = G.h, X = u => R.x + u * z, Y = v => R.y + v * z;
+  const z = cam.z, PW = R.w / z, PH = R.h / z, X = u => R.x + u * z, Y = v => R.y + v * z;
   const ln = dark ? '#2b3644' : '#d6e0ec', hv = dark ? '#3d4757' : '#aebdd0', red = dark ? '#6b3434' : '#efb3ae', lab = dark ? '#6b6f76' : '#9aa0a6';
   const hl = (v, u0 = 0, u1 = PW, col = ln, lw = 1) => { const y = Math.round(Y(v)) + 0.5; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(X(u0), y); c.lineTo(X(u1), y); c.stroke(); };
   const vl = (u, v0, v1, col = ln, lw = 1) => { const x = Math.round(X(u)) + 0.5; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x, Y(v0)); c.lineTo(x, Y(v1)); c.stroke(); };
@@ -980,13 +1011,13 @@ function addPage() {
   board.page.count = Math.min(500, (board.page.count || 1) + 1);
   markDirty(); requestRender(); syncMenu();
 }
-const pageOf = (G, y) => clamp(Math.floor(y / (G.h + G.gap)), 0, G.count - 1);
+const pageOf = (G, y) => clamp(pageIdx(G, y), 0, G.count - 1);
 // ---------- pages & page sorter (like Samsung Notes) ----------
 // A thing belongs to the page its centre sits on (the gap is split between neighbours).
-const itemPage = (it, G) => { const b = bbox(it); return Math.floor((b.y + b.h / 2 + G.gap / 2) / (G.h + G.gap)); };
+const itemPage = (it, G) => { const b = bbox(it); return pageIdx(G, b.y + b.h / 2 + G.gap / 2); };
 const pageIds = (i, G) => new Set(items.filter(it => itemPage(it, G) === i).map(it => it.id));
-function shiftPages(from, k, G) { // move everything on pages >= from by k pages
-  for (const it of items) if (itemPage(it, G) >= from) translateFrom(it, clone(it), 0, k * (G.h + G.gap));
+function shiftPages(from, dy, G) { // move everything on pages >= from down by dy
+  for (const it of items) if (itemPage(it, G) >= from) translateFrom(it, clone(it), 0, dy);
 }
 function dropItems(del) { // arrows that pointed at deleted things keep their end where it was
   for (const it of items) {
@@ -1000,11 +1031,11 @@ function dropItems(del) { // arrows that pointed at deleted things keep their en
 function pagesChanged() { changed(); syncMenu(); renderPages(); }
 function insertPage(at) {
   const G = pageGeom(); if (!G || G.count >= 500) return;
-  commitEdit(); pushUndo(); shiftPages(at, 1, G); board.page.count++; pagesChanged();
+  commitEdit(); pushUndo(); shiftPages(at, G.h + G.gap, G); if (board.page.sizes) board.page.sizes.splice(at, 0, null); board.page.count++; tidySizes(); pagesChanged();
 }
 function deletePage(i) {
   const G = pageGeom(); if (!G || G.count < 2) return;
-  commitEdit(); pushUndo(); dropItems(pageIds(i, G)); shiftPages(i + 1, -1, G); board.page.count--; pagesChanged();
+  commitEdit(); pushUndo(); dropItems(pageIds(i, G)); shiftPages(i + 1, -(G.rects[i].h + G.gap), G); if (board.page.sizes) board.page.sizes.splice(i, 1); board.page.count--; tidySizes(); pagesChanged();
 }
 function erasePage(i) {
   const G = pageGeom(), del = pageIds(i, G); if (!del.size) return false;
@@ -1013,7 +1044,7 @@ function erasePage(i) {
 let pageClip = null; // a copied page: its things, relative to the page top
 function copyPage(i) {
   const G = pageGeom(), src = items.filter(it => itemPage(it, G) === i), ids = new Set(src.map(it => it.id));
-  pageClip = { y0: pageRect(i, G).y, items: src.map(it => {
+  pageClip = { x0: G.rects[i].x, y0: G.rects[i].y, size: (board.page.sizes || [])[i] || null, items: src.map(it => {
     const c = clone(it);
     if (c.type === 'line') { // arrows to things on other pages keep their end where it was
       const P = linePts(it);
@@ -1025,27 +1056,30 @@ function copyPage(i) {
 }
 function pastePage(at) {
   const G = pageGeom(); if (!G || !pageClip || G.count >= 500) return;
-  commitEdit(); pushUndo(); shiftPages(at, 1, G); board.page.count++;
-  const dy = pageRect(at, G).y - pageClip.y0, map = new Map(), gmap = new Map();
+  commitEdit(); pushUndo();
+  shiftPages(at, (pageClip.size ? pageClip.size[1] : G.h) + G.gap, G);
+  if (pageClip.size || board.page.sizes) sizesOf().splice(at, 0, pageClip.size);
+  board.page.count++; tidySizes();
+  const r = pageRect(at, pageGeom()), dx = r.x - (pageClip.x0 || 0), dy = r.y - pageClip.y0, map = new Map(), gmap = new Map();
   const out = pageClip.items.map(o => {
     const c = clone(o), nid = uid(); map.set(c.id, nid); c.id = nid;
     if (c.grp) { if (!gmap.has(c.grp)) gmap.set(c.grp, uid()); c.grp = gmap.get(c.grp); }
     return c;
   });
   for (const c of out) if (c.type === 'line') for (const k of ['a', 'b']) if (c[k].id) c[k] = { id: map.get(c[k].id) };
-  for (const c of out) translateFrom(c, clone(c), 0, dy);
+  for (const c of out) translateFrom(c, clone(c), dx, dy);
   items.push(...out); index(); pagesChanged();
 }
 // draw page i into a canvas cw CSS pixels wide (the page's own paper colour, like an export)
 function pageCanvas(i, G, cw, d) {
-  const z = cw / G.w, ch = Math.round(G.h * z), r = pageRect(i, G), c = document.createElement('canvas');
+  const r = pageRect(i, G), z = cw / r.w, ch = Math.round(r.h * z), c = document.createElement('canvas');
   c.width = Math.round(cw * d); c.height = Math.round(ch * d);
   withView({ W: cw, H: ch, dpr: d, x: r.x, y: r.y, z }, () => asExported(() => paintScene(c.getContext('2d'))));
   return c;
 }
 async function pagePNG(i) {
   const G = pageGeom(); await waitForImages(items);
-  pageCanvas(i, G, G.w, 2).toBlob(b => download(b, ` - page ${i + 1}.png`), 'image/png');
+  pageCanvas(i, G, G.rects[i].w, 2).toBlob(b => download(b, ` - page ${i + 1}.png`), 'image/png');
 }
 function goPage(i) { // fit the page width, top of the page just under the top bar
   const G = pageGeom(), r = pageRect(i, G);
@@ -1097,6 +1131,7 @@ $('#pageGrid').addEventListener('click', e => {
       ['-'],
       ...(n > 1 ? [['Delete', () => { deletePage(i); toast('Page deleted — Undo brings it back', 1600); }]] : []),
       ['Erase page', () => toast(erasePage(i) ? 'Page erased — Undo brings it back' : 'This page is already empty', 1600)],
+      ['Page size…', () => pageSizeDialog(i)],
       ['Save as image', () => pagePNG(i)],
     ]);
     return;
@@ -1104,6 +1139,28 @@ $('#pageGrid').addEventListener('click', e => {
   if (e.target.closest('[data-add]')) return insertPage(pageGeom().count);
   if (go) { goPage(+go.dataset.go); closePages(); }
 });
+// one page's own size (the rest of the notebook keeps its size)
+function pageSizeDialog(i) {
+  const G = pageGeom(); if (!G) return;
+  const cur = (board.page.sizes || [])[i], r = G.rects[i];
+  let key = '', land = r.w > r.h;
+  if (cur) for (const k in PAGE_SIZES) { const [w, h] = PAGE_SIZES[k]; if ((w === r.w && h === r.h) || (h === r.w && w === r.h)) key = k; }
+  const custom = cur && !key;
+  const opts = `<option value="">Same as notebook (${PAGE_SIZES[board.page.size][2]})</option>` + (custom ? `<option value="keep" selected>Keep (${r.w} × ${r.h} pt, from PDF)</option>` : '') +
+    Object.entries(PAGE_SIZES).map(([k, v]) => `<option value="${k}"${k === key ? ' selected' : ''}>${v[2]}</option>`).join('');
+  openDialog(`<h2>Page ${i + 1} size</h2><p class="muted" style="margin:0 0 10px">Only this page changes. Things on it stay put.</p><select id="psSel" class="select" style="width:100%">${opts}</select><div class="seg" id="psOr" style="margin-top:10px"><button data-o="0">Portrait</button><button data-o="1">Landscape</button></div><div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Apply</button></div>`, (card, close) => {
+    const sel = card.querySelector('#psSel'), seg = card.querySelector('#psOr');
+    const sync = () => { seg.hidden = !sel.value || sel.value === 'keep'; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.o === +land)); };
+    sel.onchange = sync; seg.onclick = e => { const b = e.target.closest('button'); if (b) { land = b.dataset.o === '1'; sync(); } }; sync();
+    card.querySelector('[data-x]').onclick = () => close(null);
+    card.querySelector('[data-ok]').onclick = () => {
+      const v = sel.value; close(null); if (v === 'keep') return;
+      let sz = null;
+      if (v) { let [w, h] = PAGE_SIZES[v]; if (land) [w, h] = [h, w]; sz = [w, h]; }
+      setPageSize(i, sz);
+    };
+  });
+}
 $('#pagesBack').addEventListener('click', closePages);
 $('#pagesBtn').addEventListener('click', openPages);
 // Shrink (never enlarge) everything to fit the page width, starting at the top of page 1.
@@ -1115,7 +1172,7 @@ function fitContentToPages() {
   commitEdit(); pushUndo();
   const orig = items.map(it => [it, clone(it), bbox(it)]);
   for (const [it, o, ob] of orig) scaleFrom(it, o, ob, B, N, false);
-  board.page.count = Math.max(board.page.count, Math.min(500, Math.ceil((N.y + N.h + m) / (G.h + G.gap))));
+  board.page.count = Math.max(board.page.count, Math.min(500, pageIdx(G, N.y + N.h + m) + 1));
   changed(); syncMenu(); fitAll();
   toast(k < 1 ? `Scaled to ${Math.round(k * 100)}% to fit the page width` : 'Moved onto the page', 2200);
 }
@@ -1390,7 +1447,7 @@ function fitAll() {
   const list = selection.size ? selItems() : items;
   const G = pageGeom();
   if (!list.length && G) { // fit the first page's width
-    cam.z = clamp(Math.min((W - 80) / G.w, 1.6), ZMIN, ZMAX); cam.x = G.w / 2 - W / 2 / cam.z; cam.y = -70 / cam.z; return camChanged();
+    const r = G.rects[0]; cam.z = clamp(Math.min((W - 80) / r.w, 1.6), ZMIN, ZMAX); cam.x = r.x + r.w / 2 - W / 2 / cam.z; cam.y = -70 / cam.z; return camChanged();
   }
   if (!list.length) { cam.z = 1; cam.x = -W / 2; cam.y = -H / 2; return camChanged(); }
   const B = unionBBox(list), pad = 80;
@@ -2540,7 +2597,7 @@ function zoomNewLine() {
 }
 function zoomAdvance(f) {
   const G = pageGeom();
-  const limit = G ? pageRect(pageOf(G, zb.y), G).x + G.w - 20 : Math.max(zb.lineX + zb.w * 3, toWorld(W - 30, 0).x);
+  const limit = G ? (r => r.x + r.w - 20)(pageRect(pageOf(G, zb.y), G)) : Math.max(zb.lineX + zb.w * 3, toWorld(W - 30, 0).x);
   zb.x = rd(zb.x + zb.w * f);
   if (zb.x + zb.w * 0.78 > limit) zoomNewLine(); else ensureZoomVisible();
 }
@@ -2945,7 +3002,7 @@ async function importPDF(file) {
   const G = pageGeom();
   // page boards: start on the first page after the last one with something on it, adding pages as needed
   let firstPage = 0;
-  if (G) for (const it of items) { const b = bbox(it); firstPage = Math.max(firstPage, pageOf({ ...G, count: 1e6 }, b.y + b.h / 2) + 1); }
+  if (G) for (const it of items) { const b = bbox(it); firstPage = Math.max(firstPage, pageIdx(G, b.y + b.h / 2) + 1); }
   let x = null, y = all ? all.y : toWorld(0, 100).y, done = 0;
   pushUndo();
   try {
@@ -2963,13 +3020,14 @@ async function importPDF(file) {
       c.width = c.height = 0;
       const url = await uploadBlob(blob);
       const it = { id: uid(), type: 'image', x: rd(x), y: rd(y), w: rd(vp1.width), h: rd(vp1.height), src: url, locked: 1, pdf: name, page: i };
-      if (G) { // scale the PDF page to fit the board's page size
-        const r = pageRect(firstPage + i - 1, G), k = Math.min(G.w / vp1.width, G.h / vp1.height);
-        it.w = rd(vp1.width * k); it.h = rd(vp1.height * k); it.x = rd(r.x + (G.w - it.w) / 2); it.y = rd(r.y + (G.h - it.h) / 2);
-        board.page.count = Math.min(500, Math.max(board.page.count, firstPage + i));
+      if (G && firstPage + i <= 500) { // the page takes the PDF page's own size and orientation
+        const at = firstPage + i - 1, pw = clamp(Math.round(vp1.width), 100, 5000), ph = clamp(Math.round(vp1.height), 100, 5000);
+        board.page.count = Math.max(board.page.count, at + 1);
+        sizesOf()[at] = [pw, ph]; tidySizes(); // kept even if the notebook size changes later
+        const r = pageRect(at, pageGeom()); it.x = r.x; it.y = r.y; it.w = r.w; it.h = r.h;
       }
       items.unshift(it); byId.set(it.id, it);
-      if (i === 1 && G) { cam.z = clamp(Math.min((W - 80) / G.w, 1.6), ZMIN, ZMAX); cam.x = G.w / 2 - W / 2 / cam.z; cam.y = pageRect(firstPage, G).y - 70 / cam.z; camChanged(); }
+      if (i === 1 && G) { const r = pageRect(firstPage, pageGeom()); cam.z = clamp(Math.min((W - 80) / r.w, 1.6), ZMIN, ZMAX); cam.x = r.x + r.w / 2 - W / 2 / cam.z; cam.y = r.y - 70 / cam.z; camChanged(); }
       else if (i === 1) { // bring the first page into view, fitted to the screen width
         cam.z = clamp(Math.min((W - 120) / it.w, 1.5), ZMIN, ZMAX);
         cam.x = it.x + it.w / 2 - W / 2 / cam.z; cam.y = it.y - 90 / cam.z; camChanged();
@@ -3949,7 +4007,7 @@ async function loadBoards() {
   boardsList = list; folderList = Array.isArray(folders) ? folders : []; renderBoardList();
 }
 function boardMeta(b) {
-  const page = b.page && PAGE_SIZES[b.page.size] ? { size: b.page.size, landscape: !!b.page.landscape, count: Math.max(1, b.page.count || 1) } : { size: 'infinite' };
+  const page = b.page && PAGE_SIZES[b.page.size] ? { size: b.page.size, landscape: !!b.page.landscape, count: Math.max(1, b.page.count || 1), ...(Array.isArray(b.page.sizes) && b.page.sizes.length ? { sizes: b.page.sizes } : {}) } : { size: 'infinite' };
   return { id: b.id, name: b.name, bg: b.bg || 'dots', paper: PAPERS[b.paper] ? b.paper : 'auto', page, version: b.version };
 }
 // ---------- files page: folders + notes ----------
@@ -4279,12 +4337,17 @@ $('#paperSeg').addEventListener('click', e => {
 $('#pageSel').addEventListener('change', e => {
   if (!board) return;
   const size = e.target.value;
-  board.page = size === 'infinite' ? { size } : { size, landscape: !!board.page.landscape, count: board.page.count || 1 };
+  const oldG = pageGeom(), sizes = board.page.sizes;
+  if (oldG && size !== 'infinite') pushUndo();
+  board.page = size === 'infinite' ? { size } : { size, landscape: !!board.page.landscape, count: board.page.count || 1, ...(sizes ? { sizes } : {}) };
+  const G = pageGeom(); if (oldG && G) { relayout(oldG, G); index(); }
   syncMenu(); markDirty(); fitAll();
 });
 $('#orientSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !board || board.page.size === 'infinite') return;
-  board.page.landscape = b.dataset.o === '1'; syncMenu(); markDirty(); requestRender();
+  const land = b.dataset.o === '1'; if (land === !!board.page.landscape) return;
+  const oldG = pageGeom(); pushUndo(); board.page.landscape = land; relayout(oldG, pageGeom()); index();
+  syncMenu(); markDirty(); requestRender();
 });
 $('#btnTheme').addEventListener('click', () => { prefs.theme = uiDark ? 'light' : (prefs.darkKind || 'dark'); savePrefs(); applyTheme(); syncMenu(); }); // remembers Dark or OLED
 $('#snapGrid').addEventListener('change', e => { prefs.snap = e.target.checked; savePrefs(); });
@@ -4358,7 +4421,7 @@ function waitForImages(list) {
 // paper size: either fitted to the page width (as many pages as needed) or onto one page.
 function pdfPageSpecs(opt) {
   const G = pageGeom();
-  if (G) return Array.from({ length: G.count }, (_, i) => { const r = pageRect(i, G); return { wPt: G.w, hPt: G.h, z: 1, camX: r.x, camY: r.y, rect: r }; });
+  if (G) return Array.from({ length: G.count }, (_, i) => { const r = pageRect(i, G); return { wPt: r.w, hPt: r.h, z: 1, camX: r.x, camY: r.y, rect: r }; });
   let [w, h] = PAGE_SIZES[opt.size]; if (opt.landscape) [w, h] = [h, w];
   const B = unionBBox(items), m = 36;
   const spec = (k, camX, camY) => ({ wPt: w, hPt: h, z: k, camX, camY, rect: { x: camX, y: camY, w: w / k, h: h / k } });

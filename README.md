@@ -13,7 +13,8 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank, plus page templates: ruled with margin, Cornell notes, to-do list, weekly planner and music staff.
 - **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), thickness slider, any colour from the built-in spectrum picker (same on every device), and editable favourite colours for ink, highlighter, fills and sticky notes.
 - **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
-- **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported.
+- **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported. On page boards each imported page keeps the PDF's own size and orientation.
+- **Mixed page sizes** — one notebook can hold pages of different sizes (Pages → ⋯ → Page size…); export to PDF keeps each page's size.
 - **Dark mode** — moon button, or Auto to follow your device. Notes on Auto paper follow it.
 - **Highlighter, eraser (whole stroke or partial) and lasso select.** Selections rotate and scale as one block with a Samsung Notes-style handle.
 - **Movable toolbar** — drag its grip to any edge: horizontal along the top or bottom, vertical on the left or right, centred on that side. On small screens extra tools sit behind an expand button.
@@ -26,7 +27,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Paper** — dots, grid, graph, isometric, lined or blank; on pages also ruled-with-margin, Cornell notes, to-do, weekly and daily planners and music staff. Page thumbnails can sit beside the page.
 - **Notes page** — pin notes to the top; search finds note names and the typed text inside notes.
 - **Tables** — insert any size, or paste cells straight from Excel, Google Sheets or a web page. Tab / Enter move between cells.
-- **Pictures** — insert, paste or drag in; rotate (free rotation handle on any selection) and crop. Large phone photos are shrunk before upload; on page boards pictures and PDFs are scaled to fit the page.
+- **Pictures** — insert, paste or drag in; rotate (free rotation handle on any selection) and crop. Large phone photos are shrunk before upload; on page boards pictures are scaled to fit the page.
 - **Login** — passwords hashed with bcrypt, HTTP-only session cookies, login limits per IP and per username, "Sign out everywhere", no public sign-up by default. Your login is stored only in the data folder on your server — never in the GitHub repo or the Docker image.
 - **Your storage** — every board and picture lives in one folder on your server.
 - Undo/redo, copy/paste between boards, export to PNG (and PDF for page boards), autosave with offline retry, conflict handling when two devices edit the same board.
