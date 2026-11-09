@@ -70,10 +70,7 @@ class MainActivity : Activity() {
             userAgentString = "$userAgentString jasNotesAndroid/${BuildConfig.VERSION_NAME}"
             if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = false // the site has its own dark mode
         }
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            setAcceptThirdPartyCookies(web, true)
-        }
+        CookieManager.getInstance().setAcceptCookie(true) // the site's own login cookie; no third-party cookies needed
         web.addJavascriptInterface(Bridge(), "JasAndroid")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {

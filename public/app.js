@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.15.0'; // shown in ⋯ → Settings
+const APP_VERSION = '1.15.1'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -1019,13 +1019,14 @@ const pageIds = (i, G) => new Set(items.filter(it => itemPage(it, G) === i).map(
 function shiftPages(from, dy, G) { // move everything on pages >= from down by dy
   for (const it of items) if (itemPage(it, G) >= from) translateFrom(it, clone(it), 0, dy);
 }
-function dropItems(del) { // arrows that pointed at deleted things keep their end where it was
-  for (const it of items) {
-    if (del.has(it.id) || it.type !== 'line') continue;
-    const P = linePts(it);
-    if (it.a.id && del.has(it.a.id)) it.a = { x: rd(P[0].x), y: rd(P[0].y) };
-    if (it.b.id && del.has(it.b.id)) it.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
-  }
+// an arrow end stuck to something that's gone (deleted, or not copied) keeps its spot
+function freeEnds(dst, it, gone) {
+  const P = linePts(it);
+  if (it.a.id && gone(it.a.id)) dst.a = { x: rd(P[0].x), y: rd(P[0].y) };
+  if (it.b.id && gone(it.b.id)) dst.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
+}
+function dropItems(del) {
+  for (const it of items) if (!del.has(it.id) && it.type === 'line') freeEnds(it, it, id => del.has(id));
   items = items.filter(it => !del.has(it.id)); index(); selection.clear();
 }
 function pagesChanged() { changed(); syncMenu(); renderPages(); }
@@ -1046,11 +1047,7 @@ function copyPage(i) {
   const G = pageGeom(), src = items.filter(it => itemPage(it, G) === i), ids = new Set(src.map(it => it.id));
   pageClip = { x0: G.rects[i].x, y0: G.rects[i].y, size: (board.page.sizes || [])[i] || null, items: src.map(it => {
     const c = clone(it);
-    if (c.type === 'line') { // arrows to things on other pages keep their end where it was
-      const P = linePts(it);
-      if (c.a.id && !ids.has(c.a.id)) c.a = { x: rd(P[0].x), y: rd(P[0].y) };
-      if (c.b.id && !ids.has(c.b.id)) c.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
-    }
+    if (c.type === 'line') freeEnds(c, it, id => !ids.has(id)); // arrows to things on other pages
     return c;
   }) };
 }
@@ -1913,12 +1910,13 @@ function eraserTouches(it, a, b, rad) {
   } finally { mctx.restore(); }
   return false;
 }
+const sweepBox = (a, b, rad) => ({ x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad });
 function eraseGesture(e, map = evWorld, zs = cam.z) {
   let pushed = false, last = map(e);
   // Partial mode: cut away only the ink under the eraser; what's left becomes separate strokes.
   const erasePartial = (a, b) => {
     const rad = prefs.eraserSize / 2 / zs;
-    const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
+    const box = sweepBox(a, b, rad);
     let any = false; const out = [];
     for (const it of items) {
       if (it.type !== 'stroke' || it.locked || !inter(strokeGeom(it).bb, box)) { out.push(it); continue; }
@@ -1934,7 +1932,7 @@ function eraseGesture(e, map = evWorld, zs = cam.z) {
   };
   const eraseObjects = (a, b) => { // shapes and connectors go as a whole when the eraser touches them
     const rad = prefs.eraserSize / 2 / zs, del = new Set();
-    const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
+    const box = sweepBox(a, b, rad);
     for (const it of items) {
       if ((it.type !== 'shape' && it.type !== 'line') || it.locked || !visible(it) || !inter(bbox(it), box)) continue;
       if (eraserTouches(it, a, b, rad)) del.add(it.id);
@@ -1945,7 +1943,7 @@ function eraseGesture(e, map = evWorld, zs = cam.z) {
     eraseObjects(a, b);
     if (prefs.eraserMode === 'partial') return erasePartial(a, b);
     const rad = prefs.eraserSize / 2 / zs;
-    const box = { x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad };
+    const box = sweepBox(a, b, rad);
     const hit = new Set();
     for (const it of items) {
       if (it.type !== 'stroke') continue;
@@ -3055,11 +3053,7 @@ function copyData() {
   const ids = new Set(sel.map(i => i.id));
   const out = sel.map(it => {
     const c = clone(it);
-    if (c.type === 'line') {
-      const P = linePts(it);
-      if (c.a.id && !ids.has(c.a.id)) c.a = { x: rd(P[0].x), y: rd(P[0].y) };
-      if (c.b.id && !ids.has(c.b.id)) c.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
-    }
+    if (c.type === 'line') freeEnds(c, it, id => !ids.has(id));
     return c;
   });
   const human = sel.map(i => i.type === 'table' ? i.cells.map(r => r.join('\t')).join('\n') : (i.text || '')).filter(Boolean).join('\n\n') || '[JasNotes items]';
@@ -3898,7 +3892,7 @@ function setSave(text, err) { const s = $('#saveState'); s.textContent = text; s
 function scheduleSave(ms = 900) { clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); }
 function markDirty() { if (!board) return; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
 const localKey = id => 'jn-unsaved-' + id;
-function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, items, layers })); } catch {} }
+function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
 function clearLocal(id) { try { localStorage.removeItem(localKey(id)); } catch {} }
 function readLocal(id) { try { return JSON.parse(localStorage.getItem(localKey(id)) || 'null'); } catch { return null; } }
 async function save() {
@@ -4214,13 +4208,14 @@ async function openBoard(id, skipFlush) {
   items = normalize(b.items || []); layers = normLayers(b.layers); index();
   selection.clear(); undoStack.length = 0; redoStack.length = 0; updateUndo(); dirty = false;
   const local = store.local ? null : readLocal(b.id);
+  const useLocal = () => { // pages, paper and pattern come back too (older copies have only items and layers)
+    board = boardMeta({ ...b, bg: local.bg || b.bg, paper: local.paper || b.paper, page: local.page || b.page }); updateInk();
+    items = normalize(local.items); if (local.layers) layers = normLayers(local.layers); index(); dirty = true; scheduleSave(300);
+  };
   if (local && Array.isArray(local.items)) {
-    if (local.baseVersion === b.version) {
-      items = normalize(local.items); if (local.layers) layers = normLayers(local.layers); index(); dirty = true; scheduleSave(300);
-      toast('Restored changes that hadn’t synced yet');
-    } else if (await confirmDialog('Unsynced changes found', 'This device has edits that never reached the server, but the note has changed since. Keep this device’s version (overwrites the server copy)?', 'Keep this device’s', false)) {
-      items = normalize(local.items); if (local.layers) layers = normLayers(local.layers); index(); dirty = true; forceNext = true; scheduleSave(300);
-    } else clearLocal(b.id);
+    if (local.baseVersion === b.version) { useLocal(); toast('Restored changes that hadn’t synced yet'); }
+    else if (await confirmDialog('Unsynced changes found', 'This device has edits that never reached the server, but the note has changed since. Keep this device’s version (overwrites the server copy)?', 'Keep this device’s', false)) { useLocal(); forceNext = true; }
+    else clearLocal(b.id);
   }
   let c = null; try { c = JSON.parse(localStorage.getItem('jn-cam-' + id) || 'null'); } catch {}
   if (c && isFinite(c.z)) Object.assign(cam, c);

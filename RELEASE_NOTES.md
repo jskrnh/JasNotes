@@ -3,6 +3,15 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.15.1 — 9 November 2026
+
+### Fixed
+- **Unsynced changes now come back complete.** When a note couldn't reach the server (offline, or the tab closed mid-save), JasNotes keeps a copy on the device and restores it the next time you open the note. That copy kept your ink but not the page layout: added pages, page sizes, paper and pattern were lost. They're now saved and restored too.
+
+### Under the hood
+- A code review tidied up repeated code in the eraser and in arrow handling for copy, paste and delete. Nothing changes in how they work.
+- **Android app:** stopped accepting third-party cookies, which the app never needed. This comes with a new APK build.
+
 ## v1.15.0 — 9 November 2026
 
 ### New
