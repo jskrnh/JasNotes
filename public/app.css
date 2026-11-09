@@ -397,3 +397,12 @@ body.dock-top #subbar .sb-top, body.dock-bottom #subbar .sb-top { max-width: non
 body.dock-top #subbar .sb-quick, body.dock-bottom #subbar .sb-quick { order: 0; flex-basis: auto; }
 body.dock-top #subbar .sb-more, body.dock-bottom #subbar .sb-more { order: 3; margin-left: 2px; }
 body.dock-top #subbar .sb-rest, body.dock-bottom #subbar .sb-rest { flex-basis: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; }
+
+/* storage + accounts */
+#whoami.warn { color: #b3261e; }
+.acc-wrap { max-height: 50vh; overflow: auto; margin: 0 -4px; }
+table.acc { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.acc th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 4px; border-bottom: 1px solid var(--line); }
+table.acc td { padding: 6px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.acc .num { text-align: right; }
+table.acc .acc-lim { width: 90px; padding: 4px 6px; }

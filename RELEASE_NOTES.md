@@ -3,6 +3,16 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.18.0 — 9 November 2026
+
+### New
+- **Storage limits per account.** New accounts get **50 MB** for their notes and pictures. Notes in the trash don't count. When an account is full, its notes stay on that device and save once there's room again. Changes that make a note smaller, such as deleting, always save.
+- **Accounts page for the owner.** In **Files → Accounts** you can see every username, how much storage it uses and its limit. Change a limit and it saves right away; leave it empty for no limit. Only the owner account (the first one created) can see this page.
+- **Your storage at a glance.** The bottom of the Files page now shows how much you've used, for example "Signed in as jas · 12 MB of 50 MB used". It turns red when you're over 90%.
+
+### Notes
+- Your owner account and any accounts created before this update have no limit. You can set one on the Accounts page.
+
 ## v1.17.0 — 9 November 2026
 
 ### New

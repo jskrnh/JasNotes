@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.17.0'; // shown in ⋯ → Settings
+const APP_VERSION = '1.18.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -4012,6 +4012,11 @@ async function save() {
   } catch (err) {
     if (b === board) dirty = true;
     if (err.status === 409) { setSave('Conflict', true); resolveConflict(b); }
+    else if (err.status === 413) { // over the account's storage limit: keep the work on this device, try again later
+      setSave('Storage full', true); if (b === board) writeLocal(b);
+      if (!storageWarned) { storageWarned = true; toast(err.message, 8000); }
+      scheduleSave(60000);
+    }
     else if (err.status !== 401) { setSave(store.local ? 'Couldn’t save — retrying' : 'Offline — will retry', true); if (b === board && !store.local) writeLocal(b); scheduleSave(5000); }
   } finally {
     saving = false;
@@ -4359,7 +4364,7 @@ addEventListener('popstate', () => {
   if (!want && !$('#files').hidden) { pushedFiles = false; $('#files').hidden = true; closePopMenu(); }
   else if (want && $('#files').hidden) openDrawer();
 });
-$('#btnMenu').addEventListener('click', () => { openDrawer(); loadBoards().catch(() => {}); });
+$('#btnMenu').addEventListener('click', () => { openDrawer(); loadBoards().catch(() => {}); if (account) showStorage(); });
 $('#btnCloseDrawer').addEventListener('click', closeDrawer);
 async function goSignIn() { commitEdit(); if (dirty) await save(); location.href = '/login.html'; }
 $('#btnSignIn').addEventListener('click', goSignIn);
@@ -4377,6 +4382,34 @@ $('#btnLogoutAll').addEventListener('click', async () => {
   location.replace('/');
 });
 $('#btnBackup').addEventListener('click', showBackups);
+
+// ---------- storage limits ----------
+let storageWarned = false;
+const fmtMB = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
+async function showStorage() { // "Signed in as x · 12 MB of 50 MB used" in the Files footer; Accounts for the owner
+  try {
+    const s = await api('/api/storage');
+    $('#whoami').textContent = `Signed in as ${account} · ${fmtMB(s.used)}${s.limit ? ` of ${fmtMB(s.limit)}` : ''} used`;
+    $('#whoami').classList.toggle('warn', !!s.limit && s.used > s.limit * 0.9);
+    $('#btnAccounts').hidden = !s.admin;
+    if (s.limit && s.used < s.limit) storageWarned = false;
+  } catch {}
+}
+async function showAccounts() { // owner: every account, what it uses, and its limit
+  let list; try { list = await api('/api/admin/users'); } catch (err) { return toast(err.message); }
+  const row = u => `<tr><td>${esc(u.name)}${u.owner ? ' <span class="muted small">(owner)</span>' : ''}</td><td class="num">${fmtMB(u.used)}</td>`
+    + `<td><input class="input acc-lim" type="number" min="1" step="1" inputmode="numeric" data-user="${esc(u.user)}" value="${u.limitMB || ''}" placeholder="No limit" aria-label="Storage limit for ${esc(u.name)} in MB"> MB</td></tr>`;
+  openDialog(`<h2>Accounts</h2><p class="muted" style="margin:0 0 10px">New accounts get 50 MB. Change a limit and it saves right away; leave it empty for no limit.</p>`
+    + `<div class="acc-wrap"><table class="acc"><thead><tr><th>Account</th><th class="num">Used</th><th>Limit</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
+    + `<div class="btns"><button class="btn primary" data-x>Done</button></div>`, (card, close) => {
+    card.querySelector('[data-x]').onclick = () => close(null);
+    card.querySelectorAll('.acc-lim').forEach(inp => inp.onchange = async () => {
+      try { const r = await send('PATCH', '/api/admin/users/' + encodeURIComponent(inp.dataset.user), { limitMB: inp.value === '' ? null : +inp.value }); inp.value = r.limitMB || ''; toast('Saved'); showStorage(); }
+      catch (err) { toast(err.message); }
+    });
+  });
+}
+$('#btnAccounts').addEventListener('click', showAccounts);
 $('#btnPassword').addEventListener('click', () => {
   openDialog(`<h2>Change password</h2><input id="pw0" type="password" placeholder="Current password" autocomplete="current-password"><input id="pw1" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="pw2" type="password" placeholder="Repeat new password" autocomplete="new-password"><p id="pwErr" class="err"></p><p class="muted small" style="margin:0">Other devices will be signed out.</p><div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Change</button></div>`, (card, close) => {
     card.querySelector('[data-x]').onclick = () => close(null);
@@ -4674,6 +4707,7 @@ async function init() {
   store = account ? serverStore : browserStore;
   document.body.classList.toggle('guest', !account);
   $('#whoami').textContent = account ? 'Signed in as ' + account : 'Not signed in — notes are saved in this browser only.';
+  if (account) showStorage();
   if (account) await offerMove();
   try { await loadBoards(); } catch (err) {
     if (store.local) { toast('This browser is blocking storage (private mode?) — notes won’t be kept', 5000); }

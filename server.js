@@ -51,6 +51,28 @@ const USER_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
 const ID_RE = /^[a-z0-9]{6,40}$/;
 const IMG_RE = /^[a-f0-9]{32}\.(png|jpg|webp|gif)$/;
 
+// ---------- storage limits ----------
+// New accounts get DEFAULT_LIMIT_MB; the owner (first account) and accounts made before limits have none.
+// The owner can change any account's limit (Files → Accounts). Notes in the trash don't count.
+const DEFAULT_LIMIT_MB = 50, MB = 1024 * 1024;
+function dirSize(d) {
+  let n = 0;
+  let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return 0; }
+  for (const e of ents) {
+    if (e.name === '.trash') continue;
+    const f = path.join(d, e.name);
+    if (e.isDirectory()) n += dirSize(f); else try { n += fs.statSync(f).size; } catch {}
+  }
+  return n;
+}
+// ponytail: walks the account's folders on each write; fine for thousands of files, cache it if accounts get huge
+const usedBytes = user => dirSize(path.join(DATA, 'boards', user)) + dirSize(path.join(DATA, 'images', user));
+const limitBytes = user => { const l = users[user] && users[user].limitMB; return l ? l * MB : 0; };
+// adding `extra` bytes would go over the limit? (saves that make things smaller always go through)
+function overLimit(user, extra) { const lim = limitBytes(user); return !!lim && extra > 0 && usedBytes(user) + extra > lim; }
+const fmtMB = b => (b / MB).toFixed(b < 10 * MB ? 1 : 0) + ' MB';
+const fullMsg = user => ({ error: `Storage full: ${fmtMB(usedBytes(user))} of ${fmtMB(limitBytes(user))} used. Delete some notes or pictures, or ask the owner for more space.`, full: true });
+
 function userDir(kind, user) {
   const d = path.join(DATA, kind, user.toLowerCase());
   fs.mkdirSync(d, { recursive: true });
@@ -146,7 +168,8 @@ function createUser(req, res, { username, password }) {
     return res.status(400).json({ error: 'Password must be at least 8 characters' });
   const key = username.toLowerCase();
   if (users[key]) return res.status(409).json({ error: 'That username is taken' });
-  users[key] = { name: username, hash: bcrypt.hashSync(password, 12), created: Date.now() };
+  const first = !Object.keys(users).length; // the owner has no limit
+  users[key] = { name: username, hash: bcrypt.hashSync(password, 12), created: Date.now(), ...(first ? {} : { limitMB: DEFAULT_LIMIT_MB }) };
   saveUsers();
   setSession(req, res, key);
   res.json({ ok: true, user: key });
@@ -251,6 +274,7 @@ app.get('/api/boards', auth, (req, res) => {
 });
 
 app.post('/api/boards', auth, json, (req, res) => {
+  if (overLimit(req.user, 1024)) return res.status(413).json(fullMsg(req.user));
   const name = String((req.body && req.body.name) || 'Untitled').slice(0, 120);
   const id = crypto.randomBytes(8).toString('hex');
   const now = Date.now();
@@ -306,6 +330,7 @@ app.put('/api/boards/:id', auth, json, (req, res) => {
     version: cur.version + 1,
     updatedAt: now,
   };
+  if (overLimit(req.user, Buffer.byteLength(JSON.stringify(next)) - fs.statSync(file).size)) return res.status(413).json(fullMsg(req.user));
   writeJSON(file, next);
   const idx = loadIndex(req.user);
   idx[id] = { ...(idx[id] || { created: now }), name: next.name, updatedAt: now };
@@ -412,7 +437,10 @@ app.post('/api/images', auth,
     if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a PNG, JPEG, WebP or GIF' });
     const name = crypto.createHash('md5').update(req.body).digest('hex') + '.' + ext;
     const file = path.join(userDir('images', req.user), name);
-    if (!fs.existsSync(file)) fs.writeFileSync(file, req.body, { mode: 0o600 });
+    if (!fs.existsSync(file)) {
+      if (overLimit(req.user, req.body.length)) return res.status(413).json(fullMsg(req.user));
+      fs.writeFileSync(file, req.body, { mode: 0o600 });
+    }
     res.json({ url: '/api/images/' + name });
   });
 
@@ -523,6 +551,25 @@ setTimeout(backupCheck, 2 * 60e3).unref();
 setInterval(backupCheck, 30 * 60e3).unref();
 // the owner is the first account created
 const ownerName = () => (Object.entries(users).sort((a, b) => a[1].created - b[1].created)[0] || [])[0];
+
+// storage: your own use, and (owner only) every account's use and limit
+app.get('/api/storage', auth, (req, res) => res.json({ used: usedBytes(req.user), limit: limitBytes(req.user), admin: req.user === ownerName() }));
+const ownerOnly = (req, res, next) => req.user === ownerName() ? next() : res.status(403).json({ error: 'Only the owner account can do that' });
+app.get('/api/admin/users', auth, ownerOnly, (req, res) => {
+  const owner = ownerName();
+  res.json(Object.entries(users).sort((a, b) => a[1].created - b[1].created)
+    .map(([k, u]) => ({ user: k, name: u.name, created: u.created, used: usedBytes(k), limitMB: u.limitMB || 0, owner: k === owner })));
+});
+app.patch('/api/admin/users/:user', auth, ownerOnly, json, (req, res) => {
+  const k = String(req.params.user).toLowerCase(), u = users[k];
+  if (!u) return res.status(404).json({ error: 'No such account' });
+  const v = req.body && req.body.limitMB;
+  if (v === null || v === 0 || v === '') delete u.limitMB; // no limit
+  else if (Number.isFinite(+v) && +v >= 1 && +v <= 1e6) u.limitMB = Math.round(+v);
+  else return res.status(400).json({ error: 'Limit: 1 to 1,000,000 MB, or empty for no limit' });
+  saveUsers();
+  res.json({ ok: true, limitMB: u.limitMB || 0 });
+});
 app.get('/api/backup', auth, (req, res) => {
   const { lastOk, lastFile, lastSize, lastParts, lastFiles, lastError, lastTry } = backupState;
   res.json({ configured: backupConfigured(), repo: backupConfigured() ? BK.repo : '', day: BK.day, owner: req.user === ownerName(), running: backupRunning, lastOk, lastFile, lastSize, lastParts, lastFiles, lastError, lastTry });
