@@ -1,4 +1,5 @@
 @font-face { font-family: "Instrument Sans"; font-style: normal; font-display: swap; font-weight: 400 700; src: url(/fonts/instrument-sans.woff2) format("woff2"); }
+@font-face { font-family: "Caveat"; font-style: normal; font-display: swap; font-weight: 400 700; src: url(/fonts/caveat.woff2) format("woff2"); }
 @font-face { font-family: "Fraunces"; font-style: normal; font-display: swap; font-weight: 300 900; src: url(/fonts/fraunces.woff2) format("woff2"); }
 :root {
   --paper: #f6f5f1;
@@ -377,10 +378,22 @@ body.dock-bottom #pagePanel { bottom: calc(var(--tb) + 28px + var(--safe-b)); }
 /* Shapes tool tabs */
 #subbar .row.tabs .chip { flex: 1; justify-content: center; }
 
-/* fold the tool / selection options down to one button */
-#subbar .sb-fold { align-self: flex-end; order: -1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 24px; margin: -4px -4px -2px 0; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
-#subbar .sb-fold:hover { background: var(--paper); color: var(--ink); }
-#subbar .sb-fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#subbar.folded { padding: 4px; }
-#subbar.folded .sb-fold { margin: 0; height: 32px; padding: 0 10px 0 8px; color: var(--ink); }
-body.dock-top #subbar .sb-fold, body.dock-bottom #subbar .sb-fold { align-self: center; margin: 0; }
+/* compact options: tool name, 4 recent colours, size; the rest behind the chevron */
+#subbar { padding: 6px 8px; gap: 5px; }
+#subbar .sb-top { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; max-width: 184px; }
+#subbar .sb-name { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); white-space: nowrap; }
+#subbar .sb-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; order: 2; flex-basis: 100%; }
+#subbar .sb-more { order: 1; margin-left: auto; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+#subbar .sb-more:hover { background: var(--paper); color: var(--ink); }
+#subbar .sb-more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#subbar .sb-rest { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--line); padding-top: 6px; }
+#subbar .grp { display: inline-flex; align-items: center; gap: 4px; }
+#subbar .sw { width: 22px; height: 22px; }
+#subbar .sz { width: 28px; height: 28px; }
+#subbar .chip { padding: 3px 7px; font-size: 12px; }
+#subbar .chip.num { min-width: 30px; justify-content: center; }
+#subbar .fontsel { width: auto; padding: 3px 6px; font-size: 12px; }
+body.dock-top #subbar .sb-top, body.dock-bottom #subbar .sb-top { max-width: none; }
+body.dock-top #subbar .sb-quick, body.dock-bottom #subbar .sb-quick { order: 0; flex-basis: auto; }
+body.dock-top #subbar .sb-more, body.dock-bottom #subbar .sb-more { order: 3; margin-left: 2px; }
+body.dock-top #subbar .sb-rest, body.dock-bottom #subbar .sb-rest { flex-basis: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; }

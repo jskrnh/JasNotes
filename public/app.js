@@ -10,7 +10,7 @@ let W = innerWidth, H = innerHeight, dpr = 1;
 
 // ---------- constants ----------
 const FONT = 'ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-const font = (fs, bold) => `${bold ? '600 ' : ''}${fs}px ${FONT}`;
+const font = (fs, bold, ff) => `${bold ? '600 ' : ''}${fs}px ${(ff && FAMS[ff]) || FONT}`; // ff: a text box's font (FAMS key)
 const LH = 1.3;
 const PAPER_LIGHT = '#fbfaf7', PAPER_DARK = '#18191c', PAPER_OLED = '#000000';
 const ACCENT = '#3157d5';
@@ -24,8 +24,9 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.15.1'; // shown in ⋯ → Settings
+const APP_VERSION = '1.16.0'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
+const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
   ['decision', 'Decision', '<path d="M19 2 36 13 19 24 2 13z"/>'],
@@ -276,11 +277,11 @@ function stepFs(v, d) {
 
 // ---------- text wrapping ----------
 const wrapCache = new Map();
-function wrapLines(text, maxW, fs, bold) {
+function wrapLines(text, maxW, fs, bold, ff) {
   text = String(text ?? '');
-  const key = fs + '|' + (bold ? 1 : 0) + '|' + Math.round(maxW) + '|' + text;
+  const key = fs + '|' + (bold ? 1 : 0) + '|' + (ff || '') + '|' + Math.round(maxW) + '|' + text;
   const hit = wrapCache.get(key); if (hit) return hit;
-  mctx.font = font(fs, bold);
+  mctx.font = font(fs, bold, ff);
   const out = [];
   for (const para of text.split('\n')) {
     if (maxW <= 0 || mctx.measureText(para).width <= maxW) { out.push(para); continue; }
@@ -301,7 +302,7 @@ function wrapLines(text, maxW, fs, bold) {
   wrapCache.set(key, out);
   return out;
 }
-function maxLineW(lines, fs, bold) { mctx.font = font(fs, bold); let m = 0; for (const l of lines) m = Math.max(m, mctx.measureText(l).width); return m; }
+function maxLineW(lines, fs, bold, ff) { mctx.font = font(fs, bold, ff); let m = 0; for (const l of lines) m = Math.max(m, mctx.measureText(l).width); return m; }
 
 // ---------- geometry per item type ----------
 // ---------- markdown in text boxes ----------
@@ -309,7 +310,15 @@ function maxLineW(lines, fs, bold) { mctx.font = font(fs, bold); let m = 0; for 
 // > quotes, **bold**, *italic*, `code` and ~~strike~~. While you type, the raw text shows.
 const MD_HINT = /(^|\n)\s*(#{1,3}\s|[-*+]\s|\d+[.)]\s|>)|\*\*|__|~~|`|(^|[\s(])\*[^*\s]|(^|[\s(])_[^_\s]/;
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-const mdFont = (r, fs, bold) => `${r.i ? 'italic ' : ''}${r.b || bold ? '600 ' : ''}${fs}px ${r.code ? MONO : FONT}`;
+// fonts for text boxes, shapes, tables and connector labels (served from /fonts, so they work offline)
+const FAMS = { sans: FONT, serif: '"Fraunces", Georgia, serif', mono: MONO, hand: '"Caveat", "Segoe Print", "Comic Sans MS", cursive' };
+const FONT_NAMES = [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono'], ['hand', 'Handwriting']];
+const mdFont = (r, fs, bold, ff) => `${r.i ? 'italic ' : ''}${r.b || bold ? '600 ' : ''}${fs}px ${r.code ? MONO : (ff && FAMS[ff]) || FONT}`;
+// the canvas measures text, so re-measure once a font file arrives
+if (document.fonts) {
+  document.fonts.addEventListener('loadingdone', () => { wrapCache.clear(); mdCache.clear(); requestRender(); if (editing) layoutEditor(); });
+  for (const f of ['Caveat', 'Fraunces']) document.fonts.load(`16px "${f}"`).catch(() => {});
+}
 function mdInline(text) {
   const out = [], re = /\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*\s][^*]*?)\*|(?<!\w)_([^_\s][^_]*?)_(?!\w)/g;
   let last = 0, m;
@@ -326,7 +335,7 @@ function mdInline(text) {
 }
 const mdCache = new Map();
 function mdLayout(it) {
-  const maxW = it.auto ? 0 : it.w, fs0 = it.fs, key = fs0 + '|' + Math.round(maxW) + '|' + it.text;
+  const maxW = it.auto ? 0 : it.w, fs0 = it.fs, key = fs0 + '|' + (it.ff || '') + '|' + Math.round(maxW) + '|' + it.text;
   const hit = mdCache.get(key); if (hit) return hit;
   const rows = []; let y = 0, widest = 0;
   for (const raw of String(it.text || '').split('\n')) {
@@ -344,7 +353,7 @@ function mdLayout(it) {
     };
     for (const r of mdInline(text)) {
       const run = quote ? { ...r, i: 1 } : r;
-      mctx.font = mdFont(run, fs, bold);
+      mctx.font = mdFont(run, fs, bold, it.ff);
       for (const word of run.t.split(/(\s+)/)) {
         if (!word) continue;
         const space = /^\s+$/.test(word), ww = mctx.measureText(word).width;
@@ -366,7 +375,7 @@ function drawMd(c, it, L, color) {
   for (const r of L.rows) {
     const cy = it.y + r.y + r.h / 2, x0 = it.x + r.x;
     if (r.quote) { c.save(); c.globalAlpha *= 0.4; c.fillRect(it.x + 1, it.y + r.y + 2, Math.max(2, it.fs * 0.16), r.h - 4); c.restore(); }
-    if (r.marker) { c.font = font(r.fs, r.bold); c.textAlign = 'right'; c.fillText(r.marker, x0 - r.fs * 0.35, cy); }
+    if (r.marker) { c.font = font(r.fs, r.bold, it.ff); c.textAlign = 'right'; c.fillText(r.marker, x0 - r.fs * 0.35, cy); }
     if (r.check !== null) {
       const s = r.fs * 0.78, bx = x0 - s - r.fs * 0.42, by = cy - s / 2;
       c.lineWidth = Math.max(1, r.fs / 13); c.strokeRect(bx, by, s, s);
@@ -375,7 +384,7 @@ function drawMd(c, it, L, color) {
     c.textAlign = 'left';
     c.save(); if (r.done) c.globalAlpha *= 0.55; // a ticked item fades and is struck through
     for (const run of r.runs) {
-      c.font = mdFont(run, r.fs, r.bold);
+      c.font = mdFont(run, r.fs, r.bold, it.ff);
       if (run.code) { c.save(); c.globalAlpha *= 0.13; c.fillRect(x0 + run.x - 2, cy - r.fs * 0.62, run.w + 4, r.fs * 1.24); c.restore(); }
       c.fillText(run.t, x0 + run.x, cy);
       if (run.s || r.done) c.fillRect(x0 + run.x, cy - Math.max(0.5, r.fs / 26), run.w, Math.max(1, r.fs / 13));
@@ -385,9 +394,9 @@ function drawMd(c, it, L, color) {
   c.restore();
 }
 function textBox(it) {
-  if (it.type === 'text' && MD_HINT.test(it.text || '')) { const L = mdLayout(it); return { lines: wrapLines(it.text || '', it.auto ? 0 : it.w, it.fs), md: L, w: L.w, h: L.h }; }
-  const lines = wrapLines(it.text || '', it.auto ? 0 : it.w, it.fs);
-  const w = it.auto ? Math.max(it.fs, maxLineW(lines, it.fs)) : it.w;
+  if (it.type === 'text' && MD_HINT.test(it.text || '')) { const L = mdLayout(it); return { lines: wrapLines(it.text || '', it.auto ? 0 : it.w, it.fs, false, it.ff), md: L, w: L.w, h: L.h }; }
+  const lines = wrapLines(it.text || '', it.auto ? 0 : it.w, it.fs, false, it.ff);
+  const w = it.auto ? Math.max(it.fs, maxLineW(lines, it.fs, false, it.ff)) : it.w;
   return { lines, w, h: Math.max(1, lines.length) * it.fs * LH };
 }
 function tableLayout(t) {
@@ -395,7 +404,7 @@ function tableLayout(t) {
   for (let r = 0; r < t.cells.length; r++) {
     let m = 1;
     for (let c = 0; c < t.cols.length; c++) {
-      const n = wrapLines(t.cells[r][c] || '', t.cols[c] - 2 * pad, t.fs, t.hdr && r === 0).length;
+      const n = wrapLines(t.cells[r][c] || '', t.cols[c] - 2 * pad, t.fs, t.hdr && r === 0, t.ff).length;
       if (n > m) m = n;
     }
     rows.push(m * lh + 2 * pad);
@@ -420,7 +429,7 @@ function shapeText(it) {
     w = it.w - 2 * inset; x = it.x + inset;
   }
   w = Math.max(w, 10);
-  const lines = wrapLines(it.text || '', w, fs);
+  const lines = wrapLines(it.text || '', w, fs, false, it.ff);
   const h = Math.max(1, lines.length) * lh;
   const dbOff = it.kind === 'database' ? Math.min(it.h * 0.15, it.w * 0.25, 16) / 2 : 0;
   const shift = LABEL_FIT[it.kind] ? LABEL_FIT[it.kind][1] * it.h : 0;
@@ -549,7 +558,7 @@ function polyMid(P) {
 function lineLabel(it) {
   if (!it.text) return null;
   const P = linePts(it), m = polyMid(P), fs = it.fs || 14;
-  const lines = wrapLines(it.text, 180, fs), tw = maxLineW(lines, fs), th = lines.length * fs * LH;
+  const lines = wrapLines(it.text, 180, fs, false, it.ff), tw = maxLineW(lines, fs, false, it.ff), th = lines.length * fs * LH;
   return { m, lines, fs, tw, th, b: { x: m.x - tw / 2 - 4, y: m.y - th / 2 - 2, w: tw + 8, h: th + 4 } };
 }
 
@@ -595,8 +604,8 @@ function roundRectPath(p, x, y, w, h, r) {
   p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r);
   p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath();
 }
-function shapeGeom(it) {
-  const { x, y, w, h } = it, p = new Path2D(); let extra = null;
+function shapeGeom(it, P2D = Path2D) {
+  const { x, y, w, h } = it, p = new P2D(); let extra = null;
   switch (it.kind) {
     case 'decision': p.moveTo(x + w / 2, y); p.lineTo(x + w, y + h / 2); p.lineTo(x + w / 2, y + h); p.lineTo(x, y + h / 2); p.closePath(); break;
     case 'terminator': roundRectPath(p, x, y, w, h, h / 2); break;
@@ -608,10 +617,10 @@ function shapeGeom(it) {
       const ry = Math.min(h * 0.15, w * 0.25, 16), cx = x + w / 2;
       p.moveTo(x, y + ry); p.lineTo(x, y + h - ry); p.ellipse(cx, y + h - ry, w / 2, ry, 0, Math.PI, 0, true);
       p.lineTo(x + w, y + ry); p.ellipse(cx, y + ry, w / 2, ry, 0, 0, -Math.PI, true); p.closePath();
-      extra = new Path2D(); extra.ellipse(cx, y + ry, w / 2, ry, 0, 0, Math.PI, false);
+      extra = new P2D(); extra.ellipse(cx, y + ry, w / 2, ry, 0, 0, Math.PI, false);
       break;
     }
-    case 'subprocess': { p.rect(x, y, w, h); const s = Math.max(10, w * 0.1); extra = new Path2D(); extra.moveTo(x + s, y); extra.lineTo(x + s, y + h); extra.moveTo(x + w - s, y); extra.lineTo(x + w - s, y + h); break; }
+    case 'subprocess': { p.rect(x, y, w, h); const s = Math.max(10, w * 0.1); extra = new P2D(); extra.moveTo(x + s, y); extra.lineTo(x + s, y + h); extra.moveTo(x + w - s, y); extra.lineTo(x + w - s, y + h); break; }
     case 'hexagon': { const s = Math.min(w * 0.2, h * 0.5); p.moveTo(x + s, y); p.lineTo(x + w - s, y); p.lineTo(x + w, y + h / 2); p.lineTo(x + w - s, y + h); p.lineTo(x + s, y + h); p.lineTo(x, y + h / 2); p.closePath(); break; }
     case 'ellipse': p.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); break;
     case 'sticky': p.rect(x, y, w, h); break;
@@ -651,8 +660,8 @@ function shapeGeom(it) {
   }
   return { p, extra };
 }
-function fillLines(c, lines, x, y, w, fs, align, color, bold) {
-  c.font = font(fs, bold); c.fillStyle = color; c.textBaseline = 'middle'; c.textAlign = align;
+function fillLines(c, lines, x, y, w, fs, align, color, bold, ff) {
+  c.font = font(fs, bold, ff); c.fillStyle = color; c.textBaseline = 'middle'; c.textAlign = align;
   const lh = fs * LH, tx = align === 'center' ? x + w / 2 : x;
   for (let i = 0; i < lines.length; i++) c.fillText(lines[i], tx, y + i * lh + lh / 2);
 }
@@ -695,7 +704,7 @@ function drawShape(c, it) {
   c.restore();
   if (it.text && !isEditing(it)) {
     const t = shapeText(it);
-    fillLines(c, t.lines, t.x, t.y, t.w, t.fs, t.align, it.kind === 'sticky' ? '#1f2328' : tc(it.color || INK[0]));
+    fillLines(c, t.lines, t.x, t.y, t.w, t.fs, t.align, it.kind === 'sticky' ? '#1f2328' : tc(it.color || INK[0]), false, it.ff);
   }
 }
 // Tape: covers what's under it; tap it to peel it back (and again to cover).
@@ -720,7 +729,7 @@ function drawTextItem(c, it) {
   if (isEditing(it)) return;
   const t = textBox(it);
   if (t.md) return drawMd(c, it, t.md, tc(it.color || INK[0]));
-  fillLines(c, t.lines, it.x, it.y, t.w, it.fs, 'left', tc(it.color || INK[0]));
+  fillLines(c, t.lines, it.x, it.y, t.w, it.fs, 'left', tc(it.color || INK[0]), false, it.ff);
 }
 const imgCache = new Map();
 function getImg(src) {
@@ -764,7 +773,7 @@ function drawTable(c, t) {
       const txt = t.cells[r][col];
       if (txt && !isEditing(t, { r, c: col })) {
         const bold = t.hdr && r === 0;
-        fillLines(c, wrapLines(txt, L.cols[col] - 2 * L.pad, t.fs, bold), xx + L.pad, yy + L.pad, L.cols[col] - 2 * L.pad, t.fs, 'left', tc(t.color || INK[0]), bold);
+        fillLines(c, wrapLines(txt, L.cols[col] - 2 * L.pad, t.fs, bold, t.ff), xx + L.pad, yy + L.pad, L.cols[col] - 2 * L.pad, t.fs, 'left', tc(t.color || INK[0]), bold, t.ff);
       }
       xx += L.cols[col];
     }
@@ -798,7 +807,7 @@ function drawLine(c, it) {
   const lab = lineLabel(it);
   if (lab && !isEditing(it)) {
     c.fillStyle = paper(); c.fillRect(lab.b.x, lab.b.y, lab.b.w, lab.b.h);
-    fillLines(c, lab.lines, lab.m.x - 90, lab.m.y - lab.th / 2, 180, lab.fs, 'center', tc(it.color || INK[0]));
+    fillLines(c, lab.lines, lab.m.x - 90, lab.m.y - lab.th / 2, 180, lab.fs, 'center', tc(it.color || INK[0]), false, it.ff);
   }
   c.restore();
 }
@@ -1910,6 +1919,44 @@ function eraserTouches(it, a, b, rad) {
   } finally { mctx.restore(); }
   return false;
 }
+// Records a shape's outline as polylines (it has the Path2D calls shapeGeom uses), so a shape can become ink.
+class OutlineRec {
+  constructor() { this.runs = []; this.cur = null; this.x = 0; this.y = 0; this.sx = 0; this.sy = 0; }
+  moveTo(x, y) { this.cur = [[x, y]]; this.runs.push(this.cur); this.x = this.sx = x; this.y = this.sy = y; }
+  lineTo(x, y) { if (!this.cur) return this.moveTo(x, y); this.cur.push([x, y]); this.x = x; this.y = y; }
+  closePath() { if (this.cur) this.lineTo(this.sx, this.sy); this.cur = null; }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+  curve(f, n = 16) { const x0 = this.x, y0 = this.y; for (let i = 1; i <= n; i++) { const [x, y] = f(i / n, x0, y0); this.lineTo(x, y); } }
+  quadraticCurveTo(cx, cy, x, y) { this.curve((t, x0, y0) => [(1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y]); }
+  bezierCurveTo(a, b, c, d, x, y) { this.curve((t, x0, y0) => { const u = 1 - t; return [u ** 3 * x0 + 3 * u * u * t * a + 3 * u * t * t * c + t ** 3 * x, u ** 3 * y0 + 3 * u * u * t * b + 3 * u * t * t * d + t ** 3 * y]; }); }
+  ellipse(cx, cy, rx, ry, rot, a0, a1, ccw) {
+    let d = a1 - a0; if (ccw && d > 0) d -= 2 * Math.PI; if (!ccw && d < 0) d += 2 * Math.PI;
+    const n = Math.max(8, Math.ceil(Math.abs(d) / (Math.PI / 24))), pt = a => [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+    const [x0, y0] = pt(a0); if (this.cur) this.lineTo(x0, y0); else this.moveTo(x0, y0);
+    for (let i = 1; i <= n; i++) this.lineTo(...pt(a0 + d * i / n));
+  }
+  arcTo(x1, y1, x2, y2, r) { // the rounded corner between the two tangent lines
+    const x0 = this.x, y0 = this.y, a = Math.atan2(y0 - y1, x0 - x1), b = Math.atan2(y2 - y1, x2 - x1);
+    let half = (b - a) / 2; while (half > Math.PI / 2) half -= Math.PI; while (half < -Math.PI / 2) half += Math.PI;
+    const t = Math.abs(Math.tan(half)); if (!r || t < 1e-6) return this.lineTo(x1, y1);
+    const dt = r / t, bis = a + half, dc = r / Math.abs(Math.sin(half));
+    const cx = x1 + dc * Math.cos(bis), cy = y1 + dc * Math.sin(bis);
+    const sa = Math.atan2(y1 + dt * Math.sin(a) - cy, x1 + dt * Math.cos(a) - cx), ea = Math.atan2(y1 + dt * Math.sin(b) - cy, x1 + dt * Math.cos(b) - cx);
+    let d = ea - sa; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    this.lineTo(x1 + dt * Math.cos(a), y1 + dt * Math.sin(a));
+    for (let i = 1; i <= 8; i++) this.lineTo(cx + r * Math.cos(sa + d * i / 8), cy + r * Math.sin(sa + d * i / 8));
+  }
+}
+// a shape as pen strokes (its outline in its colour and thickness), plus its words as a text box
+function shapeToInk(it) {
+  const g = shapeGeom(it, OutlineRec), cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  const a = (it.ang || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), fx = it.fx ? -1 : 1, fy = it.fy ? -1 : 1;
+  const map = ([x, y]) => { const dx = (x - cx) * fx, dy = (y - cy) * fy; return [rd(cx + dx * co - dy * si), rd(cy + dx * si + dy * co), 0.5]; };
+  const runs = g.p.runs.concat(g.extra ? g.extra.runs : []).filter(r => r.length > 1);
+  const out = runs.map(r => ({ id: uid(), type: 'stroke', pts: densify(r.map(map), 2), color: it.color || INK[0], size: it.sw || 2, ...(it.layer ? { layer: it.layer } : {}), ...(it.dash ? { dash: it.dash === 1 ? 'dash' : it.dash } : {}) }));
+  if (it.text) { const t = shapeText(it); out.push({ id: uid(), type: 'text', x: rd(t.x), y: rd(t.y), w: rd(t.w), auto: 0, text: it.text, fs: t.fs, color: it.color || INK[0], ...(it.ff ? { ff: it.ff } : {}), ...(it.layer ? { layer: it.layer } : {}) }); }
+  return out;
+}
 const sweepBox = (a, b, rad) => ({ x: Math.min(a.x, b.x) - rad, y: Math.min(a.y, b.y) - rad, w: Math.abs(a.x - b.x) + 2 * rad, h: Math.abs(a.y - b.y) + 2 * rad });
 function eraseGesture(e, map = evWorld, zs = cam.z) {
   let pushed = false, last = map(e);
@@ -1930,14 +1977,20 @@ function eraseGesture(e, map = evWorld, zs = cam.z) {
     }
     if (any) { if (!pushed) { pushUndo(); pushed = true; } items = out; index(); markDirty(); }
   };
-  const eraseObjects = (a, b) => { // shapes and connectors go as a whole when the eraser touches them
-    const rad = prefs.eraserSize / 2 / zs, del = new Set();
+  const eraseObjects = (a, b) => { // connectors (and shapes, unless partial) go as a whole when the eraser touches them
+    const rad = prefs.eraserSize / 2 / zs, del = new Set(), cut = new Map(), partial = prefs.eraserMode === 'partial';
     const box = sweepBox(a, b, rad);
     for (const it of items) {
       if ((it.type !== 'shape' && it.type !== 'line') || it.locked || !visible(it) || !inter(bbox(it), box)) continue;
-      if (eraserTouches(it, a, b, rad)) del.add(it.id);
+      if (!eraserTouches(it, a, b, rad)) continue;
+      if (partial && it.type === 'shape' && it.kind !== 'sticky' && it.kind !== 'tape') cut.set(it.id, shapeToInk(it)); // becomes ink, then gets cut below
+      else del.add(it.id);
     }
-    if (del.size) { if (!pushed) { pushUndo(); pushed = true; } dropItems(del); markDirty(); }
+    if (!del.size && !cut.size) return;
+    if (!pushed) { pushUndo(); pushed = true; }
+    if (cut.size) { for (const it of items) if (it.type === 'line' && !cut.has(it.id)) freeEnds(it, it, id => cut.has(id)); items = items.flatMap(it => cut.get(it.id) || [it]); index(); }
+    if (del.size) dropItems(del);
+    markDirty();
   };
   const erase = (a, b) => {
     eraseObjects(a, b);
@@ -2270,7 +2323,7 @@ function shapeGesture(e, wp, sticky, tape) {
 function createText(wp) {
   pushUndo();
   const fs = prefs.textSize;
-  const it = { id: uid(), type: 'text', x: rd(wp.x), y: rd(wp.y - fs * LH / 2), w: 0, auto: 1, text: '', fs, color: prefs.textColor };
+  const it = { id: uid(), type: 'text', x: rd(wp.x), y: rd(wp.y - fs * LH / 2), w: 0, auto: 1, text: '', fs, color: prefs.textColor, ...textFF() };
   items.push(it); byId.set(it.id, it);
   selection = new Set([it.id]);
   startEdit(it, null, { isNew: true, noUndo: true });
@@ -2801,7 +2854,7 @@ function startEdit(it, wp, opts = {}) {
   layoutEditor();
   editor.focus({ preventScroll: true });
   const n = editor.value.length; editor.setSelectionRange(n, n);
-  updateSubbar(); requestRender();
+  optsTucked = false; updateSubbar(); requestRender();
 }
 function commitEdit() {
   if (!editing) return;
@@ -2840,7 +2893,7 @@ function layoutEditor() {
     bold = !!(it.hdr && r === 0);
   } else if (it.type === 'line') {
     fs = it.fs || 14;
-    const m = polyMid(linePts(it)), n = Math.max(1, wrapLines(editor.value, 180, fs).length);
+    const m = polyMid(linePts(it)), n = Math.max(1, wrapLines(editor.value, 180, fs, false, it.ff).length);
     box = { x: m.x - 90, y: m.y - n * fs * LH / 2, w: 180, h: n * fs * LH }; align = 'center';
   }
   const s = toScreen(box.x, box.y);
@@ -2852,7 +2905,7 @@ function layoutEditor() {
   st.left = s.x + 'px'; st.top = s.y + 'px';
   st.width = Math.max(box.w * z, 24) + 'px';
   st.height = Math.max(box.h, fs * LH) * z + 'px';
-  st.font = font(fs * z, bold); st.lineHeight = String(LH);
+  st.font = font(fs * z, bold, it.ff); st.lineHeight = String(LH);
   st.textAlign = align; st.color = it.type === 'shape' && it.kind === 'sticky' ? color : tc(color);
   st.whiteSpace = wrap ? 'pre-wrap' : 'pre';
 }
@@ -3083,7 +3136,7 @@ function pasteItems(data, at, offset) {
 function insertText(text, at) {
   at = at || pastePoint();
   const fs = prefs.textSize, long = text.split('\n').some(l => l.length > 70);
-  const it = { id: uid(), type: 'text', x: rd(at.x), y: rd(at.y), w: long ? 520 : 0, auto: long ? 0 : 1, text, fs, color: prefs.textColor };
+  const it = { id: uid(), type: 'text', x: rd(at.x), y: rd(at.y), w: long ? 520 : 0, auto: long ? 0 : 1, text, fs, color: prefs.textColor, ...textFF() };
   pushUndo(); items.push(it); byId.set(it.id, it);
   autoSelect(); selection = new Set([it.id]); changed();
 }
@@ -3284,7 +3337,8 @@ function reorder(front) {
   items = front ? [...rest, ...sel] : [...sel, ...rest]; changed();
 }
 function applyProp(prop, v) {
-  const sel = selItems(); if (!sel.length) return;
+  const ed = editing && byId.get(editing.id), sel = selItems().length ? selItems() : ed ? [ed] : []; // no selection: the text being typed in
+  if (!sel.length) return;
   pushUndo();
   for (const it of sel) {
     switch (prop) {
@@ -3296,6 +3350,7 @@ function applyProp(prop, v) {
       case 'route': if (it.type === 'line') { it.route = v; prefs.route = v; } break;
       case 'dash': if (it.type === 'line' || (it.type === 'stroke' && !it.hl) || (it.type === 'shape' && it.kind !== 'sticky' && it.kind !== 'tape')) { if (v) it.dash = v; else delete it.dash; } break;
       case 'fs': if (['text', 'shape', 'table', 'line'].includes(it.type)) { it.fs = stepFs(it.fs || (it.type === 'line' ? 14 : 16), +v); autoGrow(it); } break;
+      case 'ff': if (['text', 'shape', 'table', 'line'].includes(it.type)) { if (v && v !== 'sans') it.ff = v; else delete it.ff; autoGrow(it); } break;
       case 'sw': if (it.type === 'line' || (it.type === 'shape' && it.kind !== 'sticky')) it.sw = +v; else if (it.type === 'stroke') it.size = rd(Math.max(0.5, it.size * (+v > 2 ? 1.5 : 0.67))); break;
     }
   }
@@ -3464,50 +3519,83 @@ const shapeBtn = (attr, k, cur, name, icon) => `<button class="shapebtn${k === c
 
 const FLOW_SHAPES = SHAPES.filter(([k]) => k !== 'ellipse');
 const shapeTab = () => prefs.shapeTab || (BASIC_SHAPES.some(([k]) => k === prefs.shapeKind) ? 'basic' : 'flow');
-function updateSubbar() {
-  const sb = $('#subbar'); let h = '';
+// The options panel: the tool's name, its 4 most recent colours and its size, always; the rest behind ˅.
+const textTarget = () => { const it = editing && byId.get(editing.id); return it && ['text', 'shape', 'table', 'line'].includes(it.type) ? it : null; };
+function recentColors(g, cur) {
+  const out = [...new Set(((prefs.recent || {})[g] || []).concat(pal(g)))].slice(0, 4);
+  if (cur && cur !== 'none' && !out.includes(cur)) out[Math.min(3, out.length)] = cur;
+  return out;
+}
+function noteColor(key, v) { // remember the colours you use, newest first, per kind of colour
+  const g = PAL_OF[key]; if (!g || !v || v === 'none') return;
+  const r = (prefs.recent || {})[g] || [];
+  prefs.recent = { ...prefs.recent, [g]: [v, ...r.filter(c => c !== v)].slice(0, 8) };
+}
+const wheel = (attr, key, cur) => `<button class="sw spectrum" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`;
+const quickColors = (attr, key, cur) => `<span class="grp">${recentColors(PAL_OF[key], cur).map(v => swatch(attr, key, v, cur)).join('')}${wheel(attr, key, cur)}</span>`;
+const sizes = (key, list, d) => `<span class="grp">${list.map(v => sizeBtn(key, v, prefs[key], d(v))).join('')}</span>`;
+const fontSel = (attr, cur) => `<select class="select fontsel" ${attr} aria-label="Font">${FONT_NAMES.map(([k, n]) => `<option value="${k}"${k === (cur || 'sans') ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+const fsChips = (act, v) => `<span class="grp">${chip('A−', `data-act="${act}-" aria-label="Smaller text"`)}<span class="chip num">${Math.round(v)}</span>${chip('A+', `data-act="${act}+" aria-label="Bigger text"`)}</span>`;
+function toolPanel() { // [name, always shown, behind ˅]
   switch (tool) {
     case 'pen':
-      h = section('Color', colorRow('data-set', 'penColor', prefs.penColor))
-        + section('Thickness', PEN_SIZES.map(v => sizeBtn('penSize', v, prefs.penSize, Math.max(3, v * 2))).join('') + slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
+      return ['Pen', quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
+        section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
+        + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
         + section('Pen', [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['fade', 'Fading']].map(([k, n]) => chip(n, `data-set="penType" data-v="${k}"${k === 'fade' ? ' title="Disappearing ink for presenting: fades away after a moment and is never saved"' : ''}`, (prefs.penType || 'ball') === k || (k === 'ball' && !['fountain', 'pencil', 'fade'].includes(prefs.penType)))).join(''))
         + section('Style', dashChips('data-set="penDash"', prefs.penDash || '')
-          + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow) + chip('Scribble to erase', `data-set="scribble" data-v="${prefs.scribble === '0' ? '1' : '0'}" title="Scratch back and forth over ink to delete it"`, prefs.scribble !== '0')); break;
+          + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow) + chip('Scribble to erase', `data-set="scribble" data-v="${prefs.scribble === '0' ? '1' : '0'}" title="Scratch back and forth over ink to delete it"`, prefs.scribble !== '0'))];
     case 'highlighter':
-      h = section('Color', colorRow('data-set', 'hlColor', prefs.hlColor))
-        + section('Thickness', HL_SIZES.map(v => sizeBtn('hlSize', v, prefs.hlSize, v * 0.7)).join('') + slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize)); break;
+      return ['Highlighter', quickColors('data-set', 'hlColor', prefs.hlColor) + sizes('hlSize', HL_SIZES, v => v * 0.7),
+        section('All colours', colorRow('data-set', 'hlColor', prefs.hlColor)) + section('Thickness', slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize))];
     case 'eraser':
-      h = section('Erase', chip('Whole stroke', 'data-set="eraserMode" data-v="stroke"', prefs.eraserMode !== 'partial') + chip('Partial', 'data-set="eraserMode" data-v="partial"', prefs.eraserMode === 'partial'))
-        + section('Eraser size', ER_SIZES.map(v => sizeBtn('eraserSize', v, prefs.eraserSize, v * 0.45)).join('') + slider('data-slide="eraserSize"', 6, 120, 2, prefs.eraserSize)); break;
-    case 'text':
-      h = section('Color', colorRow('data-set', 'textColor', prefs.textColor))
-        + section('Size', chip('A−', 'data-act="tfs-"') + `<span class="chip">${prefs.textSize}</span>` + chip('A+', 'data-act="tfs+"')); break;
-    case 'shape':
-      { const tab = shapeTab(), list = tab === 'flow' ? FLOW_SHAPES : BASIC_SHAPES;
-        h = `<div class="row tabs">${chip('Shapes', 'data-set="shapeTab" data-v="basic"', tab === 'basic')}${chip('Flowchart', 'data-set="shapeTab" data-v="flow"', tab === 'flow')}</div>`
-          + `<div class="row">${list.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join('')}</div>`; }
-      h += shapeTab() === 'basic'
-        ? section('Fill', colorRow('data-set', 'basicFill', prefs.basicFill || 'none') + '<span class="hint">Uses your pen colour and thickness · tap a shape to fill it</span>')
-        : section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill) + '<span class="hint">Tap a shape to fill it</span>'); break;
+      return ['Eraser', chip('Whole', 'data-set="eraserMode" data-v="stroke" title="Erase whole strokes"', prefs.eraserMode !== 'partial') + chip('Partial', 'data-set="eraserMode" data-v="partial" title="Erase only what you rub, shapes too"', prefs.eraserMode === 'partial')
+        + sizes('eraserSize', ER_SIZES, v => v * 0.45),
+        section('Eraser size', slider('data-slide="eraserSize"', 6, 120, 2, prefs.eraserSize))];
+    case 'text': { // while typing, these change that text box (and set the style for new ones)
+      const t = textTarget(), col = t ? t.color || INK[0] : prefs.textColor;
+      return ['Text', quickColors('data-set', 'textColor', col) + fsChips('tfs', t ? t.fs || 16 : prefs.textSize) + fontSel('data-font="set"', t ? t.ff : prefs.textFont),
+        section('All colours', colorRow('data-set', 'textColor', col))];
+    }
+    case 'shape': {
+      const tab = shapeTab(), list = tab === 'flow' ? FLOW_SHAPES : BASIC_SHAPES, cur = SHAPES.concat(BASIC_SHAPES).find(([k]) => k === prefs.shapeKind);
+      const pick = `<div class="row tabs">${chip('Shapes', 'data-set="shapeTab" data-v="basic"', tab === 'basic')}${chip('Flowchart', 'data-set="shapeTab" data-v="flow"', tab === 'flow')}</div>`
+        + `<div class="row">${list.map(([k, n, ic]) => shapeBtn('data-set', k, prefs.shapeKind, n, ic).replace('data-set="kind"', 'data-set="shapeKind"')).join('')}</div>`;
+      return [`Shape${cur ? ' · ' + cur[1] : ''}`,
+        tab === 'basic' ? quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)) : quickColors('data-set', 'shapeFill', prefs.shapeFill),
+        pick + (tab === 'basic'
+          ? section('Fill', colorRow('data-set', 'basicFill', prefs.basicFill || 'none') + '<span class="hint">Tap a shape to fill it</span>')
+          : section('Fill', colorRow('data-set', 'shapeFill', prefs.shapeFill) + '<span class="hint">Tap a shape to fill it</span>'))];
+    }
     case 'sticky':
-      h = section('Note color', colorRow('data-set', 'stickyColor', prefs.stickyColor)); break;
+      return ['Sticky note', quickColors('data-set', 'stickyColor', prefs.stickyColor), section('All colours', colorRow('data-set', 'stickyColor', prefs.stickyColor))];
     case 'tape':
-      h = section('Tape color', colorRow('data-set', 'tapeColor', prefs.tapeColor))
-        + section('Tape', chip('Cover all', 'data-act="tapeall" data-v="0"', false) + chip('Peel all', 'data-act="tapeall" data-v="1"', false) + '<span class="hint">Drag to cover · tap tape to peel</span>'); break;
+      return ['Tape', quickColors('data-set', 'tapeColor', prefs.tapeColor), section('All colours', colorRow('data-set', 'tapeColor', prefs.tapeColor))
+        + section('Tape', chip('Cover all', 'data-act="tapeall" data-v="0"', false) + chip('Peel all', 'data-act="tapeall" data-v="1"', false) + '<span class="hint">Drag to cover · tap tape to peel</span>')];
     case 'connector':
-      h = section('Path', chip('Elbow', 'data-set="route" data-v="elbow"', prefs.route === 'elbow') + chip('Straight', 'data-set="route" data-v="straight"', prefs.route === 'straight'))
-        + section('Arrow', chip('None', 'data-set="arrow" data-v="none"', prefs.arrow === 'none') + chip('→', 'data-set="arrow" data-v="end"', prefs.arrow === 'end') + chip('↔', 'data-set="arrow" data-v="both"', prefs.arrow === 'both')); break;
-    case 'select': case 'lasso':
-      if (selection.size) h = selectionProps(); break;
+      return ['Connector', chip('None', 'data-set="arrow" data-v="none"', prefs.arrow === 'none') + chip('→', 'data-set="arrow" data-v="end"', prefs.arrow === 'end') + chip('↔', 'data-set="arrow" data-v="both"', prefs.arrow === 'both'),
+        section('Path', chip('Elbow', 'data-set="route" data-v="elbow"', prefs.route === 'elbow') + chip('Straight', 'data-set="route" data-v="straight"', prefs.route === 'straight'))];
+    case 'select': case 'lasso': {
+      if (!selection.size) return null;
+      const sel = selItems(), colored = sel.filter(i => i.type !== 'image' && !(i.type === 'shape' && i.kind === 'sticky')), texty = sel.find(i => ['text', 'shape', 'table', 'line'].includes(i.type));
+      const quick = (colored.length ? quickColors('data-prop', 'color', colored[0].color) : '')
+        + (texty ? fsChips('fs', texty.fs || (texty.type === 'line' ? 14 : 16)) + fontSel('data-font="prop"', texty.ff) : '');
+      return [sel.length > 1 ? `${sel.length} selected` : 'Selected', quick, selectionProps(colored.length ? colorRow('data-prop', 'color', colored[0].color) : '')];
+    }
   }
-  if (optsTucked && !((tool === 'select' || tool === 'lasso') && selection.size)) h = '';
-  const folded = !!h && (kbdUp() ? !kbdUnfold : !!prefs.subFold);
-  sb.classList.toggle('folded', folded);
-  sb.innerHTML = h && `<button class="sb-fold" data-fold aria-expanded="${!folded}" title="${folded ? 'Show options' : 'Hide options'}" aria-label="${folded ? 'Show options' : 'Hide options'}"><svg viewBox="0 0 24 24"><path d="${folded ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>${folded ? '<span>Options</span>' : ''}</button>` + (folded ? '' : h);
-  sb.hidden = !h;
+  return null;
 }
-// The options panel can fold down to one small button. While you type with the on-screen keyboard up,
-// it folds itself so it doesn't cover the text; tap Options to open it anyway.
+function updateSubbar() {
+  const sb = $('#subbar'), P = toolPanel();
+  const show = P && !(optsTucked && !((tool === 'select' || tool === 'lasso') && selection.size));
+  sb.hidden = !show; if (!show) { sb.classList.remove('open'); return; }
+  const [name, quick, more] = P, open = !!more && (kbdUp() ? kbdUnfold : !!prefs.subMore);
+  sb.classList.toggle('open', open);
+  sb.innerHTML = `<div class="sb-top"><span class="sb-name">${esc(name)}</span><div class="sb-quick">${quick}</div>`
+    + (more ? `<button class="sb-more" data-more aria-expanded="${open}" title="${open ? 'Fewer options' : 'More options'}" aria-label="${open ? 'Fewer options' : 'More options'}"><svg viewBox="0 0 24 24"><path d="${open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg></button>` : '')
+    + '</div>' + (open ? `<div class="sb-rest">${more}</div>` : '');
+}
+// While you type with the on-screen keyboard up, only the compact row shows; ˅ opens the rest anyway.
 let kbdUnfold = false;
 const kbdUp = () => !!(editing && window.visualViewport && visualViewport.height < innerHeight * 0.78);
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (!kbdUp()) kbdUnfold = false; updateSubbar(); });
@@ -3518,7 +3606,7 @@ cv.addEventListener('pointerdown', () => {
   if (bar.classList.contains('expanded')) { bar.classList.remove('expanded'); fitToolbar(); }
   if (!optsTucked && !$('#subbar').hidden) { optsTucked = true; $('#colorPop').hidden = true; updateSubbar(); }
 }, true);
-function selectionProps() {
+function selectionProps(allColors = '') {
   const sel = selItems(); if (!sel.length) return '';
   const first = sel[0], shapes = sel.filter(i => i.type === 'shape');
   const sticky = shapes.filter(s => s.kind === 'sticky'), norm = shapes.filter(s => s.kind !== 'sticky');
@@ -3529,7 +3617,7 @@ function selectionProps() {
   const avg = Math.round(100 * sel.reduce((a, i) => a + (i.op ?? 1), 0) / sel.length);
   h += section('Opacity', `<div class="slrow"><input type="range" data-opacity min="5" max="100" step="5" value="${avg}" aria-label="Opacity"><span class="slval">${avg}%</span></div>`);
   const colored = sel.filter(i => i.type !== 'image' && !(i.type === 'shape' && i.kind === 'sticky'));
-  if (colored.length) h += section('Color', colorRow('data-prop', 'color', colored[0].color));
+  if (allColors) h += section('All colours', allColors);
   if (norm.length) {
     h += section('Fill', colorRow('data-prop', 'fill', norm[0].fill));
     if (norm.length === sel.length && !norm.some(i => i.kind === 'tape')) { // change shape: just the set it belongs to (Shapes or Flowchart)
@@ -3546,8 +3634,6 @@ function selectionProps() {
     h += section('Line', slider('data-slideprop="thick"', 0.5, max, 0.5, Math.min(v, max))
       + (d === null ? '' : dashChips('data-prop="dash"', d)));
   }
-  const texty = sel.find(i => ['text', 'shape', 'table', 'line'].includes(i.type));
-  if (texty) h += section('Text size', chip('A−', 'data-act="fs-"') + `<span class="chip">${Math.round(texty.fs || (texty.type === 'line' ? 14 : 16))}</span>` + chip('A+', 'data-act="fs+"'));
   if (lines.length) {
     const l = lines[0];
     h += section('Connector',
@@ -3563,7 +3649,14 @@ function selectionProps() {
   h += section('Arrange', chip('⇆', 'data-act="flipx" title="Mirror left-right" aria-label="Mirror left-right"') + chip('⇅', 'data-act="flipy" title="Mirror upside down" aria-label="Mirror upside down"') + chip('Copy', 'data-act="copy"') + chip('Cut', 'data-act="cut"') + chip('Duplicate', 'data-act="dup"') + chip('Front', 'data-act="front"') + chip('Back', 'data-act="back"') + chip('Lock', 'data-act="lock"') + chip('Delete', 'data-act="del"', false, ' danger'));
   return h;
 }
-$('#subbar').addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); }); // keep text editor focused
+$('#subbar').addEventListener('mousedown', e => { if (!e.target.closest('input, select')) e.preventDefault(); }); // keep text editor focused
+$('#subbar').addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.font) return;
+  if (t.dataset.font === 'set') { prefs.textFont = t.value; savePrefs(); if (textTarget()) applyProp('ff', t.value); }
+  else applyProp('ff', t.value);
+  if (editing) editor.focus({ preventScroll: true });
+  updateSubbar();
+});
 let slidePushed = false;
 $('#subbar').addEventListener('input', e => {
   const t = e.target; if (t.type !== 'range') return;
@@ -3664,6 +3757,7 @@ $('#cpDone').addEventListener('click', () => {
   if (t.kind === 'pal') { const l = pal(t.g).slice(); if (t.idx >= 0) l[t.idx] = v; else if (!l.includes(v)) l.push(v); setPal(t.g, l); return updateSubbar(); }
   pickTarget = t;
   prefs.customColors = [v].concat((prefs.customColors || []).filter(c => c !== v)).slice(0, 8);
+  noteColor(t.key, v);
   if (pickTarget.kind === 'set') { prefs[pickTarget.key] = v; savePrefs(); updateSubbar(); updateDots(); }
   else { savePrefs(); applyProp(pickTarget.key, v); }
   pickTarget = null;
@@ -3681,9 +3775,9 @@ $('#cpFav').addEventListener('click', () => {
 
 $('#subbar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if ('fold' in b.dataset) {
-    const folded = $('#subbar').classList.contains('folded');
-    if (kbdUp()) kbdUnfold = folded; else { prefs.subFold = !folded; savePrefs(); }
+  if ('more' in b.dataset) { // compact <-> all options
+    const open = $('#subbar').classList.contains('open');
+    if (kbdUp()) kbdUnfold = !open; else { prefs.subMore = !open; savePrefs(); }
     return updateSubbar();
   }
   if ('paledit' in b.dataset) { editingPal = b.dataset.paledit || null; return updateSubbar(); }
@@ -3694,13 +3788,20 @@ $('#subbar').addEventListener('click', e => {
   if (b.dataset.set) {
     const key = b.dataset.set; let v = b.dataset.v; if (NUMERIC.has(key)) v = +v;
     prefs[key] = v;
+    noteColor(key, v);
+    if ((key === 'textColor') && textTarget()) applyProp('color', v);
+    if (key === 'shapeKind') prefs.subMore = false; // picked a shape: tuck the shape list away
     if (key === 'shapeTab') { const L = v === 'flow' ? FLOW_SHAPES : BASIC_SHAPES; if (!L.some(([k]) => k === prefs.shapeKind)) prefs.shapeKind = L[0][0]; } // a shape from the tab you're on
     savePrefs(); updateSubbar(); updateDots(); requestRender(); return;
   }
-  if (b.dataset.prop) return applyProp(b.dataset.prop, b.dataset.v);
+  if (b.dataset.prop) { noteColor(b.dataset.prop, b.dataset.v); return applyProp(b.dataset.prop, b.dataset.v); }
   const a = b.dataset.act; if (!a) return;
   if (a === 'fs+' || a === 'fs-') return applyProp('fs', a === 'fs+' ? 1 : -1);
-  if (a === 'tfs+' || a === 'tfs-') { prefs.textSize = stepFs(prefs.textSize, a === 'tfs+' ? 1 : -1); savePrefs(); return updateSubbar(); }
+  if (a === 'tfs+' || a === 'tfs-') { // the text box you're typing in, and the size for new ones
+    const t = textTarget();
+    if (t) { applyProp('fs', a === 'tfs+' ? 1 : -1); prefs.textSize = t.fs; } else prefs.textSize = stepFs(prefs.textSize, a === 'tfs+' ? 1 : -1);
+    savePrefs(); return updateSubbar();
+  }
   if (a === 'dup') return duplicate();
   if (a === 'copy') {
     const c = copyData(); if (!c) return;

@@ -3,6 +3,19 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.16.0 — 9 November 2026
+
+### New
+- **Fonts for text:** Sans, Serif, Mono and **Handwriting** (Caveat). Choose one from the font menu in the text options. It applies to the text you're typing or the text you've selected, and new text boxes use it from then on. Fonts are stored on your own server, so they also work offline.
+- **Smaller tool options.** Each tool now shows a single compact panel: the tool's name, your **4 most recently used colours** with the colour wheel, and its size. Tap **˅** for everything else, such as pen type, style, all colours and fills.
+- **The partial eraser now cuts shapes.** In Partial mode, rubbing over a shape erases only the part you rub, like ink. Undo brings the whole shape back.
+
+### Improved
+- **Text size and colour change the text you're working on.** Using A− / A+ or a colour while typing in a text box (or with one selected) now changes that box, not just the next one you make.
+- **Text options open by themselves** when you start typing in a text box or select one.
+- **Shape tool:** the shape list stays tucked away. After you pick a shape it collapses again, leaving just colour and thickness, and the panel shows which shape is active.
+- With the on-screen keyboard up, only the compact row shows, so it doesn't cover your writing.
+
 ## v1.15.1 — 9 November 2026
 
 ### Fixed
