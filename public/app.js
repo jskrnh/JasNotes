@@ -4238,6 +4238,7 @@ const autoIds = () => { try { return JSON.parse(localStorage.getItem('jn-auto') 
 const setAutoIds = a => { try { localStorage.setItem('jn-auto', JSON.stringify(a.slice(-50))); } catch {} };
 async function dropIfUntouched(id) {
   if (!autoIds().includes(id)) return false;
+  if (!store.local && readLocal(id)) return false; // empty on the server, but this device has unsynced writing for it
   setAutoIds(autoIds().filter(x => x !== id));
   try {
     const b = await store.get(id);

@@ -16,6 +16,9 @@
 - **Shape tool:** the shape list stays tucked away. After you pick a shape it collapses again, leaving just colour and thickness, and the panel shows which shape is active.
 - With the on-screen keyboard up, only the compact row shows, so it doesn't cover your writing.
 
+### Fixed
+- **A note you wrote in offline could be deleted.** When JasNotes starts, it removes the empty notes it opened for you automatically. If you'd written in one of those while offline, the server copy was still empty, so the next start removed it and your unsynced writing was left stranded on the device. Notes with unsynced writing are never removed now.
+
 ## v1.15.1 — 9 November 2026
 
 ### Fixed
