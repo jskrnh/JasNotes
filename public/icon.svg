@@ -1,7 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <rect width="96" height="96" rx="22" fill="#1f2328"/>
-  <rect x="17" y="20" width="30" height="20" rx="4" fill="none" stroke="#fbfaf7" stroke-width="4"/>
-  <path d="M64 50 78 64 64 78 50 64z" fill="none" stroke="#fbfaf7" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M32 40c0 14 4 24 17 24" fill="none" stroke="#7c9cff" stroke-width="5" stroke-linecap="round"/>
-  <path d="M60 22c4 6 10 8 16 5" fill="none" stroke="#ffd43b" stroke-width="5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- jasNotes: a leather journal with a wrap strap and a pen -->
+  <defs>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c8743a"/>
+      <stop offset=".55" stop-color="#a95a26"/>
+      <stop offset="1" stop-color="#8a4519"/>
+    </linearGradient>
+    <linearGradient id="flap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cf7c40"/>
+      <stop offset="1" stop-color="#9c5021"/>
+    </linearGradient>
+    <linearGradient id="strap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cd7a3e"/>
+      <stop offset="1" stop-color="#a65826"/>
+    </linearGradient>
+    <linearGradient id="pen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3a3c42"/>
+      <stop offset=".45" stop-color="#1c1d21"/>
+      <stop offset="1" stop-color="#0e0f11"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#efe6d6"/>
+  <!-- shadow under the journal -->
+  <rect x="104" y="86" width="320" height="368" rx="24" fill="#000" opacity=".16"/>
+  <!-- cover -->
+  <rect x="96" y="72" width="320" height="368" rx="24" fill="url(#leather)"/>
+  <path d="M116 92H396" stroke="#eaa266" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round" opacity=".75"/>
+  <path d="M116 420H396" stroke="#eaa266" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round" opacity=".75"/>
+  <!-- flap over the front, stitched -->
+  <path d="M260 72H392A24 24 0 0 1 416 96V416A24 24 0 0 1 392 440H260A20 20 0 0 1 240 420V92A20 20 0 0 1 260 72Z" fill="url(#flap)"/>
+  <path d="M240 72V440" stroke="#7a3c14" stroke-width="3" opacity=".45"/>
+  <rect x="258" y="90" width="140" height="332" rx="12" fill="none" stroke="#eaa266" stroke-width="4" stroke-dasharray="10 8" opacity=".8"/>
+  <!-- pen -->
+  <rect x="316" y="96" width="42" height="320" rx="21" fill="url(#pen)"/>
+  <rect x="316" y="236" width="42" height="6" fill="#4a4c53"/>
+  <rect x="350" y="104" width="12" height="128" rx="6" fill="#2b2d32"/>
+  <!-- strap around the journal, over the pen -->
+  <rect x="84" y="246" width="344" height="36" rx="10" fill="#000" opacity=".18" transform="translate(0 4)"/>
+  <rect x="84" y="246" width="344" height="36" rx="10" fill="url(#strap)"/>
+  <!-- knot and tail -->
+  <path d="M206 286 L236 270 L452 388 L444 404 Z" fill="#9c5021"/>
+  <path d="M204 280 L232 264 L450 382 L438 400 Z" fill="url(#strap)"/>
+  <!-- the knot's loop -->
+  <path d="M220 262C200 232 148 236 140 262C134 284 182 300 216 280Z" fill="#b8642c"/>
+  <path d="M206 264C190 248 160 250 156 264C153 276 180 284 202 276Z" fill="#6f3511" opacity=".6"/>
+  <path d="M150 254C162 242 186 240 202 248" stroke="#e79a5c" stroke-width="4" fill="none" stroke-linecap="round" opacity=".6"/>
+  <!-- the knot -->
+  <rect x="200" y="248" width="34" height="38" rx="11" transform="rotate(-18 217 267)" fill="#c46f34"/>
+  <path d="M206 254C214 250 224 251 230 258" stroke="#eaa266" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75"/>
+  <path d="M208 282C216 286 226 284 232 278" stroke="#7a3c14" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/>
 </svg>

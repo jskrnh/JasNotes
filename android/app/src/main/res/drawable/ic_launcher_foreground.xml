@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the jasNotes icon (public/icon.svg), scaled into the adaptive-icon safe zone -->
+<!-- the jasNotes icon (public/icon.svg): a leather journal with a wrap strap and a pen -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="0.75" android:scaleY="0.75" android:translateX="18" android:translateY="18">
-        <path android:pathData="M21,20 H43 A4,4 0 0 1 47,24 V36 A4,4 0 0 1 43,40 H21 A4,4 0 0 1 17,36 V24 A4,4 0 0 1 21,20 Z"
-            android:strokeColor="#FBFAF7" android:strokeWidth="4" />
-        <path android:pathData="M64,50 L78,64 L64,78 L50,64 Z"
-            android:strokeColor="#FBFAF7" android:strokeWidth="4" android:strokeLineJoin="round" />
-        <path android:pathData="M32,40 C32,54 36,64 49,64"
-            android:strokeColor="#7C9CFF" android:strokeWidth="5" android:strokeLineCap="round" />
-        <path android:pathData="M60,22 C64,28 70,30 76,27"
-            android:strokeColor="#FFD43B" android:strokeWidth="5" android:strokeLineCap="round" />
+    <group android:scaleX="0.175" android:scaleY="0.175" android:translateX="7.1" android:translateY="8">
+        <path android:pathData="M128,86H400A24,24 0 0 1 424,110V430A24,24 0 0 1 400,454H128A24,24 0 0 1 104,430V110A24,24 0 0 1 128,86Z" android:fillColor="#29000000" />
+        <path android:pathData="M120,72H392A24,24 0 0 1 416,96V416A24,24 0 0 1 392,440H120A24,24 0 0 1 96,416V96A24,24 0 0 1 120,72Z" android:fillColor="#A95A26" />
+        <path android:pathData="M260,72H392A24,24 0 0 1 416,96V416A24,24 0 0 1 392,440H260A20,20 0 0 1 240,420V92A20,20 0 0 1 260,72Z" android:fillColor="#BC6A30" />
+        <path android:pathData="M240,72V440" android:strokeColor="#737A3C14" android:strokeWidth="3" android:strokeLineCap="round" />
+        <path android:pathData="M116,92H126M134,92H144M152,92H162M170,92H180M188,92H198M206,92H216M224,92H234M242,92H252M260,92H270M278,92H288M296,92H306M314,92H324M332,92H342M350,92H360M368,92H378M386,92H396M116,420H126M134,420H144M152,420H162M170,420H180M188,420H198M206,420H216M224,420H234M242,420H252M260,420H270M278,420H288M296,420H306M314,420H324M332,420H342M350,420H360M368,420H378M386,420H396M270,90H280M288,90H298M306,90H316M324,90H334M342,90H352M360,90H370M378,90H386M270,422H280M288,422H298M306,422H316M324,422H334M342,422H352M360,422H370M378,422H386M258,102V112M258,120V130M258,138V148M258,156V166M258,174V184M258,192V202M258,210V220M258,228V238M258,246V256M258,264V274M258,282V292M258,300V310M258,318V328M258,336V346M258,354V364M258,372V382M258,390V400M258,408V410M398,102V112M398,120V130M398,138V148M398,156V166M398,174V184M398,192V202M398,210V220M398,228V238M398,246V256M398,264V274M398,282V292M398,300V310M398,318V328M398,336V346M398,354V364M398,372V382M398,390V400M398,408V410" android:strokeColor="#CCEAA266" android:strokeWidth="4" android:strokeLineCap="round" />
+        <path android:pathData="M337,96H337A21,21 0 0 1 358,117V395A21,21 0 0 1 337,416H337A21,21 0 0 1 316,395V117A21,21 0 0 1 337,96Z" android:fillColor="#1C1D21" />
+        <path android:pathData="M316,236H358V242H316Z" android:fillColor="#4A4C53" />
+        <path android:pathData="M356,104H356A6,6 0 0 1 362,110V226A6,6 0 0 1 356,232H356A6,6 0 0 1 350,226V110A6,6 0 0 1 356,104Z" android:fillColor="#2B2D32" />
+        <path android:pathData="M94,250H418A10,10 0 0 1 428,260V276A10,10 0 0 1 418,286H94A10,10 0 0 1 84,276V260A10,10 0 0 1 94,250Z" android:fillColor="#2E000000" />
+        <path android:pathData="M94,246H418A10,10 0 0 1 428,256V272A10,10 0 0 1 418,282H94A10,10 0 0 1 84,272V256A10,10 0 0 1 94,246Z" android:fillColor="#BC6A30" />
+        <path android:pathData="M206,286L236,270L452,388L444,404Z" android:fillColor="#9C5021" />
+        <path android:pathData="M204,280L232,264L450,382L438,400Z" android:fillColor="#BC6A30" />
+        <path android:pathData="M220,262C200,232 148,236 140,262C134,284 182,300 216,280Z" android:fillColor="#B8642C" />
+        <path android:pathData="M206,264C190,248 160,250 156,264C153,276 180,284 202,276Z" android:fillColor="#996F3511" />
+        <group android:rotation="-18" android:pivotX="217" android:pivotY="267">
+            <path android:pathData="M211,248H223A11,11 0 0 1 234,259V275A11,11 0 0 1 223,286H211A11,11 0 0 1 200,275V259A11,11 0 0 1 211,248Z" android:fillColor="#C46F34" />
+        </group>
+        <path android:pathData="M206,254C214,250 224,251 230,258" android:strokeColor="#BFEAA266" android:strokeWidth="4" android:strokeLineCap="round" />
     </group>
 </vector>
