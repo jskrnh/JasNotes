@@ -1,7 +1,13 @@
-# jasNotes — Release Notes
+# JasNotes — Release Notes
 
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
+
+## v1.14.3 — 9 November 2026
+
+### Changed
+- **The app is now called JasNotes**, with a capital J and N. The new name appears in the browser tab, on the notes, sign-in and welcome pages, in ⋯ → Settings and on your phone's home screen. Your notes, sign-in and the web address (note.jskrnh.xyz) stay the same.
+- **Android app:** the launcher label reads **JasNotes**, and saved files go to Downloads/JasNotes. Install the new `jasnotes.apk` from the **JasNotes for Android** release. For a browser shortcut, remove it and add it again to pick up the new name.
 
 ## v1.14.2 — 9 November 2026
 

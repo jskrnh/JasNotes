@@ -1,4 +1,4 @@
-# jasNotes stack for Dockge (TrueNAS SCALE).
+# JasNotes stack for Dockge (TrueNAS SCALE).
 # Paste this into a new Dockge stack called "jasnotes".
 services:
   jasnotes:

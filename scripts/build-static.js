@@ -1,5 +1,5 @@
 'use strict';
-// Builds dist/: the front end as plain files, for hosting without the jasNotes server
+// Builds dist/: the front end as plain files, for hosting without the JasNotes server
 // (e.g. the Cloudflare Workers test site). Boards there are saved in the browser only.
 const fs = require('fs');
 const path = require('path');

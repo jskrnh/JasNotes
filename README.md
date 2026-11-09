@@ -1,10 +1,10 @@
-# jasNotes
+# JasNotes
 
 A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, flowcharts and "just dump it on a page" notes. Runs in Docker on your own server; works in any modern browser on phone, tablet or laptop and can be installed like an app.
 
 ## What it does
 
-- **Welcome page** — first-time visitors see a short tour of what jasNotes does (`/welcome.html`), then go straight to the app.
+- **Welcome page** — first-time visitors see a short tour of what JasNotes does (`/welcome.html`), then go straight to the app.
 - **Start without an account** — the app opens straight into a fresh note (or your last one — your choice), saved in that browser. Sign in and those notes move to your server.
 - **Notes page** — the grid button (or B) opens all your notes: folders, thumbnails, search, sort, and a ⋯ menu on each note to rename, move or delete it. Folders can be created, renamed and deleted (their notes are kept).
 - **Neat shapes** — draw a line, circle, rectangle, triangle or four-sided shape and hold the pen still; it becomes a real shape (the same as the Shapes tool) with handles to resize it, and drawn triangles and quads get a handle on each corner. The eraser removes shapes and connectors it touches.
@@ -82,7 +82,7 @@ Setup (once):
    - BACKUP_GITHUB_TOKEN=github_pat_...
    ```
    → **Save** → **Update**.
-4. In jasNotes: ☰ → **Backups** → **Back up now** to check it works.
+4. In JasNotes: ☰ → **Backups** → **Back up now** to check it works.
 
 Files land at `jasnotes-backups/<YYYY-MM>/jasnotes-<date>.tar.gz`. Backups over 25 MB are split into `.part01`, `.part02`… files.
 
@@ -91,7 +91,7 @@ Files land at `jasnotes-backups/<YYYY-MM>/jasnotes-<date>.tar.gz`. Backups over 
 GitHub keeps every old backup in the repo's history, so the repo slowly grows; GitHub recommends staying under a few GB — plenty for years of notes.
 
 ## Test site on Cloudflare Workers (jasnotes.jskrnh.workers.dev)
-A copy of the front end runs on Cloudflare as a test site. It has **no jasNotes server**, so there is no sign-in there and boards are saved in that browser only — it's for trying new versions, not for keeping notes.
+A copy of the front end runs on Cloudflare as a test site. It has **no JasNotes server**, so there is no sign-in there and boards are saved in that browser only — it's for trying new versions, not for keeping notes.
 
 Every push to the `dev` branch rebuilds it (`npm run build:static` → `dist/`) and deploys it with the **Test site** GitHub Action. One-time setup:
 1. Cloudflare dashboard → **My Profile → API Tokens → Create Token** → template **Edit Cloudflare Workers** → **Continue to summary → Create Token**. Copy the token.
@@ -106,7 +106,7 @@ The app has its own login, but you can also hide the whole site behind Cloudflar
 1. Cloudflare **Zero Trust** → **Access** → **Applications** → **Add an application** → **Self-hosted**.
 2. Application domain: `notes.jskrnh.xyz`. Session duration: 1 month.
 3. Policy: **Allow** → Include → **Emails** → your email address.
-4. Save. Now opening the site first asks for a one-time code sent to your email (once a month per device), then shows the jasNotes login.
+4. Save. Now opening the site first asks for a one-time code sent to your email (once a month per device), then shows the JasNotes login.
 
 Without Access, visitors can still open the app and use it with boards stored in *their own* browser — nothing is saved on your server unless they sign in, and sign-up is off.
 
@@ -132,9 +132,9 @@ Without Access, visitors can still open the app and use it with boards stored in
 Browsers on Android often don't pass the S-Pen button to web pages at all (Firefox doesn't). The **Android app** below reads the button from the system, so both options work there. In a browser, open ⋯ → **Test your pen button…** to see what your phone reports. **Copy log** gives a report to share.
 
 ## Android app (S-Pen button)
-`android/` is jasNotes for Android: your jasNotes site in an app, plus the S-Pen side button. It reads the button the way [xnotes-android](https://github.com/shardulvs/xnotes-android) does (MIT): from the touch stream, the hover stream and stylus key events. It also rewrites the special codes older Samsung builds use for a stroke made with the button held. The page gets the button through `window.jnPenButton(held)`. Files you save (PNG, PDF, backups) go to **Downloads/jasNotes**. The status bar follows the app's light or dark theme.
+`android/` is JasNotes for Android: your JasNotes site in an app, plus the S-Pen side button. It reads the button the way [xnotes-android](https://github.com/shardulvs/xnotes-android) does (MIT): from the touch stream, the hover stream and stylus key events. It also rewrites the special codes older Samsung builds use for a stroke made with the button held. The page gets the button through `window.jnPenButton(held)`. Files you save (PNG, PDF, backups) go to **Downloads/JasNotes**. The status bar follows the app's light or dark theme.
 
-- **Get it:** on every push to `main` that changes `android/`, GitHub Actions builds `jasnotes.apk` and puts it on the **jasNotes for Android** release (`/releases/tag/android`). Pushes to `dev` build it as a test download under the workflow run. On the phone, open the release while signed in to GitHub, download `jasnotes.apk`, and open it to install. If Android asks, allow installs from your browser.
+- **Get it:** on every push to `main` that changes `android/`, GitHub Actions builds `jasnotes.apk` and puts it on the **JasNotes for Android** release (`/releases/tag/android`). Pushes to `dev` build it as a test download under the workflow run. On the phone, open the release while signed in to GitHub, download `jasnotes.apk`, and open it to install. If Android asks, allow installs from your browser.
 - **Updates** install over the old version. The signing key is in `android/signing/`, which is fine in this private repo. Don't make the repo public with it there.
 - **Another address:** the app opens `https://note.jskrnh.xyz/`. Build with `-PsiteUrl=https://…/` to point it somewhere else.
 

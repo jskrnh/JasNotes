@@ -1,6 +1,6 @@
 {
-  "name": "jasNotes",
-  "short_name": "jasNotes",
+  "name": "JasNotes",
+  "short_name": "JasNotes",
   "description": "Infinite canvas for handwriting, brainstorming and flowcharts",
   "start_url": "/",
   "scope": "/",

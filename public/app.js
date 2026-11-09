@@ -1,5 +1,5 @@
 'use strict';
-// jasNotes — infinite canvas notes, sketching and flowcharts.
+// JasNotes — infinite canvas notes, sketching and flowcharts.
 (() => {
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.14.2'; // shown in ⋯ → Settings
+const APP_VERSION = '1.14.3'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -2317,7 +2317,7 @@ function movePinch() {
 // Browsers report a stylus side button (S-Pen, Surface, Wacom) as the right button (2), sometimes
 // middle (4), and an eraser end as button 5 / buttons 32. Chrome on Android also keeps touches made
 // *while* the S-Pen button is held for its own text selection, so the page may only see the button
-// while the pen hovers, or as a context-menu event. jasNotes listens for all of these:
+// while the pen hovers, or as a context-menu event. JasNotes listens for all of these:
 //   'erase'  - hold the button to erase (pressed before touching, or mid-stroke)
 //   'toggle' - click the button while hovering to switch pen <-> eraser (works when holding can't)
 //   'none'   - ignore the button
@@ -2329,7 +2329,7 @@ let penBtnHover = 0, penBtnDownAt = 0, lastToggle = 0, toolBeforeEraser = 'pen',
 // Firefox (Android) doesn't report the S-Pen button as a pointer button: a press shows up as a context menu while the tip
 // is down, and the pen's later moves arrive as mouse events. barrelHeld keeps erasing until the pen lifts.
 let barrelHeld = false, barrelTool = null;
-// jasNotes for Android reads the S-Pen side button from the system (browsers often never show it to a page)
+// JasNotes for Android reads the S-Pen side button from the system (browsers often never show it to a page)
 // and reports it here, before the touch it belongs to.
 let nativeBtn = false, padHook = null;
 window.jnPenButton = held => {
@@ -3004,10 +3004,10 @@ function copyData() {
     }
     return c;
   });
-  const human = sel.map(i => i.type === 'table' ? i.cells.map(r => r.join('\t')).join('\n') : (i.text || '')).filter(Boolean).join('\n\n') || '[jasNotes items]';
+  const human = sel.map(i => i.type === 'table' ? i.cells.map(r => r.join('\t')).join('\n') : (i.text || '')).filter(Boolean).join('\n\n') || '[JasNotes items]';
   return { human, data: { jasnotes: 1, items: out } };
 }
-// clipFresh: you copied in jasNotes and haven't been to another app since, so the clipboard still
+// clipFresh: you copied in JasNotes and haven't been to another app since, so the clipboard still
 // holds that copy even when the browser won't let us read it.
 let clipFresh = false;
 function rememberClip(c) { clipFresh = true; try { localStorage.setItem('jn-clip', JSON.stringify(c)); } catch {} }
@@ -3099,7 +3099,7 @@ function openPasteBox(at) {
   const clip = storedClip();
   openDialog(`<h2>Paste</h2><p class="muted" style="margin:0">Press and hold inside the box, then tap <b>Paste</b>. (On a keyboard, Ctrl/⌘+V.)</p>
     <div id="pasteBox" class="paste-box" contenteditable="true" aria-label="Paste here"></div>
-    ${clip && clip.data ? '<button class="btn wide" data-clip>Paste what you copied in jasNotes</button>' : ''}
+    ${clip && clip.data ? '<button class="btn wide" data-clip>Paste what you copied in JasNotes</button>' : ''}
     <div class="btns"><button class="btn" data-x>Cancel</button></div>`, (card, close) => {
     const box = card.querySelector('#pasteBox');
     setTimeout(() => box.focus(), 50);
@@ -4056,7 +4056,7 @@ async function moveToFolder(entry) {
 }
 async function renameNote(entry) {
   const name = await promptDialog('Rename note', entry.name); if (!name) return;
-  if (board && board.id === entry.id) { board.name = name; $('#boardName').textContent = name; document.title = name + ' — jasNotes'; markDirty(); }
+  if (board && board.id === entry.id) { board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes'; markDirty(); }
   else await store.rename(entry.id, name);
   entry.name = name; renderBoardList();
 }
@@ -4169,7 +4169,7 @@ async function openBoard(id, skipFlush) {
   else if (items.length || pageGeom()) fitAll();
   else { cam.z = 1; cam.x = -W / 2; cam.y = -H / 2; }
   try { localStorage.setItem('jn-last', id); } catch {}
-  $('#boardName').textContent = board.name; document.title = board.name + ' — jasNotes';
+  $('#boardName').textContent = board.name; document.title = board.name + ' — JasNotes';
   setSave(dirty ? 'Editing…' : store.local ? 'Saved in this browser' : 'Saved');
   syncMenu(); renderBoardList(); updateSubbar(); camChanged();
   const entry = boardsList.find(x => x.id === id);
@@ -4178,7 +4178,7 @@ async function openBoard(id, skipFlush) {
 $('#boardName').addEventListener('click', async () => {
   if (!board) return;
   const name = await promptDialog('Rename note', board.name); if (!name) return;
-  board.name = name; $('#boardName').textContent = name; document.title = name + ' — jasNotes';
+  board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes';
   const e = boardsList.find(x => x.id === board.id); if (e) e.name = name;
   setAutoIds(autoIds().filter(x => x !== board.id)); // a named board is a keeper
   markDirty(); renderBoardList();
@@ -4214,7 +4214,7 @@ $('#btnLogout').addEventListener('click', async () => {
   location.replace('/');
 });
 $('#btnLogoutAll').addEventListener('click', async () => {
-  if (!await confirmDialog('Sign out everywhere?', 'Every phone, tablet and computer signed in to jasNotes — including this one — will need your password again.', 'Sign out everywhere', true)) return;
+  if (!await confirmDialog('Sign out everywhere?', 'Every phone, tablet and computer signed in to JasNotes — including this one — will need your password again.', 'Sign out everywhere', true)) return;
   commitEdit(); if (dirty) await save();
   await fetch('/api/logout-all', { method: 'POST', credentials: 'same-origin' });
   try { localStorage.removeItem('jn-last'); } catch {}
@@ -4265,7 +4265,7 @@ function syncMenu() {
   $('#signInMenu').hidden = !!account;
   $$('#startupSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === prefs.startup));
   $$('#penBtnSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === prefs.penButton));
-  $('#verLabel').textContent = 'jasNotes ' + APP_VERSION;
+  $('#verLabel').textContent = 'JasNotes ' + APP_VERSION;
 }
 $('#startupSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.startup = b.dataset.s; savePrefs(); syncMenu(); });
 $('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
@@ -4506,7 +4506,7 @@ async function init() {
   applyTheme(); resize(); updateDots(); updateUndo();
   let st = { user: null };
   try { st = await api('/api/state'); } catch { /* offline or no server: carry on with this browser's boards */ }
-  // a static copy of the app (no jasNotes server behind it) can only keep boards in the browser
+  // a static copy of the app (no JasNotes server behind it) can only keep boards in the browser
   const noServer = navigator.onLine && typeof st.setupNeeded !== 'boolean';
   document.body.classList.toggle('noserver', noServer);
   account = st.user || null;
@@ -4527,7 +4527,7 @@ async function init() {
     await newBoard({ name, ...lastNewBoardMeta() }, true);
   } else await openBoard(id);
   renderBoardList();
-  if (document.body.classList.contains('noserver')) $('#whoami').textContent = 'This copy has no jasNotes server — notes are saved in this browser only.';
+  if (document.body.classList.contains('noserver')) $('#whoami').textContent = 'This copy has no JasNotes server — notes are saved in this browser only.';
   setTool(['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }

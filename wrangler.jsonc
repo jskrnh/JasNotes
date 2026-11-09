@@ -1,5 +1,5 @@
 // Cloudflare Workers test site: jasnotes.<your-subdomain>.workers.dev
-// Static front end only (no jasNotes server), so boards are saved in the browser.
+// Static front end only (no JasNotes server), so boards are saved in the browser.
 // Built by `npm run build:static`, deployed by .github/workflows/test-site.yml.
 {
   "name": "jasnotes",

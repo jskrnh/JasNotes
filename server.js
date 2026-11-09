@@ -1,5 +1,5 @@
 'use strict';
-// jasNotes server — login, sessions, board + image storage on local disk.
+// JasNotes server — login, sessions, board + image storage on local disk.
 // All data lives in DATA_DIR (map it to a dataset on your home server).
 
 const express = require('express');
@@ -493,7 +493,7 @@ async function runBackup(reason) {
     for (let i = 0; i < gz.length; i += PART) parts.push(gz.subarray(i, i + PART));
     for (let i = 0; i < parts.length; i++) {
       const file = parts.length === 1 ? `${BK.dir}/${month}/${name}` : `${BK.dir}/${month}/${name}.part${p2(i + 1)}`;
-      await ghPut(file, parts[i], `jasNotes ${reason} backup ${month}-${p2(d.getDate())}${parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ''}`);
+      await ghPut(file, parts[i], `JasNotes ${reason} backup ${month}-${p2(d.getDate())}${parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ''}`);
     }
     backupState = { ...backupState, lastOk: Date.now(), lastFile: `${BK.dir}/${month}/${name}`, lastSize: gz.length, lastParts: parts.length, lastFiles: files.length, lastError: '' };
     console.log(`[backup] ${reason}: ${files.length} files, ${(gz.length / 1048576).toFixed(1)} MB -> ${BK.repo}`);
@@ -541,6 +541,6 @@ app.use(express.static(path.join(__dirname, 'public'), {
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.listen(PORT, () => {
-  console.log(`jasNotes listening on :${PORT} — data in ${DATA}`);
+  console.log(`JasNotes listening on :${PORT} — data in ${DATA}`);
   if (!Object.keys(users).length) console.log('No users yet: open the app to create the first account.');
 });

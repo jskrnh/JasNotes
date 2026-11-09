@@ -30,7 +30,7 @@ import android.widget.Toast
 import java.io.File
 
 /**
- * jasNotes for Android: the jasNotes site in a WebView, plus the one thing a browser can't give it,
+ * JasNotes for Android: the JasNotes site in a WebView, plus the one thing a browser can't give it,
  * the S-Pen side button.
  *
  * Browsers (Firefox for Android in particular) don't pass the stylus button to web pages, and some
@@ -233,17 +233,17 @@ class MainActivity : Activity() {
 
     /** Blob links don't download inside an app's WebView, so the page hands files over here. */
     private fun saveFile(name: String, mime: String, bytes: ByteArray) {
-        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "jasNotes" }
+        val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "JasNotes" }
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, safe)
                     put(MediaStore.Downloads.MIME_TYPE, mime)
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/jasNotes")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/JasNotes")
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no download folder")
                 contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
-                toast("Saved to Downloads/jasNotes")
+                toast("Saved to Downloads/JasNotes")
             } else {
                 val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
                 File(dir, safe).writeBytes(bytes)

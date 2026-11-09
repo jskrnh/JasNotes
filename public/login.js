@@ -4,9 +4,9 @@
   let mode = 'login'; // login | setup | signup
   let st;
   try { st = await fetch('/api/state').then(r => r.json()); } catch { st = null; }
-  if (!st || typeof st.setupNeeded !== 'boolean') { // a static copy of the app with no jasNotes server
+  if (!st || typeof st.setupNeeded !== 'boolean') { // a static copy of the app with no JasNotes server
     $('title').textContent = 'No server here';
-    $('sub').textContent = 'This copy of jasNotes has no server to sign in to. Your notes are saved in this browser.';
+    $('sub').textContent = 'This copy of JasNotes has no server to sign in to. Your notes are saved in this browser.';
     $('form').hidden = true; $('toggle').hidden = true;
     return;
   }
