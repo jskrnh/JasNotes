@@ -7,7 +7,7 @@
 
 ### New
 - **A new icon.** jasNotes now shows a tan leather journal with a stitched flap, a wrap strap with a knot, and a black pen. It appears in the browser tab, on the notes page and sign-in page, and on your phone's home screen. Phones that crop icons into circles or rounded squares get a full-bleed version, and iPhones get their own home-screen icon.
-- **Android app (1.0.10):** the launcher icon is the new journal too. Install the new `jasnotes.apk` from the **jasNotes for Android** release.
+- **Android app (1.0.11):** the launcher icon is the new journal too. Install the new `jasnotes.apk` from the **jasNotes for Android** release.
 
 If your phone still shows the old icon on the home screen, remove the shortcut and add it again. Home screens keep the icon from when you added it.
 
