@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.19.0'; // shown in ⋯ → Settings
+const APP_VERSION = '1.20.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -3919,6 +3919,7 @@ function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = t
 // ---------- keyboard ----------
 document.addEventListener('keydown', e => {
   if (!$('#dialog').hidden) { if (e.key === 'Escape') closeDialog(null); return; }
+  if (!$('#settings').hidden) { if (e.key === 'Escape') closeSettings(); return; }
   if (!$('#pages').hidden) { // the page sorter keeps the keyboard to itself
     if (e.key === 'Escape') $('#popMenu') ? closePopMenu() : closePages();
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); renderPages(); }
@@ -4469,7 +4470,8 @@ function closeDrawer() {
 }
 function toggleDrawer() { $('#files').hidden ? openDrawer() : closeDrawer(); }
 addEventListener('popstate', () => {
-  const want = location.hash === '#files';
+  if (location.hash !== '#settings' && !$('#settings').hidden) { pushedSet = false; $('#settings').hidden = true; }
+  const want = location.hash === '#files' || (location.hash === '#settings' && !$('#files').hidden);
   if (!want && !$('#files').hidden) { pushedFiles = false; $('#files').hidden = true; closePopMenu(); }
   else if (want && $('#files').hidden) openDrawer();
 });
@@ -4492,6 +4494,35 @@ $('#btnLogoutAll').addEventListener('click', async () => {
 });
 $('#btnBackup').addEventListener('click', showBackups);
 
+// ---------- settings page (#settings in the address bar, so back closes it) ----------
+let pushedSet = false;
+function openSettings() {
+  closePopups(); commitEdit(); syncMenu();
+  const guest = !account;
+  $('#setWho').textContent = guest ? 'Not signed in' : account;
+  if (guest) { $('#setUsage').textContent = document.body.classList.contains('noserver') ? 'This copy has no JasNotes server — notes are saved in this browser only.' : 'Notes are saved in this browser only.'; $('#setBar').hidden = true; }
+  else showStorage();
+  $('#setNav [data-sec="general"]').click(); $('#settings').hidden = false; $('#settings').scrollTop = 0;
+  if (location.hash !== '#settings') { history.pushState(null, '', '#settings'); pushedSet = true; }
+}
+function closeSettings() {
+  if ($('#settings').hidden) return;
+  $('#settings').hidden = true;
+  if (pushedSet) { pushedSet = false; history.back(); }
+  else if (location.hash === '#settings') history.replaceState(null, '', location.pathname + (($('#files').hidden) ? '' : '#files'));
+}
+$('#btnSettings').addEventListener('click', openSettings);
+$('#setBack').addEventListener('click', closeSettings);
+$('#btnSignIn2').addEventListener('click', goSignIn);
+$('#btnHelp').addEventListener('click', showHelp);
+$('#btnPenTest').addEventListener('click', penButtonTest);
+$('#setNav').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $$('#setNav button').forEach(x => x.classList.toggle('on', x === b));
+  $$('#settings .st-sec').forEach(x => { x.hidden = x.dataset.sec !== b.dataset.sec; });
+  $('#settings').scrollTop = 0;
+});
+
 // ---------- storage limits ----------
 let storageWarned = false;
 const fmtMB = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
@@ -4500,7 +4531,10 @@ async function showStorage() { // "Signed in as x · 12 MB of 50 MB used" in the
     const s = await api('/api/storage');
     $('#whoami').textContent = `Signed in as ${account} · ${fmtMB(s.used)}${s.limit ? ` of ${fmtMB(s.limit)}` : ''} used`;
     $('#whoami').classList.toggle('warn', !!s.limit && s.used > s.limit * 0.9);
-    $('#btnAccounts').hidden = !s.admin;
+    $('#btnAccounts').hidden = !s.admin; $('#rowAccounts').hidden = !s.admin;
+    $('#setWho').textContent = account;
+    $('#setUsage').textContent = `${fmtMB(s.used)}${s.limit ? ` of ${fmtMB(s.limit)}` : ''} used`;
+    $('#setBar').hidden = !s.limit; if (s.limit) { $('#setBar').firstElementChild.style.width = Math.min(100, s.used / s.limit * 100) + '%'; $('#setBar').classList.toggle('warn', s.used > s.limit * 0.9); }
     if (s.limit && s.used < s.limit) storageWarned = false;
   } catch {}
 }
@@ -4549,7 +4583,7 @@ function syncMenu() {
   $$('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === prefs.theme));
   $$('#fingerSeg button').forEach(b => b.classList.toggle('on', b.dataset.finger === prefs.fingerMode));
   $$('#penTimeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.sec === prefs.penTimeout));
-  $('#penTimeSeg').hidden = $('#penTimeLabel').hidden = prefs.fingerMode !== 'auto';
+  $('#penTimeRow').hidden = prefs.fingerMode !== 'auto';
   $('#unlockBtn').hidden = !items.some(i => i.locked);
   if (board) {
     $('#paperSeg').innerHTML = paperChips(board.paper, 'data-paper');
@@ -4603,12 +4637,11 @@ $('#moreMenu').addEventListener('click', e => {
   if (a.dataset.act === 'pages') openPages();
   if (a.dataset.act === 'fitpage') fitContentToPages();
   if (a.dataset.act === 'zoom100') zoomTo(1);
-  if (a.dataset.act === 'pentest') penButtonTest();
   if (a.dataset.act === 'zoombox') zoomOn ? closeZoom() : openZoom();
   if (a.dataset.act === 'layers') openLayers();
   if (a.dataset.act === 'tape') { setTool('tape'); toast('Tape: drag to cover · tap tape to peel · pick another tool to stop', 2400); }
   if (a.dataset.act === 'signin') goSignIn();
-  if (a.dataset.act === 'help') showHelp();
+  if (a.dataset.act === 'settings') openSettings();
   if (a.dataset.act === 'pdf') $('#pdfInput').click();
   if (a.dataset.act === 'unlock') {
     const locked = items.filter(i => i.locked); if (!locked.length) return;

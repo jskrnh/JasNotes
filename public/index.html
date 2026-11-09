@@ -57,30 +57,12 @@
   <details class="mgroup" name="mm"><summary>View</summary><div class="mbody">
     <button data-act="fit">Zoom to fit (selection or all)</button>
     <button data-act="zoom100">Zoom to 100%</button>
-    <div class="menu-label">Theme</div>
-    <div class="seg" id="themeSeg"><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button><button data-theme="oled" title="True black for OLED screens">OLED</button></div>
   </div></details>
   <details class="mgroup" name="mm"><summary>Export</summary><div class="mbody">
     <button data-act="export">PNG (selection or all)</button>
     <button data-act="exportpdf">PDF…</button>
   </div></details>
-  <details class="mgroup" name="mm"><summary>Pen &amp; fingers</summary><div class="mbody">
-    <div class="menu-label">Fingers</div>
-    <div class="seg" id="fingerSeg"><button data-finger="auto">Auto</button><button data-finger="draw">Always draw</button><button data-finger="pan">Always pan</button></div>
-    <div class="menu-label" id="penTimeLabel">Fingers draw again after the pen is put down for</div>
-    <div class="seg" id="penTimeSeg"><button data-sec="5">5 s</button><button data-sec="15">15 s</button><button data-sec="60">1 min</button></div>
-    <div class="menu-label">S-Pen / stylus side button</div>
-    <div class="seg" id="penBtnSeg"><button data-b="erase">Hold to erase</button><button data-b="toggle">Click to switch</button><button data-b="none">Off</button></div>
-    <button data-act="pentest">Test your pen button…</button>
-  </div></details>
-  <details class="mgroup" name="mm"><summary>Settings</summary><div class="mbody">
-    <div class="menu-label">When JasNotes opens</div>
-    <div class="seg" id="startupSeg"><button data-s="files">Files</button><button data-s="new">New note</button><button data-s="last">Last note</button></div>
-    <label class="check"><input type="checkbox" id="snapGrid"> Snap shapes to grid</label>
-    <label class="check"><input type="checkbox" id="shapeSnapChk"> Draw a shape and hold still to make it neat</label>
-    <button data-act="help">Shortcuts &amp; tips</button>
-    <div class="menu-label" id="verLabel"></div>
-  </div></details>
+  <button data-act="settings" class="mset">Settings…</button>
 </div>
 
 <!-- Tools -->
@@ -141,13 +123,74 @@
   <footer class="fl-foot">
     <span id="whoami" class="muted small"></span>
     <button class="btn small primary guest-only signin-only" id="btnSignIn">Sign in</button>
-    <button class="btn small signin-only" id="btnBackup">Backups</button>
-    <button class="btn small signin-only" id="btnAccounts" hidden>Accounts</button>
-    <button class="btn small" id="btnPassword">Change password</button>
-    <button class="btn small" id="btnLogout">Sign out</button>
-    <button class="btn small" id="btnLogoutAll">Sign out everywhere</button>
-    <a class="btn small" href="/welcome.html">About JasNotes</a>
+    <button class="btn small" id="btnSettings">Settings</button>
   </footer>
+</section>
+
+<section id="settings" hidden aria-labelledby="setTitle">
+  <header class="st-head">
+    <button class="pg-back" id="setBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>
+    <h1 id="setTitle">Settings</h1>
+  </header>
+  <div class="st-body">
+    <nav class="st-nav" id="setNav" aria-label="Settings sections">
+      <button data-sec="general" class="on">General</button>
+      <button data-sec="pen">Pen &amp; touch</button>
+      <button data-sec="draw">Drawing</button>
+      <button data-sec="account">Account</button>
+      <button data-sec="about">About</button>
+    </nav>
+    <div class="st-main">
+      <div class="st-sec" data-sec="general">
+        <h2>General</h2>
+        <div class="st-card">
+          <div class="st-row"><div class="st-txt"><b>Theme</b><span>Auto follows your device. OLED is true black.</span></div>
+            <div class="seg" id="themeSeg"><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button><button data-theme="oled">OLED</button></div></div>
+          <div class="st-row"><div class="st-txt"><b>When JasNotes opens</b><span>What you see first.</span></div>
+            <div class="seg" id="startupSeg"><button data-s="files">Files</button><button data-s="new">New note</button><button data-s="last">Last note</button></div></div>
+        </div>
+      </div>
+      <div class="st-sec" data-sec="pen" hidden>
+        <h2>Pen &amp; touch</h2>
+        <div class="st-card">
+          <div class="st-row"><div class="st-txt"><b>Fingers</b><span>Auto draws with a finger until a pen is used, then pans.</span></div>
+            <div class="seg" id="fingerSeg"><button data-finger="auto">Auto</button><button data-finger="draw">Always draw</button><button data-finger="pan">Always pan</button></div></div>
+          <div class="st-row" id="penTimeRow"><div class="st-txt"><b id="penTimeLabel">Fingers draw again after</b><span>How long after the pen is put down.</span></div>
+            <div class="seg" id="penTimeSeg"><button data-sec="5">5 s</button><button data-sec="15">15 s</button><button data-sec="60">1 min</button></div></div>
+          <div class="st-row"><div class="st-txt"><b>S-Pen / stylus side button</b><span>Hold to erase, or click to switch tools.</span></div>
+            <div class="seg" id="penBtnSeg"><button data-b="erase">Hold to erase</button><button data-b="toggle">Click to switch</button><button data-b="none">Off</button></div></div>
+          <div class="st-row"><div class="st-txt"><b>Test your pen button</b><span>See what your pen sends.</span></div>
+            <button class="btn small" id="btnPenTest">Test…</button></div>
+        </div>
+      </div>
+      <div class="st-sec" data-sec="draw" hidden>
+        <h2>Drawing</h2>
+        <div class="st-card">
+          <label class="st-row"><div class="st-txt"><b>Snap shapes to grid</b><span>Shapes and tables line up with the grid.</span></div><input type="checkbox" id="snapGrid" class="switch"></label>
+          <label class="st-row"><div class="st-txt"><b>Neaten shapes</b><span>Draw a shape and hold still to make it neat.</span></div><input type="checkbox" id="shapeSnapChk" class="switch"></label>
+        </div>
+      </div>
+      <div class="st-sec" data-sec="account" hidden>
+        <h2>Account</h2>
+        <div class="st-card">
+          <div class="st-row"><div class="st-txt"><b id="setWho">Not signed in</b><span id="setUsage"></span><div class="st-bar" id="setBar" hidden><i></i></div></div>
+            <button class="btn small primary guest-only signin-only" id="btnSignIn2">Sign in</button></div>
+          <div class="st-row signin-only acct-only"><div class="st-txt"><b>Backups</b><span>Download or restore a copy of all your notes.</span></div><button class="btn small" id="btnBackup">Backups</button></div>
+          <div class="st-row signin-only acct-only" id="rowAccounts" hidden><div class="st-txt"><b>Accounts</b><span>Everyone's storage use and limits (owner only).</span></div><button class="btn small" id="btnAccounts">Manage</button></div>
+          <div class="st-row acct-only"><div class="st-txt"><b>Password</b><span>Other devices will be signed out.</span></div><button class="btn small" id="btnPassword">Change password</button></div>
+          <div class="st-row acct-only"><div class="st-txt"><b>Sign out</b></div><button class="btn small" id="btnLogout">Sign out</button></div>
+          <div class="st-row acct-only"><div class="st-txt"><b>Sign out everywhere</b><span>Every device needs your password again.</span></div><button class="btn small" id="btnLogoutAll">Sign out everywhere</button></div>
+        </div>
+      </div>
+      <div class="st-sec" data-sec="about" hidden>
+        <h2>About</h2>
+        <div class="st-card">
+          <div class="st-row"><div class="st-txt"><b>Shortcuts &amp; tips</b></div><button class="btn small" id="btnHelp">Open</button></div>
+          <div class="st-row"><div class="st-txt"><b>About JasNotes</b><span id="verLabel"></span></div><a class="btn small" href="/welcome.html">Open</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <div id="zoomPanel" class="panel" hidden>

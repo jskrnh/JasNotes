@@ -3,6 +3,16 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.20.0 — 9 November 2026
+
+### New
+- **Settings is now its own page.** Open it from **⋯ → Settings** or the **Settings** button at the bottom of the Files page. A list of sections on the left (tabs on a phone): **General**, **Pen & touch**, **Drawing**, **Account** and **About**. Each setting has a short description, and the on/off options are proper switches.
+- **Account in one place.** Your storage use, backups, the owner's Accounts page, change password and sign out are all in Settings → Account. The Files page footer is now just your storage line and a Settings button.
+- Back (or Esc) closes Settings and returns you to where you were.
+
+### Changed
+- The ⋯ menu is shorter: the Theme, Pen & fingers and Settings groups moved into the new page. The theme button in the top bar still toggles dark and light.
+
 ## v1.19.0 — 9 November 2026
 
 ### New
