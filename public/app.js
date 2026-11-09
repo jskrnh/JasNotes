@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.14.1'; // shown in ⋯ → Settings
+const APP_VERSION = '1.14.2'; // shown in ⋯ → Settings
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],

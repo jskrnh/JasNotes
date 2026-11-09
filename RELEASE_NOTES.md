@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.14.2 — 9 November 2026
+
+### Fixed
+- **The icon fits with your other apps.** The journal was drawn too large for Android's icon shape, so its edges and the strap were cut off. It now sits in the middle with a cream margin, like the other app icons. This applies to the Android app and to home-screen shortcuts added from the browser. Install the new `jasnotes.apk` from the **jasNotes for Android** release; for a browser shortcut, remove it and add it again.
+
 ## v1.14.1 — 9 November 2026
 
 ### New
