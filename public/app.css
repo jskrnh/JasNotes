@@ -459,3 +459,5 @@ table.acc .acc-lim { width: 90px; padding: 4px 6px; }
   .st-row .seg button { flex: 1; padding: 9px 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
+#cv.c-none { cursor: none; }

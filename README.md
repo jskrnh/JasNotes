@@ -13,7 +13,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Infinite canvas or real pages** — pan and zoom forever, or pick Letter, A4, A5, Legal, A3 or Tabloid pages (portrait or landscape) with **+ Add page**. Paper in White, Ivory, Gray or Black (or Auto, which follows the theme); dots, grid, lined or blank, plus page templates: ruled with margin, Cornell notes, to-do list, weekly planner and music staff.
 - **Pens** — ballpoint or fountain pen (thick/thin with stroke direction), thickness slider, any colour from the built-in spectrum picker (same on every device), and editable favourite colours for ink, highlighter, fills and sticky notes.
 - **Pen support** — Apple Pencil and Samsung S-Pen with pressure. While you write, fingers pan/zoom so your palm doesn't draw; a few seconds after you put the pen down (5 s / 15 s / 1 min), fingers draw again — like GoodNotes and Samsung Notes. S-Pen side button (or a pen's eraser end) erases.
-- **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported. On page boards each imported page keeps the PDF's own size and orientation.
+- **PDF import** — pages land on the board as locked pages you can write and highlight on; password-protected PDFs supported. On page boards each imported page keeps the PDF's own size and orientation; very long pages are split into page-sized pages (also **Split into pages** on any long picture). PDFs up to 500 MB.
 - **Mixed page sizes** — one notebook can hold pages of different sizes (Pages → ⋯ → Page size…); export to PDF keeps each page's size.
 - **Dark mode** — moon button, or Auto to follow your device. Notes on Auto paper follow it.
 - **Highlighter, eraser (whole stroke or partial) and lasso select.** Selections rotate and scale as one block with a Samsung Notes-style handle.
@@ -24,7 +24,7 @@ A self-hosted, GoodNotes-style infinite canvas for handwriting, brainstorming, f
 - **Trash** — deleted notes can be restored for 30 days, then they're erased from the server along with pictures no other note uses; the trash counts toward storage.
 - **Export all** — every note into one PDF from the Files page.
 - **Compact tool options** — each tool shows its name, your 4 most recently used colours and its size; ˅ opens everything else.
-- **Pens** — ballpoint, fountain, pencil, and a fading pen for presenting; solid, dashed or dotted lines; neon glow; scribble over ink to erase it.
+- **Pens** — ballpoint, fountain, pencil, rainbow, and a fading pen for presenting; a **laser pointer** (⋯ menu or K); solid, dashed or dotted lines; neon glow; scribble over ink to erase it.
 - **Tape** — ⋯ → Tape: cover answers, tap to peel them back, tap again to cover. Cover all / Peel all in its options.
 - **Mirror and fill** — flip a selection left-right or upside down; with the Shapes tool, tap a shape to fill it.
 - **Paper** — dots, grid, graph, isometric, lined or blank; on pages also ruled-with-margin, Cornell notes, to-do, weekly and daily planners and music staff. Page thumbnails can sit beside the page.

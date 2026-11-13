@@ -3,6 +3,17 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.21.0 — 13 November 2026
+
+### New
+- **Long PDF pages are split onto separate pages.** When a PDF page is much taller than a normal page (a long scrolling note exported as one page), JasNotes cuts it into page-sized pieces, each on its own page. Each cut goes through a blank or quiet row, so it doesn't slice through your writing. PDF pages also render sharper.
+- **Split into pages** for pictures and PDF pages already on the board: select a long picture (unlock a PDF page first by pressing and holding it for 3 s) → **Split into pages**. Undo puts it back.
+- **Rainbow pen** — Pen → ˅ → **Rainbow**. The ink runs through the colours of the rainbow as you write, with a soft halo. Turn on **Glow** for the full neon look.
+- **Laser pointer** — **⋯ → Laser pointer**, or press **K**. Drag to point: a glowing dot with a short trail that fades away. Red, green or blue. Nothing is drawn on the note or saved.
+
+### Changed
+- PDFs up to **500 MB** can be imported (was 200 MB).
+
 ## v1.20.0 — 9 November 2026
 
 ### New
