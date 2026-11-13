@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.21.1'; // shown in Settings → About
+const APP_VERSION = '1.22.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -2723,7 +2723,7 @@ const zMap = ev => { const r = zcv.getBoundingClientRect(); return { x: zb.x + (
 // top of the clear drawing area: below whatever bars sit at the top of the screen
 function clearTop() {
   let t = 60;
-  for (const sel of ['#topbar', '#actions', '#toolbar', '#subbar']) {
+  for (const sel of ['#appbar', '#toolbar', '#subbar']) {
     const el = $(sel); if (el.hidden) continue;
     const r = el.getBoundingClientRect();
     if (r.width > W * 0.5 && r.top < H * 0.4) t = Math.max(t, r.bottom); // a wide bar across the top
@@ -3145,7 +3145,15 @@ async function insertImages(files, at) {
   autoSelect(); selection = new Set(added.map(a => a.id)); changed();
 }
 $('#fileInput').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; insertFiles(f, viewCenter()); });
-$('#pdfInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPDF(f); });
+let pdfNewNote = false;
+$('#pdfInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; const fresh = pdfNewNote; pdfNewNote = false; if (!f) return;
+  if (fresh) { // Files → New → Import PDF: a new note named after the file, with pages
+    await newBoard({ name: f.name.replace(/\.pdf$/i, '').slice(0, 120) || 'PDF', paper: 'auto', page: { size: 'letter', landscape: false, count: 1 }, bg: 'blank', folder: prefs.folderView || '' });
+    closeDrawer();
+  }
+  importPDF(f);
+});
 
 // ---------- page-sized pieces (PDF import, "Split into pages") ----------
 // Where new pieces go: page boards fill new pages after the last page with something on it;
@@ -3674,10 +3682,36 @@ function setTool(t) {
   if (t !== 'select' && t !== 'lasso') selection.clear();
   hoverTarget = null;
   $$('#toolbar .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  syncInsertBtn();
   cv.className = { hand: 'c-hand', text: 'c-text', select: '', laser: 'c-none' }[t] ?? 'c-cross';
   closePopups(); updateSubbar(); requestRender();
   if (t === 'lasso' && !prefs.lassoSeen) { prefs.lassoSeen = true; savePrefs(); toast('Draw a loop around things to select them, then drag inside the selection to move it', 3500); }
 }
+// ---------- Insert menu (sticky note, connector, table, picture, PDF, tape, laser) ----------
+const INSERT_TOOLS = ['sticky', 'connector', 'table', 'image', 'tape', 'laser'];
+const PLUS_ICON = '<svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
+function syncInsertBtn() { // while an inserted tool is in use the button wears its icon
+  const btn = $('#toolInsert'), on = INSERT_TOOLS.includes(tool), src = on && $(`#insertPop [data-tool="${tool}"] svg`);
+  btn.classList.toggle('on', !!src); btn.innerHTML = src ? src.outerHTML + '<i class="ins-badge">+</i>' : PLUS_ICON;
+  $$('#insertPop [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+}
+function placeBeside(pop, anchor) { // next to a toolbar button, on the open side
+  const r = anchor.getBoundingClientRect(), tb = $('#toolbar').getBoundingClientRect(), vertical = tb.height > tb.width;
+  pop.hidden = false; const pr = pop.getBoundingClientRect();
+  const onRight = tb.left > W / 2, onTop = tb.top < H / 2;
+  pop.style.left = (vertical ? (onRight ? r.left - pr.width - 10 : r.right + 10) : clamp(r.left + r.width / 2 - pr.width / 2, 8, W - pr.width - 8)) + 'px';
+  pop.style.top = (vertical ? clamp(r.top + r.height / 2 - pr.height / 2, 8, H - pr.height - 8) : (onTop ? r.bottom + 10 : r.top - pr.height - 10)) + 'px';
+}
+$('#toolInsert').addEventListener('click', e => {
+  e.stopPropagation(); const pop = $('#insertPop'), show = pop.hidden;
+  closePopups(); if (show) { placeBeside(pop, $('#toolInsert')); $('#toolInsert').setAttribute('aria-expanded', 'true'); }
+});
+$('#insertPop').addEventListener('click', e => {
+  const b = e.target.closest('.mi'); if (!b) return;
+  closePopups();
+  if (b.dataset.ins === 'pdf') return $('#pdfInput').click();
+  optsTucked = false; setTool(b.dataset.tool);
+});
 function updateDots() {
   for (const [t, col] of [['pen', tc(prefs.penColor)], ['highlighter', prefs.hlColor]]) { // the icon itself takes the ink colour (as it shows on this paper)
     const b = $(`#toolbar [data-tool="${t}"]`); if (!b) continue;
@@ -3685,9 +3719,7 @@ function updateDots() {
     b.classList.add('tinted'); b.style.setProperty('--tint', col);
     b.classList.toggle('low', contrast(col, uiDark ? '#202227' : '#fbfaf7') < 2.2); // outline pale/dark inks so the icon still shows
   }
-  const b = $('#toolbar [data-tool="sticky"]'); let d = b.querySelector('.dot');
-  if (!d) { d = document.createElement('span'); d.className = 'dot'; b.appendChild(d); }
-  d.style.background = prefs.stickyColor;
+  const b = $('#insertPop [data-tool="sticky"] svg'); if (b) b.style.fill = prefs.stickyColor;
 }
 function contrast(a, b) { // WCAG contrast ratio of two #rrggbb colours
   const lum = h => { const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
@@ -3710,7 +3742,7 @@ const colorRow = (attr, key, cur) => {
   const shown = (g === 'fill' ? ['none'] : []).concat(list);
   if (cur && !shown.includes(cur)) shown.push(cur);
   return shown.map(v => swatch(attr, key, v, cur)).join('')
-    + `<button class="sw spectrum" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`
+    + `<button class="sw spectrum picker" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`
     + `<button class="sw editpal" data-paledit="${g}" title="Edit favourite colours" aria-label="Edit favourite colours"><svg viewBox="0 0 24 24"><path d="M16 3l5 5L8 21H3v-5z"/></svg></button>`;
 };
 const swatch = (attr, key, v, cur) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}" ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v}" aria-label="${v}"></button>`;
@@ -3733,7 +3765,7 @@ function noteColor(key, v) { // remember the colours you use, newest first, per 
   const r = (prefs.recent || {})[g] || [];
   prefs.recent = { ...prefs.recent, [g]: [v, ...r.filter(c => c !== v)].slice(0, 8) };
 }
-const wheel = (attr, key, cur) => `<button class="sw spectrum" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`;
+const wheel = (attr, key, cur) => `<button class="sw spectrum picker" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`;
 const quickColors = (attr, key, cur) => `<span class="grp">${recentColors(PAL_OF[key], cur).map(v => swatch(attr, key, v, cur)).join('')}${wheel(attr, key, cur)}</span>`;
 const sizes = (key, list, d) => `<span class="grp">${list.map(v => sizeBtn(key, v, prefs[key], d(v))).join('')}</span>`;
 const fontSel = (attr, cur) => `<select class="select fontsel" ${attr} aria-label="Font">${FONT_NAMES.map(([k, n]) => `<option value="${k}"${k === (cur || 'sans') ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
@@ -3741,7 +3773,7 @@ const fsChips = (act, v) => `<span class="grp">${chip('A−', `data-act="${act}-
 function toolPanel() { // [name, always shown, behind ˅]
   switch (tool) {
     case 'pen':
-      return ['Pen', quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
+      return ['Pen · ' + ({ fountain: 'Fountain', pencil: 'Pencil', rainbow: 'Rainbow', fade: 'Fading' }[prefs.penType] || 'Ballpoint'), quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
         section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
         + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
         + section('Pen', [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(n, `data-set="penType" data-v="${k}"${k === 'fade' ? ' title="Disappearing ink for presenting: fades away after a moment and is never saved"' : ''}`, (prefs.penType || 'ball') === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(prefs.penType)))).join(''))
@@ -3792,12 +3824,35 @@ function toolPanel() { // [name, always shown, behind ˅]
 function updateSubbar() {
   const sb = $('#subbar'), P = toolPanel();
   const show = P && !(optsTucked && !((tool === 'select' || tool === 'lasso') && selection.size));
-  sb.hidden = !show; if (!show) { sb.classList.remove('open'); return; }
+  sb.hidden = !show; if (!show) { sb.classList.remove('open'); $('#subPtr').hidden = true; return; }
   const [name, quick, more] = P, open = !!more && (kbdUp() ? kbdUnfold : !!prefs.subMore);
   sb.classList.toggle('open', open);
   sb.innerHTML = `<div class="sb-top"><span class="sb-name">${esc(name)}</span><div class="sb-quick">${quick}</div>`
     + (more ? `<button class="sb-more" data-more aria-expanded="${open}" title="${open ? 'Fewer options' : 'More options'}" aria-label="${open ? 'Fewer options' : 'More options'}"><svg viewBox="0 0 24 24"><path d="${open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg></button>` : '')
     + '</div>' + (open ? `<div class="sb-rest">${more}</div>` : '');
+  placeSubbar();
+}
+// The options panel sits beside the tool it belongs to, with a small pointer at that tool.
+function placeSubbar() {
+  const sb = $('#subbar'), ptr = $('#subPtr'); ptr.hidden = true; if (sb.hidden) return;
+  const side = dockSide(), btn = $('#toolbar .tool.on') || $('#toolbar .tool[data-tool="select"]');
+  sb.style.top = sb.style.left = sb.style.bottom = sb.style.right = sb.style.margin = ''; sb.dataset.side = side;
+  if (!btn || btn.classList.contains('ovf') || $('#toolbar').classList.contains('dragging')) return;
+  const r = btn.getBoundingClientRect(), top0 = parseFloat(getComputedStyle(document.body).getPropertyValue('--bar-top')) || 60;
+  sb.style.margin = '0';
+  if (/left|right/.test(side)) {
+    sb.style.bottom = 'auto'; const h = sb.offsetHeight;
+    const y = clamp(r.top + r.height / 2 - h / 2, top0, innerHeight - h - 10);
+    sb.style.top = y + 'px';
+    const py = clamp(r.top + r.height / 2, y + 14, y + h - 14), sr = sb.getBoundingClientRect();
+    ptr.hidden = false; ptr.dataset.side = side; ptr.style.top = py - 7 + 'px'; ptr.style.left = (side === 'left' ? sr.left - 6 : sr.right - 8) + 'px';
+  } else {
+    sb.style.right = 'auto'; const w = sb.offsetWidth;
+    const x = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
+    sb.style.left = x + 'px';
+    const px = clamp(r.left + r.width / 2, x + 14, x + w - 14), sr = sb.getBoundingClientRect();
+    ptr.hidden = false; ptr.dataset.side = side; ptr.style.left = px - 7 + 'px'; ptr.style.top = (side === 'top' ? sr.top - 6 : sr.bottom - 8) + 'px';
+  }
 }
 // While you type with the on-screen keyboard up, only the compact row shows; ˅ opens the rest anyway.
 let kbdUnfold = false;
@@ -4040,7 +4095,7 @@ const dockSide = () => SIDES.includes(prefs.dock) ? prefs.dock : (innerWidth <= 
 function applyDock() {
   document.body.classList.remove(...SIDES.map(d => 'dock-' + d));
   document.body.classList.add('dock-' + dockSide());
-  fitToolbar();
+  fitToolbar(); placeSubbar();
 }
 // Hide the tools that don't fit behind an expand button; expanded wraps them instead.
 function fitToolbar() {
@@ -4060,12 +4115,13 @@ function fitToolbar() {
       if (last.classList.contains('tsep')) last.classList.add('ovf');
     }
   }
+  bar.classList.toggle('has-ovf', !more.hidden && !bar.classList.contains('expanded'));
   more.setAttribute('aria-expanded', bar.classList.contains('expanded'));
   more.title = bar.classList.contains('expanded') ? 'Show fewer tools' : 'Show all tools';
   document.body.style.setProperty('--tb', (horiz ? bar.offsetHeight : bar.offsetWidth) + 'px');
 }
 $('#toolMore').addEventListener('click', e => { e.stopPropagation(); $('#toolbar').classList.toggle('expanded'); fitToolbar(); updateSubbar(); });
-addEventListener('resize', () => applyDock());
+addEventListener('resize', () => { applyDock(); placeSubbar(); });
 applyDock();
 (() => {
   const grip = $('#toolGrip'), bar = $('#toolbar');
@@ -4112,7 +4168,7 @@ function toggleTablePop() {
   const pop = $('#tablePop');
   if (!pop.hidden) { pop.hidden = true; return; }
   closePopups();
-  const r = $('#toolbar [data-tool="table"]').getBoundingClientRect();
+  const r = $('#toolInsert').getBoundingClientRect();
   pop.hidden = false;
   const pr = pop.getBoundingClientRect();
   const tb = $('#toolbar').getBoundingClientRect(), vertical = tb.height > tb.width;
@@ -4120,7 +4176,7 @@ function toggleTablePop() {
   pop.style.left = (vertical ? (onRight ? r.left - pr.width - 10 : r.right + 10) : clamp(r.left + r.width / 2 - pr.width / 2, 8, W - pr.width - 8)) + 'px';
   pop.style.top = (vertical ? clamp(r.top - pr.height / 2, 8, H - pr.height - 8) : (onTop ? r.bottom + 10 : r.top - pr.height - 10)) + 'px';
 }
-function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = true; $('#colorPop').hidden = true; }
+function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = true; $('#colorPop').hidden = true; $('#insertPop').hidden = true; $('#toolInsert').setAttribute('aria-expanded', 'false'); }
 
 // ---------- keyboard ----------
 document.addEventListener('keydown', e => {
@@ -4158,7 +4214,7 @@ document.addEventListener('keydown', e => {
     pushUndo(); for (const it of selItems()) translateFrom(it, clone(it), dx, dy); changed(); return;
   }
   if (e.shiftKey && k === '!') { fitAll(); return; }
-  if (k === 'd' && e.shiftKey) { $('#btnTheme').click(); return; }
+  if (k === 'd' && e.shiftKey) { toggleTheme(); return; }
   if (k === 'z' && !e.shiftKey) { zoomOn ? closeZoom() : openZoom(); return; }
   const map = { v: 'select', o: 'lasso', h: 'hand', p: 'pen', m: 'highlighter', e: 'eraser', t: 'text', n: 'sticky', r: 'shape', l: 'connector', i: 'image', k: 'laser' };
   if (map[k]) { optsTucked = false; setTool(map[k]); }
@@ -4197,7 +4253,10 @@ function hideToast() { $('#toast').hidden = true; }
 
 // ---------- saving ----------
 let saveTimer = 0, saving = false, again = false, forceNext = false;
-function setSave(text, err) { const s = $('#saveState'); s.textContent = text; s.classList.toggle('err', !!err); }
+function setSave(text, err) { // a cloud: tick when saved, dots while saving, "!" with the words when something's wrong
+  const s = $('#saveState'); s.querySelector('.save-txt').textContent = text; s.title = text;
+  s.dataset.state = err ? 'bad' : /Saved/.test(text) ? 'ok' : 'busy'; s.classList.toggle('err', !!err);
+}
 function scheduleSave(ms = 900) { clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); }
 function markDirty() { if (!board) return; panBuf = null; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
 const localKey = id => 'jn-unsaved-' + id;
@@ -4333,10 +4392,22 @@ function renderBoardList() {
   $('#btnFolderMenu').hidden = !fv;
   $('#fileSort').value = SORTS[prefs.fileSort] ? prefs.fileSort : 'recent';
   $('#folderGrid').innerHTML = q || fv ? '' : folders.map(f => `<li class="fl-folder" data-drop="${esc(f)}"><button data-folder="${esc(f)}"><span class="ficon">${ICON_FOLDER}</span><span class="ftext"><span class="fname">${esc(f)}</span><span class="fcount">${plural(boardsList.filter(b => b.folder === f).length, 'note')}</span></span></button><button class="ib fmore" data-fmore="${esc(f)}" title="Folder options" aria-label="Options for folder ${esc(f)}">${ICON_DOTS}</button></li>`).join('')
-    + (store.local ? '' : `<li class="fl-trash"><button data-trash><span class="ficon">${ICON_TRASH}</span><span class="ftext"><span class="fname">Trash</span><span class="fcount">${trashList.length ? plural(trashList.length, 'note') : 'Empty'}</span></span></button></li>`);
+    + (store.local ? '' : `<li class="fl-trash fl-trash-sm"><button data-trash><span class="ficon">${ICON_TRASH}</span><span class="ftext"><span class="fname">Trash</span><span class="fcount">${trashList.length ? plural(trashList.length, 'note') : 'Empty'}</span></span></button></li>`); // phones: no sidebar
+  // sidebar: All notes, each folder (also drop targets), Trash
+  $('#sideFolders').innerHTML = folders.map(f => `<button data-nav="folder" data-folder="${esc(f)}" data-drop="${esc(f)}" class="${fv === f ? 'on' : ''}">${ICON_FOLDER}<span>${esc(f)}</span><em>${boardsList.filter(b => b.folder === f).length || ''}</em></button>`).join('') || '<div class="fl-navnone">No folders yet</div>';
+  $('.fl-nav [data-nav="all"]').classList.toggle('on', !fv && !q);
+  $('#trashCount').textContent = trashList.length || '';
+  $('#navTrash').hidden = !!store.local;
+  // "Continue" card back to the open note
+  const cur = board && boardsList.find(b => b.id === board.id);
+  $('#btnCloseDrawer').hidden = !board || !!q;
+  $('#contName').textContent = board ? board.name : '';
+  if (cur) thumbSrc(cur).then(u => { const el = $('#contThumb'); el.innerHTML = u ? `<img src="${u}" alt="">` : ''; el.dataset.bg = board.bg || 'dots'; });
+  $('#boardList').classList.toggle('list', prefs.fileView === 'list');
+  $$('.vseg [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === (prefs.fileView || 'grid')));
   const sorter = SORTS[$('#fileSort').value];
   const list = boardsList.filter(b => q ? b.name.toLowerCase().includes(q) || contentHits.has(b.id) : (b.folder || '') === fv).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || sorter(a, b));
-  $('#boardList').innerHTML = list.map(b => `<li class="${board && b.id === board.id ? 'on' : ''}" data-id="${b.id}"><button class="bopen"><span class="bthumb" data-thumb="${b.id}">${ICON_BOARD}</span><span class="btext"><span class="bname">${b.pinned ? `<span class="bpin" title="Pinned">${ICON_PIN}</span>` : ''}${esc(b.name)}</span><span class="bdate">${fmtDate(b.updatedAt)}${q && b.folder ? ' · ' + esc(b.folder) : ''}</span>${q && contentHits.has(b.id) ? `<span class="bsnip">${esc(contentHits.get(b.id))}</span>` : ''}</span></button><button class="ib bmore" data-more title="More" aria-label="More options for ${esc(b.name)}">${ICON_DOTS}</button></li>`).join('')
+  $('#boardList').innerHTML = list.map(b => `<li class="${board && b.id === board.id ? 'on' : ''}" data-id="${b.id}"><button class="bopen"><span class="bthumb" data-thumb="${b.id}" data-bg="${esc(b.bg || '')}"></span><span class="btext"><span class="bname">${b.pinned ? `<span class="bpin" title="Pinned">${ICON_PIN}</span>` : ''}${esc(b.name)}</span><span class="bdate">${fmtDate(b.updatedAt)}${q && b.folder ? ' · ' + esc(b.folder) : ''}</span>${q && contentHits.has(b.id) ? `<span class="bsnip">${esc(contentHits.get(b.id))}</span>` : ''}</span></button><button class="ib bmore" data-more title="More" aria-label="More options for ${esc(b.name)}">${ICON_DOTS}</button></li>`).join('')
     || `<li class="fl-empty">${q ? '<b>Nothing found</b>No note has that in its name or its typed text.' : fv ? '<b>This folder is empty</b>Make a new note here, or move one in from its ⋯ menu.' : folders.length ? '<b>No loose notes</b>Everything is tidied into folders.' : '<b>No notes yet</b>Tap “New note” to start writing.'}</li>`;
   for (const b of list) thumbSrc(b).then(u => {
     if (!u) return;
@@ -4357,7 +4428,7 @@ function popMenu(anchor, entries) {
   m.querySelector('button').focus();
 }
 function closePopMenu() { const m = $('#popMenu'); if (m) m.remove(); }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#popMenu, [data-more], #btnFolderMenu')) closePopMenu(); }, true);
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#popMenu, [data-more], #btnFolderMenu, #btnShare, #btnNew')) closePopMenu(); }, true);
 function showFolder(f) { prefs.folderView = f; savePrefs(); $('#boardSearch').value = ''; renderBoardList(); $('#files').scrollTop = 0; }
 $('#boardSearch').addEventListener('input', () => { renderBoardList(); clearTimeout(searchT); searchT = setTimeout(searchNotes, 250); });
 // search inside notes (typed text), alongside the name match
@@ -4375,6 +4446,18 @@ async function togglePin(entry) {
   entry.pinned = on ? 1 : 0; renderBoardList(); toast(on ? 'Pinned to the top' : 'Unpinned', 900);
 }
 const ICON_PIN = '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4z"/><path d="M12 14v7"/></svg>';
+$('.fl-nav').addEventListener('click', e => {
+  if (dragJustEnded) return;
+  const b = e.target.closest('[data-nav]'); if (!b) return;
+  if (b.dataset.nav === 'trash') return showTrash();
+  $('#boardSearch').value = ''; showFolder(b.dataset.nav === 'all' ? '' : b.dataset.folder);
+});
+$('.vseg').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (!b) return; prefs.fileView = b.dataset.view; savePrefs(); renderBoardList(); });
+$('#btnNew').addEventListener('click', e => {
+  e.stopPropagation();
+  popMenu($('#btnNew'), [['New note', () => $('#btnNewBoard').click()], ['New folder', () => $('#btnNewFolder').click()], ['-'], ['Import PDF as a new note…', () => { pdfNewNote = true; $('#pdfInput').click(); }]]);
+});
+$('#btnSettingsSm').addEventListener('click', () => openSettings());
 $('#fileSort').addEventListener('change', e => { prefs.fileSort = e.target.value; savePrefs(); renderBoardList(); });
 $('#folderGrid').addEventListener('click', e => {
   if (dragJustEnded) return;
@@ -4456,7 +4539,7 @@ $('#boardList').addEventListener('pointerdown', e => {
 });
 function startDrag() {
   if (!drag || drag.on) return;
-  const zones = $$('#folderGrid [data-drop], #crumbs [data-folder]').length || (prefs.folderView ? 1 : 0);
+  const zones = $$('#folderGrid [data-drop], #sideFolders [data-drop], #crumbs [data-folder]').length || (prefs.folderView ? 1 : 0);
   if (!zones) { drag = null; return; } // nowhere to drop
   drag.on = true;
   const r = drag.li.getBoundingClientRect(), g = drag.li.cloneNode(true);
@@ -4470,7 +4553,7 @@ addEventListener('pointermove', e => {
   if (!drag.on) { if (far) { if (drag.hold) { clearTimeout(drag.hold); drag = null; } else startDrag(); } if (!drag || !drag.on) return; }
   e.preventDefault();
   drag.ghost.style.left = (e.clientX - drag.ghost.offsetWidth / 2) + 'px'; drag.ghost.style.top = (e.clientY - 30) + 'px';
-  const el = document.elementFromPoint(e.clientX, e.clientY), t = el && el.closest('#folderGrid [data-drop], #crumbs [data-folder]');
+  const el = document.elementFromPoint(e.clientX, e.clientY), t = el && el.closest('#folderGrid [data-drop], #sideFolders [data-drop], #crumbs [data-folder]');
   if (drag.over !== t) { if (drag.over) drag.over.classList.remove('drop-on'); drag.over = t; if (t) t.classList.add('drop-on'); }
 }, { passive: false });
 $('#boardList').addEventListener('touchmove', e => { if (drag && drag.on) e.preventDefault(); }, { passive: false }); // hold-to-drag: don't scroll
@@ -4735,8 +4818,9 @@ const fmtMB = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
 async function showStorage() { // "Signed in as x · 12 MB of 50 MB used" in the Files footer; Accounts for the owner
   try {
     const s = await api('/api/storage');
-    $('#whoami').textContent = `Signed in as ${account} · ${fmtMB(s.used)}${s.limit ? ` of ${fmtMB(s.limit)}` : ''} used`;
+    $('#whoami').innerHTML = `<b>${esc(account)}</b><span>${fmtMB(s.used)}${s.limit ? ` of ${fmtMB(s.limit)}` : ''} used</span>`;
     $('#whoami').classList.toggle('warn', !!s.limit && s.used > s.limit * 0.9);
+    $('#sideBar').hidden = !s.limit; if (s.limit) { $('#sideBar').firstElementChild.style.width = Math.min(100, s.used / s.limit * 100) + '%'; $('#sideBar').classList.toggle('warn', s.used > s.limit * 0.9); }
     $('#btnAccounts').hidden = !s.admin; $('#rowAccounts').hidden = !s.admin;
     $('#setWho').textContent = account;
     $('#setUsage').textContent = `${fmtMB(s.used)}${s.limit ? ` of ${fmtMB(s.limit)}` : ''} used`;
@@ -4776,7 +4860,7 @@ $('#btnPassword').addEventListener('click', () => {
 $('#btnMore').addEventListener('click', e => { e.stopPropagation(); const m = $('#moreMenu'); const show = m.hidden; closePopups(); m.hidden = !show; if (show) $$('#moreMenu details[open]').forEach(d => { d.open = false; }); syncMenu(); }); // opens compact: groups closed
 $('#moreMenu').style.maxHeight = 'calc(100dvh - 80px)'; $('#moreMenu').style.overflow = 'auto';
 document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#moreMenu, #btnMore, #tablePop, [data-tool="table"], #colorPop, .spectrum')) closePopups();
+  if (!e.target.closest('#moreMenu, #btnMore, #tablePop, #insertPop, #toolInsert, #colorPop, .spectrum')) closePopups();
 }, true);
 function fmtSecs(s) { return s >= 60 ? (s / 60) + ' min' : s + ' s'; }
 function syncMenu() {
@@ -4797,7 +4881,7 @@ function syncMenu() {
     const paged = board.page.size !== 'infinite';
     $('#orientSeg').hidden = !paged;
     $$('#orientSeg button').forEach(b => b.classList.toggle('on', +b.dataset.o === +!!board.page.landscape));
-    $('#removePageBtn').hidden = !paged;
+    $('#removePageBtn').hidden = !paged; $('#btnAddPage').hidden = !paged;
     $('#fitPageBtn').hidden = !paged;
   }
   $('#signInMenu').hidden = !!account;
@@ -4829,11 +4913,13 @@ $('#orientSeg').addEventListener('click', e => {
   const oldG = pageGeom(); pushUndo(); board.page.landscape = land; relayout(oldG, pageGeom()); index();
   syncMenu(); markDirty(); requestRender();
 });
-$('#btnTheme').addEventListener('click', () => { prefs.theme = uiDark ? 'light' : (prefs.darkKind || 'dark'); savePrefs(); applyTheme(); syncMenu(); }); // remembers Dark or OLED
+function toggleTheme() { prefs.theme = uiDark ? 'light' : (prefs.darkKind || 'dark'); savePrefs(); applyTheme(); syncMenu(); } // remembers Dark or OLED
 $('#snapGrid').addEventListener('change', e => { prefs.snap = e.target.checked; savePrefs(); });
 $('#shapeSnapChk').addEventListener('change', e => { prefs.shapeSnap = e.target.checked; savePrefs(); });
 $('#patSel').addEventListener('change', e => { if (!board) return; board.bg = e.target.value; syncMenu(); markDirty(); requestRender(); });
 $('#ppChk').addEventListener('change', e => { prefs.pagePanel = e.target.checked; savePrefs(); renderPagePanel(); });
+$('#btnShare').addEventListener('click', e => { e.stopPropagation(); closePopups(); popMenu($('#btnShare'), [['Export picture (PNG)', exportPNG], ['Export PDF…', exportPDFDialog]]); });
+$('#btnAddPage').addEventListener('click', () => { addPage(); });
 $('#moreMenu').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   closePopups();

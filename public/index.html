@@ -19,33 +19,32 @@
 <textarea id="editor" spellcheck="true" hidden></textarea>
 
 <!-- Top bar -->
-<header id="topbar" class="panel glass">
-  <button class="ib" id="btnMenu" title="Your notes (B)" aria-label="Your notes"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+<div id="appbar" class="glass" aria-hidden="true"></div>
+<header id="topbar">
+  <button class="back" id="btnMenu" title="Your notes (B)" aria-label="Back to your notes"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Files</span></button>
+  <span class="hsep"></span>
   <button id="boardName" class="title" title="Rename note">Loading…</button>
-  <span id="saveState" class="save" title="Save status"></span>
+  <span id="saveState" class="save" title="Saved" role="status"><svg class="cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/><path class="ok" d="m9.5 13.5 2 2 3.5-3.5"/><path class="busy" d="M9 14h.01M12 14h.01M15 14h.01"/><path class="bad" d="M12 11v3M12 16.5h.01"/></svg><span class="save-txt"></span></span>
 </header>
 
 <div id="actions" class="panel glass">
   <button class="ib" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button class="ib" id="btnRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-  <button class="ib" id="btnTheme" title="Dark / light mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+  <span class="hsep"></span>
+  <button class="ib" id="btnAddPage" title="Add a page at the end" aria-label="Add page" hidden><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg></button>
   <button class="ib" id="btnPaste" title="Paste from clipboard" aria-label="Paste"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h4"/></svg></button>
   <button id="zoomLabel" class="zoom" title="Reset zoom (Ctrl+0) — double-click to fit all">100%</button>
+  <button class="ib" id="btnShare" title="Export as PNG or PDF" aria-label="Export"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
   <button class="ib" id="btnMore" title="More" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
 </div>
 
 <div id="moreMenu" class="panel menu" hidden>
-  <button data-act="signin" id="signInMenu" class="signin-only" hidden>Sign in to save on your server…</button>
-  <div class="mquick">
-    <button data-act="pages" id="removePageBtn" hidden>Pages…</button>
-    <button data-act="layers">Layers…</button>
-    <button data-act="tape">Tape</button>
-    <button data-act="laser">Laser pointer</button>
-    <button data-act="zoombox">Zoom box</button>
-    <button data-act="pdf">Import PDF…</button>
-    <button data-act="unlock" id="unlockBtn" hidden>Unlock pages</button>
-  </div>
-  <details class="mgroup" name="mm"><summary>Page &amp; paper</summary><div class="mbody">
+  <button data-act="signin" id="signInMenu" class="signin-only" hidden><svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Sign in to save on your server…</button>
+  <div class="msec">Note</div>
+  <button data-act="pages" id="removePageBtn" hidden><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><rect x="3" y="15" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/></svg>Pages…</button>
+  <button data-act="layers"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>Layers…</button>
+  <button data-act="unlock" id="unlockBtn" hidden><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>Unlock pages</button>
+  <details class="mgroup" name="mm"><summary><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Page &amp; paper</summary><div class="mbody">
     <div class="menu-label">Paper</div>
     <div class="seg small-seg" id="paperSeg"></div>
     <div class="menu-row"><select id="pageSel" class="select" aria-label="Page size"></select></div>
@@ -55,15 +54,15 @@
     <label class="check" id="ppRow" hidden><input type="checkbox" id="ppChk"> Page thumbnails beside the page</label>
     <button data-act="fitpage" id="fitPageBtn" hidden>Scale everything to fit the page</button>
   </div></details>
-  <details class="mgroup" name="mm"><summary>View</summary><div class="mbody">
-    <button data-act="fit">Zoom to fit (selection or all)</button>
-    <button data-act="zoom100">Zoom to 100%</button>
-  </div></details>
-  <details class="mgroup" name="mm"><summary>Export</summary><div class="mbody">
-    <button data-act="export">PNG (selection or all)</button>
-    <button data-act="exportpdf">PDF…</button>
-  </div></details>
-  <button data-act="settings" class="mset">Settings…</button>
+  <div class="msec">View</div>
+  <button data-act="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Zoom to fit<kbd>⇧1</kbd></button>
+  <button data-act="zoom100"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/></svg>Zoom to 100%<kbd>Ctrl 0</kbd></button>
+  <button data-act="zoombox"><svg viewBox="0 0 24 24"><rect x="3" y="14" width="18" height="7" rx="1.5"/><rect x="7" y="4" width="8" height="6" rx="1" stroke-dasharray="2.5 2"/><path d="M11 10v4"/></svg>Zoom box</button>
+  <div class="msec">Export</div>
+  <button data-act="export"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Picture (PNG)</button>
+  <button data-act="exportpdf"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h2a1.5 1.5 0 0 0 0-3H9v5"/></svg>PDF…</button>
+  <div class="msep"></div>
+  <button data-act="settings" class="mset"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings…</button>
 </div>
 
 <!-- Tools -->
@@ -78,17 +77,27 @@
   <button class="tool" data-tool="eraser" title="Eraser (E) — S-Pen button / Pencil eraser end also erase"><svg viewBox="0 0 24 24"><path d="M7 21h10"/><path d="M5 15 15 5a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L11 21H7l-2-2a2 2 0 0 1 0-4z"/><path d="M9 11l5 5"/></svg></button>
   <span class="tsep"></span>
   <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M9 19h6"/></svg></button>
-  <button class="tool" data-tool="sticky" title="Sticky note (N)"><svg viewBox="0 0 24 24"><path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/></svg></button>
   <button class="tool" data-tool="shape" title="Flowchart shapes (R)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="9" height="7" rx="1"/><path d="M17.5 13 22 17.5 17.5 22 13 17.5z"/><circle cx="17.5" cy="6.5" r="3.5"/></svg></button>
-  <button class="tool" data-tool="connector" title="Connector arrow (L)"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5"/><path d="M12 5h7v7"/></svg></button>
   <span class="tsep"></span>
-  <button class="tool" data-tool="table" title="Insert table"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button>
-  <button class="tool" data-tool="image" title="Insert picture or PDF (I)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
+  <button class="tool" id="toolInsert" title="Insert: sticky note, connector, table, picture, PDF, tape, laser" aria-label="Insert" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button class="tool" id="toolMore" title="Show all tools" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
 </nav>
 
+<div id="insertPop" class="panel menu ins-menu" role="menu" hidden>
+  <div class="msec">Insert</div>
+  <button class="mi" data-tool="sticky" role="menuitem"><svg viewBox="0 0 24 24"><path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/></svg>Sticky note<kbd>N</kbd></button>
+  <button class="mi" data-tool="connector" role="menuitem"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5"/><path d="M12 5h7v7"/></svg>Connector arrow<kbd>L</kbd></button>
+  <button class="mi" data-tool="table" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>Table</button>
+  <button class="mi" data-tool="image" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Picture<kbd>I</kbd></button>
+  <button class="mi" data-ins="pdf" role="menuitem"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4M9 13h2a1.5 1.5 0 0 0 0-3H9v6"/></svg>Import PDF…</button>
+  <div class="msep"></div>
+  <button class="mi" data-tool="tape" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-12 12 12)"/><path d="M7 9.5l1 5M16 7.6l1 5"/></svg>Tape</button>
+  <button class="mi" data-tool="laser" role="menuitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Laser pointer<kbd>K</kbd></button>
+</div>
+
 <!-- Context options (pen colors, shape kinds, selection props) -->
 <div id="subbar" class="panel glass" hidden></div>
+<i id="subPtr" hidden></i>
 
 <!-- Table insert popover -->
 <div id="tablePop" class="panel pop" hidden>
@@ -99,33 +108,47 @@
 
 <!-- Files page: folders and notes -->
 <section id="files" hidden aria-labelledby="filesTitle">
-  <header class="fl-head">
+  <aside class="fl-side" aria-label="Library">
     <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"><span>JasNotes</span></div>
-    <label class="fl-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="boardSearch" type="search" placeholder="Search notes" aria-label="Search notes"></label>
-    <button class="ib" id="btnCloseDrawer" title="Back to your note (Esc)" aria-label="Back to your note"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  </header>
-  <main class="fl-main">
-    <div class="fl-titlebar">
-      <div class="fl-title">
-        <nav id="crumbs" class="crumbs" aria-label="Folder"></nav>
-        <h1 id="filesTitle">All notes</h1>
-      </div>
-      <div class="fl-actions">
-        <select id="fileSort" class="select" aria-label="Sort notes"><option value="recent">Last edited</option><option value="name">Name</option><option value="created">Date created</option></select>
-        <button class="btn" id="btnFolderMenu" hidden>Folder…</button>
-        <button class="btn" id="btnNewFolder" aria-label="New folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6"/></svg><span class="wide-only">New folder</span></button>
-        <button class="btn" id="btnExportAll" title="Export every note into one PDF" aria-label="Export all notes as PDF"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="wide-only">Export all</span></button>
-        <button class="btn primary" id="btnNewBoard"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New note</button>
-      </div>
+    <nav class="fl-nav">
+      <button data-nav="all" class="on"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>All notes</span></button>
+      <div class="fl-navlbl">Folders</div>
+      <div id="sideFolders"></div>
+      <button data-nav="trash" id="navTrash" class="signin-only"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg><span>Trash</span><em id="trashCount"></em></button>
+    </nav>
+    <div class="fl-acct">
+      <div id="whoami" class="muted small"></div>
+      <div class="st-bar" id="sideBar" hidden><i></i></div>
+      <button class="btn small primary guest-only signin-only" id="btnSignIn">Sign in</button>
+      <button class="fl-setbtn" id="btnSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Settings</span></button>
     </div>
-    <ul id="folderGrid" class="fl-folders" aria-label="Folders"></ul>
-    <ul id="boardList" class="fl-notes" aria-label="Notes"></ul>
-  </main>
-  <footer class="fl-foot">
-    <span id="whoami" class="muted small"></span>
-    <button class="btn small primary guest-only signin-only" id="btnSignIn">Sign in</button>
-    <button class="btn small" id="btnSettings">Settings</button>
-  </footer>
+  </aside>
+  <div class="fl-body">
+    <header class="fl-head">
+      <div class="brand fl-brand-sm"><img src="/icon.svg" alt="" width="26" height="26"><span>JasNotes</span></div>
+      <label class="fl-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="boardSearch" type="search" placeholder="Search notes" aria-label="Search notes"></label>
+      <button class="ib fl-setsm" id="btnSettingsSm" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
+    </header>
+    <main class="fl-main">
+      <button class="fl-continue" id="btnCloseDrawer" title="Back to your note (Esc)"><span class="cthumb" id="contThumb"></span><span class="ctext"><span class="clbl">Continue</span><span class="cname" id="contName"></span></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="fl-titlebar">
+        <div class="fl-title">
+          <nav id="crumbs" class="crumbs" aria-label="Folder"></nav>
+          <h1 id="filesTitle">All notes</h1>
+        </div>
+        <div class="fl-actions">
+          <label class="fl-sort" title="Sort"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><select id="fileSort" aria-label="Sort notes"><option value="recent">Last edited</option><option value="name">Name</option><option value="created">Date created</option></select></label>
+          <div class="vseg" role="group" aria-label="View"><button class="ib" data-view="grid" title="Grid" aria-label="Grid view"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button><button class="ib" data-view="list" title="List" aria-label="List view"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></button></div>
+          <button class="btn" id="btnFolderMenu" hidden>Folder…</button>
+          <button class="btn primary" id="btnNew" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button>
+          <button id="btnNewBoard" hidden>New note</button>
+          <button id="btnNewFolder" hidden>New folder</button>
+        </div>
+      </div>
+      <ul id="folderGrid" class="fl-folders" aria-label="Folders"></ul>
+      <ul id="boardList" class="fl-notes" aria-label="Notes"></ul>
+    </main>
+  </div>
 </section>
 
 <section id="settings" hidden aria-labelledby="setTitle">
@@ -147,6 +170,7 @@
         <div class="st-card">
           <div class="st-row"><div class="st-txt"><b>Theme</b><span>Auto follows your device. OLED is true black.</span></div>
             <div class="seg" id="themeSeg"><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button><button data-theme="oled">OLED</button></div></div>
+          <div class="st-row"><div class="st-txt"><b>Export all notes</b><span>Every note in one PDF, folder by folder.</span></div><button class="btn small" id="btnExportAll">Export PDF</button></div>
           <div class="st-row"><div class="st-txt"><b>When JasNotes opens</b><span>What you see first.</span></div>
             <div class="seg" id="startupSeg"><button data-s="files">Files</button><button data-s="new">New note</button><button data-s="last">Last note</button></div></div>
         </div>

@@ -3,6 +3,31 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.22.0 — 13 November 2026
+
+### New look
+**Note screen**
+- **One slim bar across the top.** On the left: **‹ Files**, then the note's name and a cloud that ticks when everything is saved (dots while saving, a red **!** with the reason if something goes wrong). On the right: undo, redo, paste, **add page** (on page notes), zoom, **export** and ⋯.
+- **Tools in three groups.** Select, lasso and pan; pen, highlighter and eraser; text and shapes. Then one **⊕ Insert** button holds sticky note, connector arrow, table, picture, Import PDF, tape and the laser pointer. While you use one of those, the Insert button shows its icon.
+- **The pen and highlighter show your ink.** The icon takes the colour and a bar underneath shows it.
+- **The options panel sits next to its tool,** with a small pointer, and is titled e.g. **Pen · Ballpoint**. The "any colour" button is now a rainbow ring with a **+**, so it no longer looks like a colour.
+- **⋯ menu redesigned:** one list with icons in **Note**, **View** and **Export** sections, plus keyboard shortcuts beside each item.
+
+**Files**
+- **A sidebar** (tablets and computers) with **All notes**, your **Folders** (drag notes onto them), **Trash**, your account and storage, and **Settings**.
+- **Continue** card at the top takes you back to the note you were in (replaces the ✕).
+- **+ New** opens New note, New folder or **Import PDF as a new note**.
+- **Grid or list view**, and a tidier sort menu.
+- Blank notes show their paper (dots, lines or grid) instead of a generic icon.
+- **Export all notes** moved to Settings → General.
+
+**Polish**
+- One icon style and line weight everywhere, softer corners, sentence-case labels, and bigger buttons for fingers.
+- Phones: the header shows just ‹, the name and the save cloud, and the bottom toolbar fades at the edge when there are more tools to scroll to.
+
+### Changed
+- Dark mode moved out of the top bar: Settings → General → Theme, or press **Shift+D**.
+
 ## v1.21.1 — 13 November 2026
 
 ### Changed
