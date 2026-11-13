@@ -3,6 +3,12 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.22.1 — 13 November 2026
+
+### Fixed
+- The **+** in the rainbow "any colour" ring is now bigger and exactly centred.
+- The options panel, menus, dialogs and page thumbnails show a **scroll bar** when there's more to see (phones and tablets hide it otherwise).
+
 ## v1.22.0 — 13 November 2026
 
 ### New look

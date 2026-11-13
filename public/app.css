@@ -539,7 +539,8 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 #subPtr[data-side="top"] { border-bottom-color: transparent; border-right-color: transparent; }
 .sw.picker { background: var(--panel); box-shadow: inset 0 0 0 2px transparent; position: relative; border: 2px solid transparent; background-clip: padding-box; }
 .sw.picker::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; padding: 2px; background: conic-gradient(#f03e3e, #fab005, #40c057, #15aabf, #4c6ef5, #be4bdb, #f03e3e); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-.sw.picker::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; font: 600 15px/1 system-ui, sans-serif; color: var(--ink); }
+.sw.picker::after { content: ''; position: absolute; inset: 0; margin: auto; width: 56%; height: 56%; /* a drawn "+", always dead centre */
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 2.5px no-repeat, linear-gradient(var(--ink), var(--ink)) center / 2.5px 100% no-repeat; border-radius: 1px; }
 
 /* --- Files: library with a sidebar --- */
 #files { flex-direction: row; overflow: hidden; }
@@ -628,3 +629,9 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 @media (max-width: 860px) { .fl-trash-sm { display: block; } }
 #subbar .sb-top { gap: 6px; }
 @media (min-width: 861px) { .fl-folders:has(> li.fl-trash-sm:only-child) { display: none; } }
+
+/* visible scrollbars on the options panel, menus and dialogs (phones hide them by default) */
+#subbar, #subbar .sb-rest, #moreMenu, .ins-menu, .dialog-card, #pagePanel { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent; }
+#subbar::-webkit-scrollbar, #subbar .sb-rest::-webkit-scrollbar, #moreMenu::-webkit-scrollbar, .ins-menu::-webkit-scrollbar, .dialog-card::-webkit-scrollbar, #pagePanel::-webkit-scrollbar { width: 6px; height: 6px; }
+#subbar::-webkit-scrollbar-thumb, #subbar .sb-rest::-webkit-scrollbar-thumb, #moreMenu::-webkit-scrollbar-thumb, .ins-menu::-webkit-scrollbar-thumb, .dialog-card::-webkit-scrollbar-thumb, #pagePanel::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 3px; }
+#subbar::-webkit-scrollbar-track, #moreMenu::-webkit-scrollbar-track { background: transparent; margin: 8px; }
