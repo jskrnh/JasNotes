@@ -3,6 +3,13 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.21.1 — 13 November 2026
+
+### Changed
+- **Smoother scrolling and zooming.** While you pan or zoom, the note is drawn once and slid along instead of redrawing every stroke each frame, so busy notes and PDFs move smoothly; it sharpens again the moment you stop.
+- **Fling to scroll.** Flick with a finger or the pen (Pan tool) and the page keeps gliding, slowing to a stop. Touch the screen to stop it. Turned off when your device asks for reduced motion.
+- **Mouse wheel** scrolls in a short smooth slide instead of jumping; trackpads still follow your fingers exactly.
+
 ## v1.21.0 — 13 November 2026
 
 ### New

@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.21.0'; // shown in Settings → About
+const APP_VERSION = '1.21.1'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -1430,7 +1430,8 @@ function render() {
     if (zoomOn) renderZoom();
     return;
   }
-  renderBase();
+  if (camMoving && !live && !blitPanBuf()) camMoving = false; // panning/zooming: move a ready-drawn picture instead of redrawing every stroke
+  if (!camMoving || live) renderBase();
   if (live) drawItem(ctx, live);
   drawFading(ctx);
   drawOverlay();
@@ -1457,10 +1458,65 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+// ---------- smooth panning ----------
+// While the view moves, the board is drawn once into a picture a bit bigger than the screen and that picture is slid
+// (and scaled, while zooming) each frame; the full redraw happens when you stop or move past its edge.
+let camMoving = false, moveTimer = 0, panBuf = null;
+const bufCv = document.createElement('canvas');
+function paintPanBuf() {
+  const m = 0.35, sW = W, sH = H, sx = cam.x, sy = cam.y, bw = Math.round(W * (1 + 2 * m)), bh = Math.round(H * (1 + 2 * m));
+  if (bw * bh * dpr * dpr > 20e6) return false; // too big for this screen: just redraw
+  cam.x -= W * m / cam.z; cam.y -= H * m / cam.z; W = bw; H = bh;
+  try {
+    if (bufCv.width !== Math.round(bw * dpr) || bufCv.height !== Math.round(bh * dpr)) { bufCv.width = Math.round(bw * dpr); bufCv.height = Math.round(bh * dpr); }
+    paintScene(bufCv.getContext('2d'));
+    panBuf = { x: cam.x, y: cam.y, z: cam.z, w: bw / cam.z, h: bh / cam.z };
+  } finally { W = sW; H = sH; cam.x = sx; cam.y = sy; }
+  return true;
+}
+function blitPanBuf() {
+  const vw = W / cam.z, vh = H / cam.z, ok = b => b && cam.z / b.z > 0.8 && cam.z / b.z < 1.25 && cam.x >= b.x && cam.y >= b.y && cam.x + vw <= b.x + b.w && cam.y + vh <= b.y + b.h;
+  if (!ok(panBuf) && !paintPanBuf()) return false;
+  const k = panBuf.z * dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(bufCv, (cam.x - panBuf.x) * k, (cam.y - panBuf.y) * k, vw * k, vh * k, 0, 0, cv.width, cv.height);
+  return true;
+}
+function stopMoving() { clearTimeout(moveTimer); if (camMoving) { camMoving = false; requestRender(); } panBuf = null; }
+// Fling: a finger or pen pan keeps gliding after you let go, slowing down.
+let glide = 0;
+function startGlide(vx, vy) { // screen px per ms
+  cancelAnimationFrame(glide);
+  if (Math.hypot(vx, vy) < 0.25 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let t0 = performance.now();
+  const step = t => {
+    const dt = Math.min(40, t - t0); t0 = t;
+    cam.x -= vx * dt / cam.z; cam.y -= vy * dt / cam.z; camChanged();
+    const f = Math.pow(0.994, dt); vx *= f; vy *= f;
+    glide = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+  };
+  glide = requestAnimationFrame(step);
+}
+const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; cancelAnimationFrame(wheelRaf); wheelRaf = 0; wheelLeft.x = wheelLeft.y = 0; };
+// Mouse-wheel notches scroll in a short smooth slide instead of a jump; trackpads already send small steps.
+let wheelRaf = 0; const wheelLeft = { x: 0, y: 0 };
+function smoothScroll(dx, dy) {
+  wheelLeft.x += dx; wheelLeft.y += dy;
+  if (wheelRaf) return;
+  const step = () => {
+    const mx = wheelLeft.x * 0.3, my = wheelLeft.y * 0.3;
+    if (Math.abs(wheelLeft.x) < 0.5 && Math.abs(wheelLeft.y) < 0.5) { cam.x += wheelLeft.x / cam.z; cam.y += wheelLeft.y / cam.z; wheelLeft.x = wheelLeft.y = 0; wheelRaf = 0; camChanged(); return; }
+    wheelLeft.x -= mx; wheelLeft.y -= my; cam.x += mx / cam.z; cam.y += my / cam.z; camChanged();
+    wheelRaf = requestAnimationFrame(step);
+  };
+  wheelRaf = requestAnimationFrame(step);
+}
+
 // ---------- camera ----------
 let camTimer = 0;
 function camChanged() {
   if (fastSnap) endFastLive();
+  camMoving = true; clearTimeout(moveTimer); moveTimer = setTimeout(stopMoving, 160);
   $('#zoomLabel').textContent = Math.round(cam.z * 100) + '%';
   requestRender();
   clearTimeout(camTimer);
@@ -1592,13 +1648,22 @@ function fingerPanOrSelect(e, wp) {
   };
 }
 function panGesture(e) {
-  const s = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+  const s = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }, trail = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
   cv.classList.add('c-grabbing');
   const end = () => cv.classList.remove('c-grabbing');
   return {
     pid: e.pointerId, kind: 'pan', touch: e.pointerType === 'touch',
-    move(ev) { cam.x = s.cx - (ev.clientX - s.x) / cam.z; cam.y = s.cy - (ev.clientY - s.y) / cam.z; camChanged(); },
-    up: end, cancel: end,
+    move(ev) {
+      cam.x = s.cx - (ev.clientX - s.x) / cam.z; cam.y = s.cy - (ev.clientY - s.y) / cam.z; camChanged();
+      const t = performance.now(); trail.push({ x: ev.clientX, y: ev.clientY, t }); while (trail.length > 2 && t - trail[0].t > 90) trail.shift();
+    },
+    up(ev) {
+      end();
+      if (e.pointerType === 'mouse') return;
+      const a = trail[0], b = trail[trail.length - 1], dt = performance.now() - a.t;
+      if (dt > 0 && dt < 160 && performance.now() - b.t < 60) startGlide((b.x - a.x) / dt, (b.y - a.y) / dt);
+    },
+    cancel: end,
   };
 }
 
@@ -2595,7 +2660,7 @@ const penMode = () => prefs.fingerMode === 'pan' || (prefs.fingerMode === 'auto'
 // The canvas must never steal focus from the text editor (mousedown's default action does).
 cv.addEventListener('mousedown', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
-  e.preventDefault();
+  e.preventDefault(); stopGlide();
   if (e.pointerType === 'touch' && e.width > 60 && e.height > 60) return; // palm-sized contact
   if (e.pointerType === 'pen') {
     penDown = true; lastPenTime = Date.now();
@@ -2894,7 +2959,9 @@ cv.addEventListener('wheel', e => {
   else {
     let dx = e.deltaX * k, dy = e.deltaY * k;
     if (e.shiftKey && !dx) { dx = dy; dy = 0; }
-    cam.x += dx / cam.z; cam.y += dy / cam.z; camChanged();
+    cancelAnimationFrame(glide); glide = 0;
+    if (e.deltaMode || Math.abs(dy) >= 50 || Math.abs(dx) >= 50) smoothScroll(dx, dy); // a wheel notch: slide
+    else { cam.x += dx / cam.z; cam.y += dy / cam.z; camChanged(); } // trackpad: follow exactly
   }
 }, { passive: false });
 let gScale = 1;
@@ -4132,7 +4199,7 @@ function hideToast() { $('#toast').hidden = true; }
 let saveTimer = 0, saving = false, again = false, forceNext = false;
 function setSave(text, err) { const s = $('#saveState'); s.textContent = text; s.classList.toggle('err', !!err); }
 function scheduleSave(ms = 900) { clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); }
-function markDirty() { if (!board) return; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
+function markDirty() { if (!board) return; panBuf = null; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
 const localKey = id => 'jn-unsaved-' + id;
 function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
 function clearLocal(id) { try { localStorage.removeItem(localKey(id)); } catch {} }
