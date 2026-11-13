@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.22.4 — 13 November 2026
+
+### Fixed
+- The **Settings** icon in the Files sidebar (and the phone header) is now a proper gear instead of looking like a sun.
+
 ## v1.22.3 — 13 November 2026
 
 ### Changed
