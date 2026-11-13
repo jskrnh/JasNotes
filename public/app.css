@@ -635,6 +635,10 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 #subbar::-webkit-scrollbar, #subbar .sb-rest::-webkit-scrollbar, #moreMenu::-webkit-scrollbar, .ins-menu::-webkit-scrollbar, .dialog-card::-webkit-scrollbar, #pagePanel::-webkit-scrollbar { width: 6px; height: 6px; }
 #subbar::-webkit-scrollbar-thumb, #subbar .sb-rest::-webkit-scrollbar-thumb, #moreMenu::-webkit-scrollbar-thumb, .ins-menu::-webkit-scrollbar-thumb, .dialog-card::-webkit-scrollbar-thumb, #pagePanel::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 3px; }
 #subbar::-webkit-scrollbar-track, #moreMenu::-webkit-scrollbar-track { background: transparent; margin: 8px; }
-/* pen kinds as icon chips */
-.chip.ichip { width: 44px; height: 40px; padding: 0; display: inline-grid; place-items: center; }
-.chip.ichip svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+/* pen kinds: real-looking pens standing in a tray; the chosen one lifts up */
+.chip.ichip { width: 44px; height: 56px; padding: 0; display: inline-flex; align-items: flex-start; justify-content: center; overflow: hidden; border-radius: 12px; background: linear-gradient(color-mix(in srgb, var(--ink) 3%, var(--panel)), color-mix(in srgb, var(--ink) 9%, var(--panel))); }
+.chip.ichip svg { width: 22px; height: 44px; margin-top: 14px; stroke: none; fill: none; filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.22)); transition: margin-top .18s cubic-bezier(.3,1.4,.5,1); }
+.chip.ichip:hover svg { margin-top: 10px; }
+.chip.ichip.on svg { margin-top: 5px; }
+.chip.ichip.on { background: linear-gradient(var(--accent-soft), color-mix(in srgb, var(--accent) 16%, var(--panel))); }
+@media (prefers-reduced-motion: reduce) { .chip.ichip svg { transition: none; } }

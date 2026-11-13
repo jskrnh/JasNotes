@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.22.3 — 13 November 2026
+
+### Changed
+- **Premium pen tray.** The pen kinds are now drawn as real pens standing in a tray — a pearl ballpoint, a lacquer fountain pen with a gold nib, a wooden pencil, a rainbow-striped pen and a fading glass pen. Their tips show your current ink colour, and the chosen pen lifts up out of the tray.
+
 ## v1.22.2 — 13 November 2026
 
 ### Changed
