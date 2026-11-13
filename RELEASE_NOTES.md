@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.22.2 — 13 November 2026
+
+### Changed
+- **Pen kinds are icons now:** ballpoint, fountain nib, pencil, a rainbow squiggle and a fading squiggle (Pen → ˅). Hold or hover for the name.
+
 ## v1.22.1 — 13 November 2026
 
 ### Fixed

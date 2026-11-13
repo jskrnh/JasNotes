@@ -635,3 +635,6 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 #subbar::-webkit-scrollbar, #subbar .sb-rest::-webkit-scrollbar, #moreMenu::-webkit-scrollbar, .ins-menu::-webkit-scrollbar, .dialog-card::-webkit-scrollbar, #pagePanel::-webkit-scrollbar { width: 6px; height: 6px; }
 #subbar::-webkit-scrollbar-thumb, #subbar .sb-rest::-webkit-scrollbar-thumb, #moreMenu::-webkit-scrollbar-thumb, .ins-menu::-webkit-scrollbar-thumb, .dialog-card::-webkit-scrollbar-thumb, #pagePanel::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 3px; }
 #subbar::-webkit-scrollbar-track, #moreMenu::-webkit-scrollbar-track { background: transparent; margin: 8px; }
+/* pen kinds as icon chips */
+.chip.ichip { width: 44px; height: 40px; padding: 0; display: inline-grid; place-items: center; }
+.chip.ichip svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }

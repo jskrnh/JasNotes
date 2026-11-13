@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.22.1'; // shown in Settings → About
+const APP_VERSION = '1.22.2'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -3748,6 +3748,14 @@ const colorRow = (attr, key, cur) => {
 const swatch = (attr, key, v, cur) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}" ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v}" aria-label="${v}"></button>`;
 const sizeBtn = (key, v, cur, d) => `<button class="sz${v === cur ? ' on' : ''}" data-set="${key}" data-v="${v}" aria-label="Size ${v}"><i style="width:${d}px;height:${d}px"></i></button>`;
 const slider = (attrs, min, max, step, v, unit = '') => `<div class="slrow"><input type="range" ${attrs} min="${min}" max="${max}" step="${step}" value="${v}" aria-label="Thickness"><span class="slval">${+(+v).toFixed(1)}${unit}</span></div>`;
+// Pen kinds as little drawings: a pen with its own tip, and a sample of its line
+const PEN_ICONS = {
+  ball: '<svg viewBox="0 0 32 32"><path d="M24.5 5.5l2 2-14 14-2-2z"/><path d="M10.5 19.5l-3.5 5 5-3.5"/><path d="M24.5 5.5l1.8-1.8 2 2-1.8 1.8M22 9.5l2.6-2.6"/><circle cx="6.6" cy="25.4" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  fountain: '<svg viewBox="0 0 32 32"><path d="M16 3l7 9-3 12h-8l-3-12z"/><path d="M16 3v12"/><circle cx="16" cy="16.5" r="1.6"/><path d="M12 24h8v4h-8z"/></svg>',
+  pencil: '<svg viewBox="0 0 32 32"><path d="M21.5 4.5l6 6-13.5 13.5-6-6z"/><path d="M8 18l-2.5 8.5 8.5-2.5"/><path d="M18 8l6 6"/><path d="M5.5 26.5l1-3.5 2.5 2.5z" fill="currentColor"/></svg>',
+  rainbow: '<svg viewBox="0 0 32 32"><path d="M5 22c4-9 8-9 11-4s7 5 11-4" stroke="url(#rbw)" style="stroke-width:3.2"/><defs><linearGradient id="rbw" x1="0" x2="1"><stop offset="0" stop-color="#f03e3e"/><stop offset=".25" stop-color="#fab005"/><stop offset=".5" stop-color="#40c057"/><stop offset=".75" stop-color="#4c6ef5"/><stop offset="1" stop-color="#be4bdb"/></linearGradient></defs></svg>',
+  fade: '<svg viewBox="0 0 32 32" style="stroke-width:2.6"><path d="M4 20c3-6 5-6 7-2"/><path d="M11 18c2 4 4 4 6 0" opacity=".6"/><path d="M17 18c2-4 4-4 6 0" opacity=".32"/><path d="M23 18c1.5 3 3 3 4.5 1" opacity=".14"/></svg>',
+};
 const chip = (label, attrs, on, extra = '') => `<button class="chip${on ? ' on' : ''}${extra}" ${attrs}>${label}</button>`;
 const shapeBtn = (attr, k, cur, name, icon) => `<button class="shapebtn${k === cur ? ' on' : ''}" ${attr}="kind" data-v="${k}" title="${name}"><svg viewBox="0 0 38 26">${icon}</svg></button>`;
 
@@ -3776,7 +3784,7 @@ function toolPanel() { // [name, always shown, behind ˅]
       return ['Pen · ' + ({ fountain: 'Fountain', pencil: 'Pencil', rainbow: 'Rainbow', fade: 'Fading' }[prefs.penType] || 'Ballpoint'), quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
         section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
         + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
-        + section('Pen', [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(n, `data-set="penType" data-v="${k}"${k === 'fade' ? ' title="Disappearing ink for presenting: fades away after a moment and is never saved"' : ''}`, (prefs.penType || 'ball') === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(prefs.penType)))).join(''))
+        + section('Pen', [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(PEN_ICONS[k], `data-set="penType" data-v="${k}" aria-label="${n}" title="${k === 'fade' ? 'Fading — disappearing ink for presenting: fades away after a moment and is never saved' : n}"`, (prefs.penType || 'ball') === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(prefs.penType)), ' ichip')).join(''))
         + section('Style', dashChips('data-set="penDash"', prefs.penDash || '')
           + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow) + chip('Scribble to erase', `data-set="scribble" data-v="${prefs.scribble === '0' ? '1' : '0'}" title="Scratch back and forth over ink to delete it"`, prefs.scribble !== '0'))];
     case 'highlighter':
