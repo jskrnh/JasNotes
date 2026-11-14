@@ -642,3 +642,61 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 .chip.ichip.on svg { margin-top: 5px; }
 .chip.ichip.on { background: linear-gradient(var(--accent-soft), color-mix(in srgb, var(--accent) 16%, var(--panel))); }
 @media (prefers-reduced-motion: reduce) { .chip.ichip svg { transition: none; } }
+
+/* =========================================================================
+   v1.23 top bar ("ribbon"): tabs row + tool row, flush to the top, scrolls sideways
+   ========================================================================= */
+:root { --tab-h: 48px; --row-h: 58px; }
+.rb-only, #tabStrip { display: none !important; }
+body.ribbon .rb-only { display: inline-flex !important; }
+body.ribbon #ribColors[hidden] { display: none !important; }
+body.ribbon .cl-only, body.ribbon #topbar, body.ribbon #btnUndo, body.ribbon #btnRedo, body.ribbon #toolGrip, body.ribbon #toolMore { display: none !important; }
+body.ribbon { --bar-top: calc(var(--safe-t) + var(--tab-h) + var(--row-h) + 10px); }
+body.ribbon #appbar { height: calc(var(--safe-t) + var(--tab-h) + var(--row-h)); }
+/* row 1: back, pages, tabs, new; the action buttons stay on the right */
+body.ribbon #tabStrip { display: flex !important; position: fixed; z-index: 11; top: var(--safe-t); left: 0; right: calc(var(--actw, 220px) + 14px); height: var(--tab-h); align-items: center; gap: 2px; padding-left: 6px; }
+body.ribbon #actions { top: calc(var(--safe-t) + (var(--tab-h) - 40px) / 2); }
+#tabStrip .ib { flex: none; }
+#tabStrip .ib[hidden] { display: none; }
+#tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 6px; scroll-behavior: smooth; -webkit-mask: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 14px), transparent); }
+#tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 34px; max-width: 210px; min-width: 96px; padding: 0 4px 0 13px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); cursor: pointer; font-size: 13.5px; font-weight: 500; user-select: none; -webkit-user-select: none; transition: background .15s; }
+.tab:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.tab .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .tx { flex: none; width: 24px; height: 24px; border: 0; background: none; border-radius: 6px; color: inherit; opacity: .55; font-size: 17px; line-height: 1; display: grid; place-items: center; }
+.tab .tx:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.tab.on { background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+:root[data-theme="dark"] .tab.on, :root[data-theme="oled"] .tab.on { color: #0e1117; }
+body.ribbon #saveState { flex: none; padding: 0 6px; }
+/* row 2: tools, pen tray, colours — one flush strip */
+body.ribbon #toolbar { top: calc(var(--safe-t) + var(--tab-h)) !important; bottom: auto !important; left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; height: var(--row-h); margin: 0 !important; transform: none !important; flex-direction: row !important; flex-wrap: nowrap !important; justify-content: flex-start; align-items: center; gap: 3px; padding: 0 12px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
+body.ribbon #toolbar::-webkit-scrollbar { display: none; }
+body.ribbon #toolbar > * { flex: none; }
+body.ribbon #toolbar .tsep { width: 1px; height: 30px; margin: 0 7px; }
+body.ribbon #toolbar .tool { width: 42px; height: 42px; }
+#penTray { align-items: stretch; gap: 2px; height: var(--row-h); }
+.ptray { position: relative; width: 38px; height: 100%; border: 0; padding: 0; background: none; overflow: hidden; display: flex; justify-content: center; border-radius: 0; }
+.ptray svg { width: 21px; height: 42px; margin-top: 15px; stroke: none; fill: none; filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.25)); transition: margin-top .18s cubic-bezier(.3,1.4,.5,1); }
+.ptray:hover svg { margin-top: 11px; }
+.ptray.on svg { margin-top: 4px; }
+.ptray.on::before { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+.ptray > svg { position: relative; }
+#ribColors { align-items: center; gap: 2px; padding: 0 4px 0 8px; margin-left: 4px; border-left: 1px solid var(--line); height: 34px; }
+#ribColors .grp { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; }
+#ribColors .sw { width: 26px; height: 26px; flex: none; }
+#ribColors .sz { width: 30px; height: 30px; }
+body.ribbon #subbar { top: var(--bar-top) !important; }
+body.ribbon.rb-ink #subbar .sb-quick { display: none; } /* colours and sizes are already in the bar */
+body.ribbon #moreMenu { top: calc(var(--safe-t) + var(--tab-h) + 2px); }
+body.ribbon .sel-handles, body.ribbon #zoomPanel { --top-gap: var(--bar-top); }
+@media (prefers-reduced-motion: reduce) { .ptray svg { transition: none; } }
+@media (max-width: 720px) {
+  :root { --tab-h: 46px; --row-h: 54px; }
+  body.ribbon #tabStrip { padding-left: 2px; }
+  .tab { min-width: 84px; max-width: 150px; height: 32px; font-size: 13px; padding-left: 11px; }
+  body.ribbon #tsThumbs { display: none; }
+  body.ribbon #toolbar { padding: 0 8px; }
+}
+body.ribbon #toolbar { -webkit-mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+body.ribbon.rb-ink #subbar .sb-rest { border-top: 0; padding-top: 0; }
+body.ribbon #subbar { max-width: min(560px, calc(100vw - 16px)); }

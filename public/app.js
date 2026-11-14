@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.22.4'; // shown in Settings → About
+const APP_VERSION = '1.23.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -3682,7 +3682,7 @@ function setTool(t) {
   if (t !== 'select' && t !== 'lasso') selection.clear();
   hoverTarget = null;
   $$('#toolbar .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
-  syncInsertBtn();
+  syncInsertBtn(); syncTray();
   cv.className = { hand: 'c-hand', text: 'c-text', select: '', laser: 'c-none' }[t] ?? 'c-cross';
   closePopups(); updateSubbar(); requestRender();
   if (t === 'lasso' && !prefs.lassoSeen) { prefs.lassoSeen = true; savePrefs(); toast('Draw a loop around things to select them, then drag inside the selection to move it', 3500); }
@@ -3712,6 +3712,72 @@ $('#insertPop').addEventListener('click', e => {
   if (b.dataset.ins === 'pdf') return $('#pdfInput').click();
   optsTucked = false; setTool(b.dataset.tool);
 });
+// ---------- top bar: pen tray, tabs, toolbar style ----------
+const TRAY_EXTRA = {
+  highlighter: '<svg viewBox="0 0 24 48"><path d="M9 3h6l1.6 9H7.4z" fill="INK"/><path d="M9 3h6l-.6 2.2H9.6z" fill="#000" opacity=".18"/><path d="M6.6 12h10.8l.6 6H6z" fill="#3a3f47"/><rect x="6" y="18" width="12" height="33" rx="2.5" fill="url(#pkPearl)" stroke="#9aa1aa" stroke-width=".4"/><rect x="6" y="21" width="12" height="3" fill="INK"/></svg>',
+  eraser: '<svg viewBox="0 0 24 48"><path d="M7 8q0-5 5-5t5 5v12H7z" fill="#f2a7b5"/><path d="M8.6 7q.4-2.6 2.6-3" stroke="#fff" stroke-width="1" opacity=".6" fill="none"/><rect x="6.4" y="20" width="11.2" height="5" fill="url(#pkSil)"/><rect x="6.4" y="25" width="11.2" height="26" rx="1.5" fill="#5b6270"/><rect x="7.8" y="26" width="1.2" height="24" rx=".6" fill="#fff" opacity=".22"/></svg>',
+};
+const PK_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="pkSil" x1="0" x2="1"><stop offset="0" stop-color="#7d838c"/><stop offset=".5" stop-color="#eef0f2"/><stop offset="1" stop-color="#666c75"/></linearGradient><linearGradient id="pkPearl" x1="0" x2="1"><stop offset="0" stop-color="#cfd4db"/><stop offset=".42" stop-color="#ffffff"/><stop offset="1" stop-color="#a3aab4"/></linearGradient></defs></svg>';
+function renderTray() {
+  const ink = esc(prefs.penColor || '#1f2328'), hl = esc(prefs.hlColor || '#ffd43b');
+  const pens = [['ball', 'Ballpoint'], ['fountain', 'Fountain pen'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow pen'], ['fade', 'Fading pen']]
+    .map(([k, n]) => `<button class="ptray" data-pen="${k}" title="${n} (P)" aria-label="${n}">${PEN_ICONS[k].replaceAll('INK', ink).replace(/id="pk(\w+)"/g, 'id="tr$1"').replace(/url\(#pk(\w+)\)/g, 'url(#tr$1)')}</button>`).join('');
+  $('#penTray').innerHTML = PK_DEFS + pens
+    + `<button class="ptray" data-ptool="highlighter" title="Highlighter (M)" aria-label="Highlighter">${TRAY_EXTRA.highlighter.replaceAll('INK', hl)}</button>`
+    + `<button class="ptray" data-ptool="eraser" title="Eraser (E)" aria-label="Eraser">${TRAY_EXTRA.eraser}</button>`;
+  syncTray();
+}
+function syncTray() {
+  $$('#penTray .ptray').forEach(b => b.classList.toggle('on', b.dataset.ptool ? tool === b.dataset.ptool : tool === 'pen' && (prefs.penType || 'ball') === b.dataset.pen));
+}
+// Tabs: the notes you have open, across the top
+function tabName(id) { if (board && board.id === id) return board.name; const b = boardsList.find(x => x.id === id); return b ? b.name : null; }
+function renderTabs() {
+  if (!Array.isArray(prefs.tabs)) prefs.tabs = [];
+  if (boardsList.length && !store.local) prefs.tabs = prefs.tabs.filter(id => (board && board.id === id) || boardsList.some(b => b.id === id)); // notes deleted elsewhere
+  $('#tabs').innerHTML = prefs.tabs.map(id => { const n = tabName(id) || 'Note', on = board && board.id === id;
+    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" data-tab="${esc(id)}" title="${esc(n)}"><span class="tname">${esc(n)}</span><button class="tx" data-close="${esc(id)}" title="Close tab" aria-label="Close ${esc(n)}">×</button></div>`; }).join('');
+  const cur = $('#tabs .tab.on'); if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('#tsThumbs').hidden = $('#tsPages').hidden = !pageGeom();
+  $('#tsThumbs').setAttribute('aria-pressed', !!prefs.pagePanel);
+}
+function addTab(id) {
+  if (!Array.isArray(prefs.tabs)) prefs.tabs = [];
+  if (!prefs.tabs.includes(id)) { prefs.tabs.push(id); while (prefs.tabs.length > 24) prefs.tabs.shift(); savePrefs(); }
+  renderTabs();
+}
+function closeTab(id) {
+  const i = prefs.tabs.indexOf(id); if (i < 0) return;
+  prefs.tabs.splice(i, 1); savePrefs();
+  if (board && board.id === id) { const next = prefs.tabs[i] || prefs.tabs[i - 1]; if (next) openBoard(next); else openDrawer(); }
+  renderTabs();
+}
+$('#tabs').addEventListener('click', e => {
+  const x = e.target.closest('[data-close]'); if (x) { e.stopPropagation(); return closeTab(x.dataset.close); }
+  const t = e.target.closest('.tab'); if (t && (!board || t.dataset.tab !== board.id)) openBoard(t.dataset.tab);
+});
+$('#tabs').addEventListener('dblclick', e => { const t = e.target.closest('.tab.on'); if (t) $('#boardName').click(); }); // double-tap the open tab to rename
+$('#tsBack').addEventListener('click', () => $('#btnMenu').click());
+$('#tsNew').addEventListener('click', () => $('#btnNewBoard').click());
+$('#tsPages').addEventListener('click', () => openPages());
+$('#tsThumbs').addEventListener('click', () => { prefs.pagePanel = !prefs.pagePanel; savePrefs(); renderPagePanel(); renderTabs(); syncMenu(); });
+$('#ribColors').addEventListener('mousedown', e => e.preventDefault());
+$('#ribColors').addEventListener('click', e => { // same buttons as the options panel, so hand them to its handler
+  const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+  if (b.dataset.pick) return openColorPicker(b, { kind: b.dataset.pick, key: b.dataset.key });
+  const r = b.getBoundingClientRect(), t = b.cloneNode(true);
+  t.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;opacity:0;pointer-events:none`;
+  $('#subbar').appendChild(t); t.click(); t.remove();
+});
+function applyUI() { // the top bar or the floating toolbar
+  const on = ribbon();
+  document.body.classList.toggle('ribbon', on);
+  const st = $('#saveState'); if (on && st.parentElement.id !== 'tabStrip') $('#tsNew').before(st); else if (!on && st.parentElement.id !== 'topbar') $('#topbar').appendChild(st);
+  if (on) renderTray();
+  $$('#uiSeg [data-ui]').forEach(b => b.classList.toggle('on', b.dataset.ui === (on ? 'ribbon' : 'float')));
+  applyDock(); updateSubbar(); try { renderTabs(); } catch { /* before the notes list exists */ }
+}
+$('#uiSeg').addEventListener('click', e => { const b = e.target.closest('[data-ui]'); if (!b) return; prefs.ui = b.dataset.ui; savePrefs(); applyUI(); });
 function updateDots() {
   for (const [t, col] of [['pen', tc(prefs.penColor)], ['highlighter', prefs.hlColor]]) { // the icon itself takes the ink colour (as it shows on this paper)
     const b = $(`#toolbar [data-tool="${t}"]`); if (!b) continue;
@@ -3720,6 +3786,7 @@ function updateDots() {
     b.classList.toggle('low', contrast(col, uiDark ? '#202227' : '#fbfaf7') < 2.2); // outline pale/dark inks so the icon still shows
   }
   const b = $('#insertPop [data-tool="sticky"] svg'); if (b) b.style.fill = prefs.stickyColor;
+  if (ribbon() && ($('#penTray').dataset.ink !== prefs.penColor + prefs.hlColor)) { $('#penTray').dataset.ink = prefs.penColor + prefs.hlColor; renderTray(); }
 }
 function contrast(a, b) { // WCAG contrast ratio of two #rrggbb colours
   const lum = h => { const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
@@ -3830,20 +3897,28 @@ function toolPanel() { // [name, always shown, behind ˅]
   return null;
 }
 function updateSubbar() {
+  if (ribbon()) { renderRibColors(); syncTray(); }
   const sb = $('#subbar'), P = toolPanel();
   const show = P && !(optsTucked && !((tool === 'select' || tool === 'lasso') && selection.size));
   sb.hidden = !show; if (!show) { sb.classList.remove('open'); $('#subPtr').hidden = true; return; }
-  const [name, quick, more] = P, open = !!more && (kbdUp() ? kbdUnfold : !!prefs.subMore);
+  const [name, quick, more] = P, inkBar = ribbon() && (tool === 'pen' || tool === 'highlighter'), open = !!more && (inkBar || (kbdUp() ? kbdUnfold : !!prefs.subMore));
   sb.classList.toggle('open', open);
   sb.innerHTML = `<div class="sb-top"><span class="sb-name">${esc(name)}</span><div class="sb-quick">${quick}</div>`
-    + (more ? `<button class="sb-more" data-more aria-expanded="${open}" title="${open ? 'Fewer options' : 'More options'}" aria-label="${open ? 'Fewer options' : 'More options'}"><svg viewBox="0 0 24 24"><path d="${open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg></button>` : '')
+    + (more && !inkBar ? `<button class="sb-more" data-more aria-expanded="${open}" title="${open ? 'Fewer options' : 'More options'}" aria-label="${open ? 'Fewer options' : 'More options'}"><svg viewBox="0 0 24 24"><path d="${open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg></button>` : '')
     + '</div>' + (open ? `<div class="sb-rest">${more}</div>` : '');
   placeSubbar();
+}
+function renderRibColors() { // the top bar's own colours and sizes for the pen and highlighter
+  const el = $('#ribColors'); if (!el) return;
+  const pen = tool === 'pen', hl = tool === 'highlighter';
+  el.innerHTML = pen ? quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2))
+    : hl ? quickColors('data-set', 'hlColor', prefs.hlColor) + sizes('hlSize', HL_SIZES, v => v * 0.7) : '';
+  el.hidden = !(pen || hl); document.body.classList.toggle('rb-ink', pen || hl);
 }
 // The options panel sits beside the tool it belongs to, with a small pointer at that tool.
 function placeSubbar() {
   const sb = $('#subbar'), ptr = $('#subPtr'); ptr.hidden = true; if (sb.hidden) return;
-  const side = dockSide(), btn = $('#toolbar .tool.on') || $('#toolbar .tool[data-tool="select"]');
+  const side = dockSide(), btn = (ribbon() && $('#penTray .ptray.on')) || $('#toolbar .tool.on:not(.cl-only)') || $('#toolbar .tool.on') || $('#toolbar .tool[data-tool="select"]');
   sb.style.top = sb.style.left = sb.style.bottom = sb.style.right = sb.style.margin = ''; sb.dataset.side = side;
   if (!btn || btn.classList.contains('ovf') || $('#toolbar').classList.contains('dragging')) return;
   const r = btn.getBoundingClientRect(), top0 = parseFloat(getComputedStyle(document.body).getPropertyValue('--bar-top')) || 60;
@@ -4099,7 +4174,8 @@ $('#subbar').addEventListener('click', e => {
   tableOp(a);
 });
 const SIDES = ['left', 'right', 'top', 'bottom'];
-const dockSide = () => SIDES.includes(prefs.dock) ? prefs.dock : (innerWidth <= 720 ? 'bottom' : 'left');
+const ribbon = () => prefs.ui !== 'float'; // the top bar (default) or the floating toolbar
+const dockSide = () => ribbon() ? 'top' : SIDES.includes(prefs.dock) ? prefs.dock : (innerWidth <= 720 ? 'bottom' : 'left');
 function applyDock() {
   document.body.classList.remove(...SIDES.map(d => 'dock-' + d));
   document.body.classList.add('dock-' + dockSide());
@@ -4108,6 +4184,10 @@ function applyDock() {
 // Hide the tools that don't fit behind an expand button; expanded wraps them instead.
 function fitToolbar() {
   const bar = $('#toolbar'), more = $('#toolMore'), horiz = /top|bottom/.test(dockSide());
+  if (ribbon()) { // the top bar scrolls sideways instead of hiding tools
+    bar.classList.remove('expanded', 'has-ovf'); [...bar.children].forEach(k => k.classList.remove('ovf')); more.hidden = true;
+    document.body.style.setProperty('--actw', $('#actions').offsetWidth + 'px'); document.body.style.setProperty('--tb', '0px'); return;
+  }
   const kids = [...bar.children].filter(k => k !== more);
   const over = () => horiz ? bar.scrollWidth > bar.clientWidth + 1 : bar.scrollHeight > bar.clientHeight + 1;
   const exp = bar.classList.contains('expanded');
@@ -4130,7 +4210,7 @@ function fitToolbar() {
 }
 $('#toolMore').addEventListener('click', e => { e.stopPropagation(); $('#toolbar').classList.toggle('expanded'); fitToolbar(); updateSubbar(); });
 addEventListener('resize', () => { applyDock(); placeSubbar(); });
-applyDock();
+applyUI();
 (() => {
   const grip = $('#toolGrip'), bar = $('#toolbar');
   grip.addEventListener('pointerdown', e => {
@@ -4152,9 +4232,20 @@ applyDock();
 })();
 $('#toolbar').addEventListener('mousedown', e => e.preventDefault());
 $('#toolbar').addEventListener('click', e => {
-  const b = e.target.closest('.tool'); if (!b || !b.dataset.tool) return;
-  if (b.dataset.tool === tool) { optsTucked = false; return updateSubbar(); } // tap the active tool to bring its options back
-  optsTucked = false; setTool(b.dataset.tool);
+  const pen = e.target.closest('.ptray');
+  if (pen) { // the pen tray: a pen kind, the highlighter or the eraser
+    const t = pen.dataset.ptool || 'pen', same = tool === t && (t !== 'pen' || (prefs.penType || 'ball') === pen.dataset.pen);
+    if (same) { optsTucked = !optsTucked; return updateSubbar(); } // tap the chosen pen again for all its options
+    if (pen.dataset.pen) { prefs.penType = pen.dataset.pen; savePrefs(); }
+    optsTucked = true; setTool(t); return;
+  }
+  const b = e.target.closest('.tool'); if (!b) return;
+  if (b.dataset.act === 'undo') return undo();
+  if (b.dataset.act === 'redo') return redo();
+  if (b.dataset.ins === 'pdf') return $('#pdfInput').click();
+  if (!b.dataset.tool) return;
+  if (b.dataset.tool === tool) { optsTucked = ribbon() ? !optsTucked : false; return updateSubbar(); } // tap the active tool to bring its options back
+  optsTucked = ribbon() && !['select', 'lasso'].includes(b.dataset.tool); setTool(b.dataset.tool);
 });
 
 // table size picker
@@ -4176,7 +4267,7 @@ function toggleTablePop() {
   const pop = $('#tablePop');
   if (!pop.hidden) { pop.hidden = true; return; }
   closePopups();
-  const r = $('#toolInsert').getBoundingClientRect();
+  const r = (ribbon() ? $('#toolbar .rb-only[data-tool="table"]') : $('#toolInsert')).getBoundingClientRect();
   pop.hidden = false;
   const pr = pop.getBoundingClientRect();
   const tb = $('#toolbar').getBoundingClientRect(), vertical = tb.height > tb.width;
@@ -4381,7 +4472,7 @@ function fmtDate(t) {
 }
 async function loadBoards() {
   const [list, folders, trash] = await Promise.all([store.list(), store.folders().catch(() => folderList), store.local ? [] : api('/api/trash').catch(() => trashList)]);
-  boardsList = list; folderList = Array.isArray(folders) ? folders : []; trashList = Array.isArray(trash) ? trash : []; renderBoardList();
+  boardsList = list; folderList = Array.isArray(folders) ? folders : []; trashList = Array.isArray(trash) ? trash : []; renderBoardList(); renderTabs();
 }
 function boardMeta(b) {
   const page = b.page && PAGE_SIZES[b.page.size] ? { size: b.page.size, landscape: !!b.page.landscape, count: Math.max(1, b.page.count || 1), ...(Array.isArray(b.page.sizes) && b.page.sizes.length ? { sizes: b.page.sizes } : {}) } : { size: 'infinite' };
@@ -4621,7 +4712,7 @@ async function moveToFolder(entry) {
 }
 async function renameNote(entry) {
   const name = await promptDialog('Rename note', entry.name); if (!name) return;
-  if (board && board.id === entry.id) { board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes'; markDirty(); }
+  if (board && board.id === entry.id) { board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes'; markDirty(); renderTabs(); }
   else await store.rename(entry.id, name);
   entry.name = name; renderBoardList();
 }
@@ -4719,7 +4810,7 @@ async function openBoard(id, skipFlush) {
   let b;
   try { b = await store.get(id); } catch (err) { toast('Couldn’t open note: ' + err.message, 4000); return; }
   if (prev) dropIfUntouched(prev).then(gone => { if (gone) renderBoardList(); });
-  board = boardMeta(b); updateInk();
+  board = boardMeta(b); updateInk(); addTab(b.id);
   items = normalize(b.items || []); layers = normLayers(b.layers); index();
   selection.clear(); undoStack.length = 0; redoStack.length = 0; updateUndo(); dirty = false;
   const local = store.local ? null : readLocal(b.id);
@@ -4746,7 +4837,7 @@ async function openBoard(id, skipFlush) {
 $('#boardName').addEventListener('click', async () => {
   if (!board) return;
   const name = await promptDialog('Rename note', board.name); if (!name) return;
-  board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes';
+  board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes'; renderTabs();
   const e = boardsList.find(x => x.id === board.id); if (e) e.name = name;
   setAutoIds(autoIds().filter(x => x !== board.id)); // a named board is a keeper
   markDirty(); renderBoardList();

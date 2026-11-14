@@ -3,6 +3,21 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.23.0 — 14 November 2026
+
+### New: top bar with tabs (the new default)
+- **Tabs for your open notes** across the top, like a browser. Tap a tab to switch, **×** to close it, **+** for a new note, and double-tap the open tab to rename it. Your tabs are remembered next time.
+- **A full-width tool row** under the tabs, flush to the edges:
+  - undo and redo
+  - select, lasso and pan
+  - **a pen tray** — ballpoint, fountain pen, pencil, rainbow pen, fading pen, highlighter and eraser drawn as real pens; the one you're using lifts up
+  - your **colours and sizes** right in the bar for the pen and highlighter
+  - text, shapes, sticky note, table, picture, connector, tape, laser and Import PDF — no menu needed
+- **Tap the chosen pen again** for all its options (every colour, thickness slider, dashes, glow); tap again or touch the page to close them.
+- Page buttons in the tab row on page notes: page thumbnails beside the page, and all pages.
+- **On phones** both rows scroll sideways — swipe the tool row to reach everything.
+- Prefer the old floating toolbar? **Settings → General → Toolbar → Floating** brings it back (and you can still drag it to any edge).
+
 ## v1.22.4 — 13 November 2026
 
 ### Fixed

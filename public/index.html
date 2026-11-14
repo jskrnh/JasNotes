@@ -20,6 +20,13 @@
 
 <!-- Top bar -->
 <div id="appbar" class="glass" aria-hidden="true"></div>
+<header id="tabStrip" aria-label="Open notes">
+  <button class="ib" id="tsBack" title="Your notes (B)" aria-label="Back to your notes"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+  <button class="ib" id="tsThumbs" title="Page thumbnails beside the page" aria-label="Page thumbnails" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M5.5 8h1.5M5.5 11.5h1.5M5.5 15h1.5"/></svg></button>
+  <button class="ib" id="tsPages" title="All pages" aria-label="All pages"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+  <div id="tabs" role="tablist"></div>
+  <button class="ib" id="tsNew" title="New note" aria-label="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+</header>
 <header id="topbar">
   <button class="back" id="btnMenu" title="Your notes (B)" aria-label="Back to your notes"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Files</span></button>
   <span class="hsep"></span>
@@ -67,19 +74,31 @@
 
 <!-- Tools -->
 <nav id="toolbar" class="panel glass" aria-label="Tools">
+  <button class="tool rb-only" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="tool rb-only" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <span class="tsep rb-only"></span>
   <div id="toolGrip" class="grip" title="Drag to any edge of the screen" aria-label="Move toolbar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <button class="tool" data-tool="select" title="Select / move (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-3 6z"/></svg></button>
   <button class="tool" data-tool="lasso" title="Lasso select (O)"><svg viewBox="0 0 24 24"><path d="M7 17.5C4 16 3 13.8 3 11.5 3 7 7.5 4 12.5 4S21 6.8 21 10.5 17 17 12.5 17c-1.5 0-2.8-.2-4-.6" stroke-dasharray="3 2.4"/><path d="M8.5 16.5c-.5 1.5-.3 3 1 3.5s2.5-.5 2-2"/></svg></button>
   <button class="tool" data-tool="hand" title="Pan (H or hold Space)"><svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-8a1.5 1.5 0 0 1 3 0V12M14 6.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L4.3 15a1.5 1.5 0 0 1 2.5-1.7L8 15"/></svg></button>
   <span class="tsep"></span>
-  <button class="tool" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24"><path d="M16 3l5 5L8 21H3v-5z"/><path d="M13 6l5 5"/></svg></button>
-  <button class="tool" data-tool="highlighter" title="Highlighter (M)"><svg viewBox="0 0 24 24"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></button>
-  <button class="tool" data-tool="eraser" title="Eraser (E) — S-Pen button / Pencil eraser end also erase"><svg viewBox="0 0 24 24"><path d="M7 21h10"/><path d="M5 15 15 5a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L11 21H7l-2-2a2 2 0 0 1 0-4z"/><path d="M9 11l5 5"/></svg></button>
+  <button class="tool cl-only" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24"><path d="M16 3l5 5L8 21H3v-5z"/><path d="M13 6l5 5"/></svg></button>
+  <button class="tool cl-only" data-tool="highlighter" title="Highlighter (M)"><svg viewBox="0 0 24 24"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></button>
+  <button class="tool cl-only" data-tool="eraser" title="Eraser (E) — S-Pen button / Pencil eraser end also erase"><svg viewBox="0 0 24 24"><path d="M7 21h10"/><path d="M5 15 15 5a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L11 21H7l-2-2a2 2 0 0 1 0-4z"/><path d="M9 11l5 5"/></svg></button>
+  <span id="penTray" class="rb-only" role="group" aria-label="Pens"></span>
+  <span id="ribColors" class="rb-only"></span>
   <span class="tsep"></span>
   <button class="tool" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M9 19h6"/></svg></button>
   <button class="tool" data-tool="shape" title="Flowchart shapes (R)"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="9" height="7" rx="1"/><path d="M17.5 13 22 17.5 17.5 22 13 17.5z"/><circle cx="17.5" cy="6.5" r="3.5"/></svg></button>
   <span class="tsep"></span>
-  <button class="tool" id="toolInsert" title="Insert: sticky note, connector, table, picture, PDF, tape, laser" aria-label="Insert" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+  <button class="tool rb-only" data-tool="sticky" title="Sticky note (N)" aria-label="Sticky note"><svg viewBox="0 0 24 24"><path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/></svg></button>
+  <button class="tool rb-only" data-tool="table" title="Table" aria-label="Table"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button>
+  <button class="tool rb-only" data-tool="image" title="Picture (I)" aria-label="Picture"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
+  <button class="tool rb-only" data-tool="connector" title="Connector arrow (L)" aria-label="Connector arrow"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5"/><path d="M12 5h7v7"/></svg></button>
+  <button class="tool rb-only" data-tool="tape" title="Tape" aria-label="Tape"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-12 12 12)"/><path d="M7 9.5l1 5M16 7.6l1 5"/></svg></button>
+  <button class="tool rb-only" data-tool="laser" title="Laser pointer (K)" aria-label="Laser pointer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
+  <button class="tool rb-only" data-ins="pdf" title="Import PDF" aria-label="Import PDF"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4M9 13h2a1.5 1.5 0 0 0 0-3H9v6"/></svg></button>
+  <button class="tool cl-only" id="toolInsert" title="Insert: sticky note, connector, table, picture, PDF, tape, laser" aria-label="Insert" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button class="tool" id="toolMore" title="Show all tools" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
 </nav>
 
@@ -170,6 +189,8 @@
         <div class="st-card">
           <div class="st-row"><div class="st-txt"><b>Theme</b><span>Auto follows your device. OLED is true black.</span></div>
             <div class="seg" id="themeSeg"><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button><button data-theme="oled">OLED</button></div></div>
+          <div class="st-row"><div class="st-txt"><b>Toolbar</b><span>Top bar with tabs, or the floating toolbar you can move to any edge.</span></div>
+            <div class="seg" id="uiSeg"><button data-ui="ribbon">Top bar</button><button data-ui="float">Floating</button></div></div>
           <div class="st-row"><div class="st-txt"><b>Export all notes</b><span>Every note in one PDF, folder by folder.</span></div><button class="btn small" id="btnExportAll">Export PDF</button></div>
           <div class="st-row"><div class="st-txt"><b>When JasNotes opens</b><span>What you see first.</span></div>
             <div class="seg" id="startupSeg"><button data-s="files">Files</button><button data-s="new">New note</button><button data-s="last">Last note</button></div></div>
