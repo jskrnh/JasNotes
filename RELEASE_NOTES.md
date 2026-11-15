@@ -3,6 +3,25 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.23.1 — 15 November 2026
+
+A full test-and-tidy pass over the whole app: every screen checked on tablet, phone (down to 320 px wide), dark mode and both toolbar styles, plus the full automated test suite.
+
+### Fixed
+- **Tabs could cover the buttons on the right.** When a button appeared in the top row (like **Add page** on a page note), the tabs didn't make room and sat over it. They now always stop short of the buttons.
+- **Page buttons in the tab row** (thumbnails, all pages) now appear as soon as you switch a note to pages, not only after reopening it.
+- **The pen's full options popped open by themselves** after typing text or using the zoom box. In the top bar they now open only when you tap the chosen pen again.
+- **A note whose folder had been removed** (for example after restoring it from the Trash) could disappear from Files. It now shows at the top level.
+- Tabs for notes that were deleted are now cleared for guests too, not only when signed in.
+
+### Polished
+- The top bar's options no longer repeat the pen kinds — they're already in the tray.
+- Tabs can be reached and opened with the keyboard, the pen tray announces which pen is chosen, and the text box has a label for screen readers.
+- Bigger close buttons on tabs and bigger colour dots in the bar on touch screens.
+
+### Cleaned up
+- Removed leftover styles and code from older layouts (about 40 overridden style rules and a few unused pieces), so the app is a little lighter.
+
 ## v1.23.0 — 14 November 2026
 
 ### New: top bar with tabs (the new default)
