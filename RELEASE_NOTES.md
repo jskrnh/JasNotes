@@ -3,6 +3,22 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.24.0 — 15 November 2026
+
+### Changed
+- **Your colours stay put.** The colours in the top bar and the options panel no longer shuffle around as you use them. They're your favourite colours, always in the same places. **Press and hold a colour** to change it.
+- **Rainbow pen has no settings.** It draws in its own colours, so there's no colour row and no options panel for it.
+- **Fading pen keeps it simple:** just the colour, plus **Fades after 1 s or 3 s** (tap the fading pen again to choose).
+- **Scribble to erase moved to Settings → Drawing.** It's no longer in the pen's options.
+- **New laser pointer icon.** A pointer with a beam instead of something that looked like a brightness button. The dot glows red while the laser is on.
+- **Premium Import PDF icon.** A real document with a red PDF label.
+
+### Fixed
+- **Icons in the top bar weren't centred** in their buttons (undo, redo, sticky note, table, picture, connector, tape, laser, PDF). They're now dead centre.
+- **A grey box stayed on a button after you tapped it** on phones and tablets. Hover highlights now show only with a mouse.
+- Dashes and glow only apply to the ballpoint, fountain pen and pencil, so a dashed or glowing setting no longer carries over to the rainbow or fading pen without you seeing it.
+- Long-pressing a colour no longer brings up the phone's text-select or copy menu.
+
 ## v1.23.1 — 15 November 2026
 
 A full test-and-tidy pass over the whole app: every screen checked on tablet, phone (down to 320 px wide), dark mode and both toolbar styles, plus the full automated test suite.

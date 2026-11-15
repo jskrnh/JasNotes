@@ -65,7 +65,7 @@ input, textarea { font: inherit; color: inherit; }
 .zoom:hover { background: var(--paper); }
 
 .ib { width: 36px; height: 36px; border: 0; background: none; display: grid; place-items: center; padding: 0; }
-.ib:hover { background: var(--paper); }
+@media (hover: hover) { .ib:hover { background: var(--paper); } }
 .ib:disabled { opacity: .35; cursor: default; background: none; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -479,14 +479,14 @@ svg { stroke-width: 1.75; }
 .save .save-txt { font-size: 12px; }
 .save:not([data-state="bad"]) .save-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ib { border-radius: var(--r-sm); }
-.ib:hover, .zoom:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+@media (hover: hover) { .ib:hover, .zoom:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } } /* touch screens: no grey box left behind after a tap */
 .zoom { color: var(--muted); font-weight: 500; }
 #moreMenu { top: calc(var(--bar-h) + 6px + var(--safe-t)); }
 
 /* --- toolbar: grouped, centred, finger-sized --- */
 #toolbar { border-radius: 16px; padding: 6px; gap: 3px; }
 .tool { border-radius: 11px; transition: background .12s, color .12s; }
-.tool:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+@media (hover: hover) { .tool:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } }
 .tool.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
 .tsep { margin: 4px 8px; }
 body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
@@ -668,7 +668,7 @@ body.ribbon #toolbar .tool { width: 42px; height: 42px; }
 #penTray { align-items: stretch; gap: 2px; height: var(--row-h); }
 .ptray { position: relative; width: 38px; height: 100%; border: 0; padding: 0; background: none; overflow: hidden; display: flex; justify-content: center; border-radius: 0; }
 .ptray svg { width: 21px; height: 42px; margin-top: 15px; stroke: none; fill: none; filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.25)); transition: margin-top .18s cubic-bezier(.3,1.4,.5,1); }
-.ptray:hover svg { margin-top: 11px; }
+@media (hover: hover) { .ptray:hover svg { margin-top: 11px; } }
 .ptray.on svg { margin-top: 4px; }
 .ptray.on::before { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
 .ptray > svg { position: relative; }
@@ -695,3 +695,19 @@ body.ribbon #subbar { max-width: min(560px, calc(100vw - 16px)); }
   #ribColors .sw { width: 30px; height: 30px; }
   #ribColors .sz { width: 34px; height: 34px; }
 }
+
+/* v1.24: top-bar-only buttons are inline-flex, so centre their icons the flex way */
+body.ribbon #toolbar .tool.rb-only { justify-content: center; align-items: center; }
+/* laser pointer: a pen body with a beam and a lit dot */
+.ic-laser .beam { fill: currentColor; stroke: none; }
+.ic-laser .rays { stroke-width: 1.4; opacity: .7; }
+.tool.on .ic-laser .beam { fill: #ff3b30; filter: drop-shadow(0 0 2.5px #ff3b30); }
+/* Import PDF: a real document with a red PDF label */
+.ic-pdf { width: 24px; height: 24px; filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.28)); }
+.ic-pdf .pg { fill: url(#pdfPage); stroke: #9aa1ac; stroke-width: .7; }
+.ic-pdf .fold { fill: #c9ced6; stroke: #9aa1ac; stroke-width: .7; }
+.ic-pdf .ln { stroke: #b4bac4; stroke-width: 1.1; }
+.ic-pdf .band { fill: url(#pdfBand); stroke: none; }
+.ic-pdf text { fill: #fff; stroke: none; font: 800 5.6px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .25px; }
+/* colours: no text-select or callout on a long press */
+.sw { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

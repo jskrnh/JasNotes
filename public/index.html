@@ -96,8 +96,8 @@
   <button class="tool rb-only" data-tool="image" title="Picture (I)" aria-label="Picture"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
   <button class="tool rb-only" data-tool="connector" title="Connector arrow (L)" aria-label="Connector arrow"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5"/><path d="M12 5h7v7"/></svg></button>
   <button class="tool rb-only" data-tool="tape" title="Tape" aria-label="Tape"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-12 12 12)"/><path d="M7 9.5l1 5M16 7.6l1 5"/></svg></button>
-  <button class="tool rb-only" data-tool="laser" title="Laser pointer (K)" aria-label="Laser pointer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
-  <button class="tool rb-only" data-ins="pdf" title="Import PDF" aria-label="Import PDF"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4M9 13h2a1.5 1.5 0 0 0 0-3H9v6"/></svg></button>
+  <button class="tool rb-only" data-tool="laser" title="Laser pointer (K)" aria-label="Laser pointer"><svg viewBox="0 0 24 24" class="ic-laser"><rect x="1.6" y="15.2" width="12.5" height="4.6" rx="2.3" transform="rotate(-45 7.85 17.5)"/><path d="M8.6 13.6l1.8 1.8"/><path d="M13.4 10.6l3-3" stroke-dasharray="1.6 2.1"/><circle cx="19" cy="5" r="2.1" class="beam"/><path d="M19 1.2v.9M22.8 5h-.9M21.7 2.3l-.6.6" class="rays"/></svg></button>
+  <button class="tool rb-only" data-ins="pdf" title="Import PDF" aria-label="Import PDF"><svg viewBox="0 0 24 24" class="ic-pdf"><defs><linearGradient id="pdfPage" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e7e9ee"/></linearGradient><linearGradient id="pdfBand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a4e"/><stop offset="1" stop-color="#c81e1e"/></linearGradient></defs><path class="pg" d="M6.2 2.5h8.6l4.7 4.7v13.1a1.2 1.2 0 0 1-1.2 1.2H6.2A1.2 1.2 0 0 1 5 20.3V3.7a1.2 1.2 0 0 1 1.2-1.2z"/><path class="fold" d="M14.8 2.5v3.5a1.2 1.2 0 0 0 1.2 1.2h3.5z"/><path class="ln" d="M8 6.2h4.2M8 8.6h7.4"/><rect class="band" x="2.6" y="11.6" width="15.4" height="7" rx="1.6"/><text x="10.3" y="16.95" text-anchor="middle">PDF</text></svg></button>
   <button class="tool cl-only" id="toolInsert" title="Insert: sticky note, connector, table, picture, PDF, tape, laser" aria-label="Insert" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button class="tool" id="toolMore" title="Show all tools" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
 </nav>
@@ -111,7 +111,7 @@
   <button class="mi" data-ins="pdf" role="menuitem"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4M9 13h2a1.5 1.5 0 0 0 0-3H9v6"/></svg>Import PDF…</button>
   <div class="msep"></div>
   <button class="mi" data-tool="tape" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-12 12 12)"/><path d="M7 9.5l1 5M16 7.6l1 5"/></svg>Tape</button>
-  <button class="mi" data-tool="laser" role="menuitem"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Laser pointer<kbd>K</kbd></button>
+  <button class="mi" data-tool="laser" role="menuitem"><svg viewBox="0 0 24 24" class="ic-laser"><rect x="1.6" y="15.2" width="12.5" height="4.6" rx="2.3" transform="rotate(-45 7.85 17.5)"/><path d="M8.6 13.6l1.8 1.8"/><path d="M13.4 10.6l3-3" stroke-dasharray="1.6 2.1"/><circle cx="19" cy="5" r="2.1" class="beam"/><path d="M19 1.2v.9M22.8 5h-.9M21.7 2.3l-.6.6" class="rays"/></svg>Laser pointer<kbd>K</kbd></button>
 </div>
 
 <!-- Context options (pen colors, shape kinds, selection props) -->
@@ -214,6 +214,7 @@
         <div class="st-card">
           <label class="st-row"><div class="st-txt"><b>Snap shapes to grid</b><span>Shapes and tables line up with the grid.</span></div><input type="checkbox" id="snapGrid" class="switch"></label>
           <label class="st-row"><div class="st-txt"><b>Neaten shapes</b><span>Draw a shape and hold still to make it neat.</span></div><input type="checkbox" id="shapeSnapChk" class="switch"></label>
+          <label class="st-row"><div class="st-txt"><b>Scribble to erase</b><span>Scratch back and forth over ink with the pen to delete it.</span></div><input type="checkbox" id="scribbleChk" class="switch"></label>
         </div>
       </div>
       <div class="st-sec" data-sec="account" hidden>

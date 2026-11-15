@@ -24,8 +24,8 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.23.1'; // shown in Settings → About
-const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize']);
+const APP_VERSION = '1.24.0'; // shown in Settings → About
+const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -76,7 +76,7 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if (!prefs.startupV2) { prefs.startup = 'files'; prefs.startupV2 = 1; } // v1.17: open on the notes list (once; you can change it in Settings)
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
@@ -1734,8 +1734,9 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
   if (!hl && prefs.penType === 'pencil') it.pencil = 1;
   if (!hl && prefs.penType === 'rainbow') it.rainbow = 1;
   const fade = !hl && prefs.penType === 'fade';
-  if (!hl && (prefs.penGlow || fade)) it.glow = 1;
-  if (!hl && prefs.penDash) it.dash = prefs.penDash;
+  const plain = !hl && !fade && !it.rainbow; // dashes and glow belong to ballpoint, fountain and pencil
+  if (fade || (plain && prefs.penGlow)) it.glow = 1;
+  if (plain && prefs.penDash) it.dash = prefs.penDash;
   if (fade) fadeWriting = true;
   const minD = 0.75 / zs;
   let last = null, lastP = 0.35, snapped = null, holdT = 0, anchor = { x: e.clientX, y: e.clientY };
@@ -1832,11 +1833,11 @@ function pencilPaint(c, col) { // a grainy pattern in the ink colour, about one 
 
 // ---------- disappearing ink ----------
 // The "Fading" pen, for presenting: ink that's never saved and fades away a moment after you stop writing.
-const FADE_HOLD = 1500, FADE_OUT = 700;
+const FADE_OUT = 500, fadeSecs = () => (+prefs.fadeTime === 1 ? 1 : 3); // Pen · Fading → Fades after: 1 s or 3 s
 function addFading(it) { fading.push(it); fadeWriting = false; fadeT = performance.now(); requestRender(); }
 function drawFading(c) {
   if (!fading.length) return;
-  const age = fadeWriting ? 0 : performance.now() - fadeT - FADE_HOLD;
+  const age = fadeWriting ? 0 : performance.now() - fadeT - fadeSecs() * 1000;
   if (age >= FADE_OUT) { fading = []; return; }
   c.save(); c.globalAlpha = age <= 0 ? 1 : 1 - age / FADE_OUT;
   for (const it of fading) drawStroke(c, it);
@@ -3806,13 +3807,13 @@ const colorRow = (attr, key, cur) => {
   if (editingPal === g) return list.map((v, i) => `<button class="sw edit" data-palidx="${i}" data-pal="${g}" data-cur="${v}" style="background:${v}" title="Change or remove" aria-label="Edit ${v}"></button>`).join('')
     + `<button class="sw add" data-paladd="${g}" title="Add a favourite" aria-label="Add a favourite colour">+</button>`
     + chip('Reset', `data-palreset="${g}"`, false) + chip('Done', 'data-paledit=""', true);
-  const shown = (g === 'fill' ? ['none'] : []).concat(list);
+  const off = g === 'fill' ? 1 : 0, shown = (off ? ['none'] : []).concat(list);
   if (cur && !shown.includes(cur)) shown.push(cur);
-  return shown.map(v => swatch(attr, key, v, cur)).join('')
+  return shown.map((v, i) => swatch(attr, key, v, cur, i - off < list.length ? i - off : -1)).join('')
     + `<button class="sw spectrum picker" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`
     + `<button class="sw editpal" data-paledit="${g}" title="Edit favourite colours" aria-label="Edit favourite colours"><svg viewBox="0 0 24 24"><path d="M16 3l5 5L8 21H3v-5z"/></svg></button>`;
 };
-const swatch = (attr, key, v, cur) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}" ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v}" aria-label="${v}"></button>`;
+const swatch = (attr, key, v, cur, slot = -1) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}"${slot >= 0 ? ` data-slot="${slot}" data-pal="${PAL_OF[key]}"` : ''} ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v + (slot >= 0 ? ' — hold to change' : '')}" aria-label="${v}"></button>`;
 const sizeBtn = (key, v, cur, d) => `<button class="sz${v === cur ? ' on' : ''}" data-set="${key}" data-v="${v}" aria-label="Size ${v}"><i style="width:${d}px;height:${d}px"></i></button>`;
 const slider = (attrs, min, max, step, v, unit = '') => `<div class="slrow"><input type="range" ${attrs} min="${min}" max="${max}" step="${step}" value="${v}" aria-label="Thickness"><span class="slval">${+(+v).toFixed(1)}${unit}</span></div>`;
 // Pen kinds drawn as real pens standing in a tray, tips in your ink colour (INK is swapped in when drawn)
@@ -3830,30 +3831,37 @@ const FLOW_SHAPES = SHAPES.filter(([k]) => k !== 'ellipse');
 const shapeTab = () => prefs.shapeTab || (BASIC_SHAPES.some(([k]) => k === prefs.shapeKind) ? 'basic' : 'flow');
 // The options panel: the tool's name, its 4 most recent colours and its size, always; the rest behind ˅.
 const textTarget = () => { const it = editing && byId.get(editing.id); return it && ['text', 'shape', 'table', 'line'].includes(it.type) ? it : null; };
-function recentColors(g, cur) {
-  const out = [...new Set(((prefs.recent || {})[g] || []).concat(pal(g)))].slice(0, 4);
-  if (cur && cur !== 'none' && !out.includes(cur)) out[Math.min(3, out.length)] = cur;
-  return out;
-}
 function noteColor(key, v) { // remember the colours you use, newest first, per kind of colour
   const g = PAL_OF[key]; if (!g || !v || v === 'none') return;
   const r = (prefs.recent || {})[g] || [];
   prefs.recent = { ...prefs.recent, [g]: [v, ...r.filter(c => c !== v)].slice(0, 8) };
 }
 const wheel = (attr, key, cur) => `<button class="sw spectrum picker" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`;
-const quickColors = (attr, key, cur) => `<span class="grp">${recentColors(PAL_OF[key], cur).map(v => swatch(attr, key, v, cur)).join('')}${wheel(attr, key, cur)}</span>`;
+const QUICK_N = 5; // the first favourites, always in the same places; hold one to change it
+const quickColors = (attr, key, cur) => {
+  const list = pal(PAL_OF[key]).slice(0, QUICK_N);
+  return `<span class="grp">${list.map((v, i) => swatch(attr, key, v, cur, i)).join('')}${cur && cur !== 'none' && !list.includes(cur) ? swatch(attr, key, cur, cur) : ''}${wheel(attr, key, cur)}</span>`;
+};
 const sizes = (key, list, d) => `<span class="grp">${list.map(v => sizeBtn(key, v, prefs[key], d(v))).join('')}</span>`;
 const fontSel = (attr, cur) => `<select class="select fontsel" ${attr} aria-label="Font">${FONT_NAMES.map(([k, n]) => `<option value="${k}"${k === (cur || 'sans') ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
 const fsChips = (act, v) => `<span class="grp">${chip('A−', `data-act="${act}-" aria-label="Smaller text"`)}<span class="chip num">${Math.round(v)}</span>${chip('A+', `data-act="${act}+" aria-label="Bigger text"`)}</span>`;
+const penKindChips = pt => [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(PEN_ICONS[k].replaceAll('INK', esc(prefs.penColor || '#1f2328')), `data-set="penType" data-v="${k}" aria-label="${n}" title="${k === 'fade' ? 'Fading — disappearing ink for presenting: fades away after a moment and is never saved' : n}"`, pt === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(pt)), ' ichip')).join('');
 function toolPanel() { // [name, always shown, behind ˅]
   switch (tool) {
-    case 'pen':
-      return ['Pen · ' + ({ fountain: 'Fountain', pencil: 'Pencil', rainbow: 'Rainbow', fade: 'Fading' }[prefs.penType] || 'Ballpoint'), quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
+    case 'pen': {
+      const pt = prefs.penType || 'ball';
+      if (pt === 'rainbow') return ribbon() ? null : ['Pen · Rainbow', '', section('Pen', penKindChips(pt))]; // no settings of its own (the floating bar keeps its pen chooser)
+      if (pt === 'fade') return ['Pen · Fading', quickColors('data-set', 'penColor', prefs.penColor),
+        section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
+        + (ribbon() ? '' : section('Pen', penKindChips(pt)))
+        + section('Fades after', '<span class="hint">Fades after</span>' + [1, 3].map(n => chip(n + ' s', `data-set="fadeTime" data-v="${n}" title="Ink fades away ${n} second${n > 1 ? 's' : ''} after you stop writing"`, fadeSecs() === n)).join(''))];
+      return ['Pen · ' + ({ fountain: 'Fountain', pencil: 'Pencil' }[pt] || 'Ballpoint'), quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
         section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
         + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
-        + (ribbon() ? '' : section('Pen', [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(PEN_ICONS[k].replaceAll('INK', esc(prefs.penColor || '#1f2328')), `data-set="penType" data-v="${k}" aria-label="${n}" title="${k === 'fade' ? 'Fading — disappearing ink for presenting: fades away after a moment and is never saved' : n}"`, (prefs.penType || 'ball') === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(prefs.penType)), ' ichip')).join('')))
+        + (ribbon() ? '' : section('Pen', penKindChips(pt)))
         + section('Style', dashChips('data-set="penDash"', prefs.penDash || '')
-          + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow) + chip('Scribble to erase', `data-set="scribble" data-v="${prefs.scribble === '0' ? '1' : '0'}" title="Scratch back and forth over ink to delete it"`, prefs.scribble !== '0'))];
+          + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow))];
+    }
     case 'highlighter':
       return ['Highlighter', quickColors('data-set', 'hlColor', prefs.hlColor) + sizes('hlSize', HL_SIZES, v => v * 0.7),
         section('All colours', colorRow('data-set', 'hlColor', prefs.hlColor)) + section('Thickness', slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize))];
@@ -3913,9 +3921,11 @@ function updateSubbar() {
 function renderRibColors() { // the top bar's own colours and sizes for the pen and highlighter
   const el = $('#ribColors'); if (!el) return;
   const pen = tool === 'pen', hl = tool === 'highlighter';
-  el.innerHTML = pen ? quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2))
+  const pt = prefs.penType || 'ball', show = (pen && pt !== 'rainbow') || hl; // the rainbow pen has no settings
+  el.innerHTML = pen && pt === 'fade' ? quickColors('data-set', 'penColor', prefs.penColor)
+    : pen ? quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2))
     : hl ? quickColors('data-set', 'hlColor', prefs.hlColor) + sizes('hlSize', HL_SIZES, v => v * 0.7) : '';
-  el.hidden = !(pen || hl); document.body.classList.toggle('rb-ink', pen || hl);
+  el.hidden = !show; document.body.classList.toggle('rb-ink', show);
 }
 // The options panel sits beside the tool it belongs to, with a small pointer at that tool.
 function placeSubbar() {
@@ -4056,7 +4066,7 @@ function openColorPicker(btn, target) {
   drawSV(); syncPicker();
   // place it next to the colour row (above it on phones)
   const r = btn.getBoundingClientRect(), pr = pop.getBoundingClientRect();
-  const sb = $('#subbar').getBoundingClientRect();
+  const sb = $('#subbar').hidden ? r : $('#subbar').getBoundingClientRect(); // long press in the top bar: beside the colour itself
   let x = sb.right + 10, y = r.top - 40;
   if (x + pr.width > W - 8) x = sb.left - pr.width - 10;
   if (x < 8 || W < 720) { // phones: centred, above the options panel, or below it if there's no room
@@ -4101,7 +4111,11 @@ $('#cpDone').addEventListener('click', () => {
   $('#colorPop').hidden = true;
   const v = pickedHex(), t = pickTarget; if (!t) return;
   pickTarget = null;
-  if (t.kind === 'pal') { const l = pal(t.g).slice(); if (t.idx >= 0) l[t.idx] = v; else if (!l.includes(v)) l.push(v); setPal(t.g, l); return updateSubbar(); }
+  if (t.kind === 'pal') {
+    const l = pal(t.g).slice(), was = l[t.idx]; if (t.idx >= 0) l[t.idx] = v; else if (!l.includes(v)) l.push(v); setPal(t.g, l);
+    if (t.key && t.attr === 'set' && prefs[t.key] === was) { prefs[t.key] = v; savePrefs(); } // changed the colour you're using: use the new one
+    updateDots(); return updateSubbar();
+  }
   pickTarget = t;
   prefs.customColors = [v].concat((prefs.customColors || []).filter(c => c !== v)).slice(0, 8);
   noteColor(t.key, v);
@@ -4119,6 +4133,23 @@ $('#cpFav').addEventListener('click', () => {
   if (!pal(g).includes(v)) setPal(g, pal(g).concat(v));
   $('#cpDone').click(); toast('Added to your favourite colours');
 });
+
+// Hold a favourite colour (top bar or options panel) to change it; a tap still just picks it.
+let lpTimer = 0, lpFired = false;
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.sw[data-slot]'); clearTimeout(lpTimer); lpFired = false; if (!b) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  const stop = () => { clearTimeout(lpTimer); removeEventListener('pointerup', stop, true); removeEventListener('pointercancel', stop, true); removeEventListener('pointermove', mv, true); };
+  const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) stop(); };
+  addEventListener('pointerup', stop, true); addEventListener('pointercancel', stop, true); addEventListener('pointermove', mv, true);
+  lpTimer = setTimeout(() => {
+    stop(); lpFired = true; if (navigator.vibrate) navigator.vibrate(15);
+    b.dataset.cur = b.dataset.v;
+    openColorPicker(b, { kind: 'pal', g: b.dataset.pal, idx: +b.dataset.slot, key: b.dataset.set || b.dataset.prop, attr: b.dataset.set ? 'set' : 'prop' });
+  }, 480);
+}, true);
+document.addEventListener('click', e => { if (lpFired && e.target.closest('.sw')) { lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true); // the tap that ends a long press doesn't pick
+document.addEventListener('contextmenu', e => { if (e.target.closest('.sw')) e.preventDefault(); });
 
 $('#subbar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -4967,6 +4998,7 @@ function fmtSecs(s) { return s >= 60 ? (s / 60) + ' min' : s + ' s'; }
 function syncMenu() {
   $('#snapGrid').checked = !!prefs.snap;
   $('#shapeSnapChk').checked = prefs.shapeSnap !== false;
+  $('#scribbleChk').checked = prefs.scribble !== '0';
   const paged = !!(board && board.page.size !== 'infinite');
   if (board) $('#patSel').innerHTML = (paged ? Object.keys(PATTERN_NAMES) : FREE_PATTERNS).map(k => `<option value="${k}"${k === board.bg ? ' selected' : ''}>${PATTERN_NAMES[k]}</option>`).join('');
   $('#ppRow').hidden = !paged; $('#ppChk').checked = !!prefs.pagePanel;
@@ -5018,6 +5050,7 @@ $('#orientSeg').addEventListener('click', e => {
 function toggleTheme() { prefs.theme = uiDark ? 'light' : (prefs.darkKind || 'dark'); savePrefs(); applyTheme(); syncMenu(); } // remembers Dark or OLED
 $('#snapGrid').addEventListener('change', e => { prefs.snap = e.target.checked; savePrefs(); });
 $('#shapeSnapChk').addEventListener('change', e => { prefs.shapeSnap = e.target.checked; savePrefs(); });
+$('#scribbleChk').addEventListener('change', e => { prefs.scribble = e.target.checked ? '1' : '0'; savePrefs(); });
 $('#patSel').addEventListener('change', e => { if (!board) return; board.bg = e.target.value; syncMenu(); markDirty(); requestRender(); });
 $('#ppChk').addEventListener('change', e => { prefs.pagePanel = e.target.checked; savePrefs(); renderPagePanel(); });
 $('#btnShare').addEventListener('click', e => { e.stopPropagation(); closePopups(); popMenu($('#btnShare'), [['Export picture (PNG)', exportPNG], ['Export PDF…', exportPDFDialog]]); });
@@ -5182,7 +5215,7 @@ function showHelp() {
     ['Zoom writing box (Z)', 'Write big in the panel at the bottom; it lands small in the dashed box on the page. Writing into the shaded right end moves the box along; ↵ starts a new line. Drag the box by its tab.'],
     ['Notes & folders', 'The grid button (top left, or B) opens all your notes. Make folders there, open a folder to add notes into it, and use a note’s ⋯ menu to rename, move or delete it.'],
     ['Fountain pen', 'Pen → Fountain: lines get thick and thin with the stroke direction (and pressure), like a real nib.'],
-    ['Any colour', 'The rainbow swatch opens a full colour picker; colours you pick are kept in the row.'],
+    ['Any colour', 'The rainbow swatch opens a full colour picker. Your favourite colours stay in the same places — hold one to change it.'],
     ['Locked pictures & PDF pages', 'Press and hold for 3 seconds (with the select or lasso tool, or a finger) to unlock one.'],
     ['Pictures', 'Select a picture to rotate or crop it.'],
     ['Rotate anything', 'Drag the round handle above any selection to turn it; it clicks into place at 0°, 90°, 180° and 270° (hold Shift for 15° steps).'],
