@@ -11,7 +11,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Serves the screenshot the page copied (cache/shots/*.png) to the app you paste it into.
+ * Serves the screenshot the page copied (a PNG in the cache "shots" folder) to the app you paste it into.
  * Not exported: the clipboard grants the pasting app read access to just that one picture.
  */
 class ShotProvider : ContentProvider() {
