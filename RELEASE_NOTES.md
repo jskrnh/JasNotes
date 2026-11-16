@@ -3,6 +3,18 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.25.0 — 16 November 2026
+
+### New
+- **JasNotes files (.jasnotes.json).** Export notes into one file you can import back later, here or anywhere: another browser, another account, or after a reset. The file holds everything: strokes, shapes, text, tables, layers, page settings, folders, and pictures and PDF pages (embedded, so nothing is left behind).
+  - **Export one note:** ⋯ → Export → **JasNotes file**, the share button → **Export JasNotes file**, or a note's ⋯ in Files.
+  - **Export every note:** Settings → General → JasNotes file → **Export all**.
+  - **Import:** Files → New → **Import JasNotes file…**, Settings → **Import…**, or drop the file onto a note.
+  - Importing always **adds** notes and never overwrites one. Folders are recreated. A single imported note opens straight away.
+
+### Fixed
+- Moving notes made in the browser into your account after signing in gave every moved note the layers of whichever note was open. Each note now keeps its own layers.
+
 ## v1.24.0 — 15 November 2026
 
 ### Changed

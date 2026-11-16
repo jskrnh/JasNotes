@@ -68,6 +68,7 @@
   <div class="msec">Export</div>
   <button data-act="export"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Picture (PNG)</button>
   <button data-act="exportpdf"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h2a1.5 1.5 0 0 0 0-3H9v5"/></svg>PDF…</button>
+  <button data-act="exportjn"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M10 11c-1.2 0-1.5.6-1.5 1.5v.5c0 .6-.4 1-1 1 .6 0 1 .4 1 1v.5c0 .9.3 1.5 1.5 1.5M14 11c1.2 0 1.5.6 1.5 1.5v.5c0 .6.4 1 1 1-.6 0-1 .4-1 1v.5c0 .9-.3 1.5-1.5 1.5"/></svg>JasNotes file</button>
   <div class="msep"></div>
   <button data-act="settings" class="mset"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings…</button>
 </div>
@@ -192,6 +193,8 @@
           <div class="st-row"><div class="st-txt"><b>Toolbar</b><span>Top bar with tabs, or the floating toolbar you can move to any edge.</span></div>
             <div class="seg" id="uiSeg"><button data-ui="ribbon">Top bar</button><button data-ui="float">Floating</button></div></div>
           <div class="st-row"><div class="st-txt"><b>Export all notes</b><span>Every note in one PDF, folder by folder.</span></div><button class="btn small" id="btnExportAll">Export PDF</button></div>
+          <div class="st-row"><div class="st-txt"><b>JasNotes file</b><span>Every note in one .jasnotes.json file, pictures and folders included. Import it to add those notes back, here or anywhere.</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn small" id="btnExportJn">Export all</button><button class="btn small" id="btnImportJn">Import…</button></div></div>
           <div class="st-row"><div class="st-txt"><b>When JasNotes opens</b><span>What you see first.</span></div>
             <div class="seg" id="startupSeg"><button data-s="files">Files</button><button data-s="new">New note</button><button data-s="last">Last note</button></div></div>
         </div>
@@ -256,6 +259,7 @@
 <div id="toast" class="toast" hidden></div>
 <input type="file" id="fileInput" accept="image/*,application/pdf,.pdf" multiple hidden>
 <input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden>
+<input type="file" id="jnInput" accept=".json,application/json" hidden>
 <div id="colorPop" class="panel pop color-pop" hidden>
   <div id="cpSVWrap" class="cp-sv"><canvas id="cpSV" width="220" height="150"></canvas><i id="cpSVDot"></i></div>
   <div id="cpHue" class="cp-hue"><i id="cpHueDot"></i></div>

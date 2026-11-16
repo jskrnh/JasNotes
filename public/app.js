@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.24.0'; // shown in Settings → About
+const APP_VERSION = '1.25.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -3121,6 +3121,7 @@ const uploadBlob = blob => store.image(blob);
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 async function insertFiles(files, at) {
   const list = [...files];
+  for (const f of list.filter(isNotesFile)) await importNotesFile(f); // a dropped JasNotes file adds its notes
   for (const f of list.filter(isPdf)) await importPDF(f);
   const imgs = list.filter(f => !isPdf(f));
   if (imgs.length) await insertImages(imgs, at);
@@ -4587,7 +4588,7 @@ $('.fl-nav').addEventListener('click', e => {
 $('.vseg').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (!b) return; prefs.fileView = b.dataset.view; savePrefs(); renderBoardList(); });
 $('#btnNew').addEventListener('click', e => {
   e.stopPropagation();
-  popMenu($('#btnNew'), [['New note', () => $('#btnNewBoard').click()], ['New folder', () => $('#btnNewFolder').click()], ['-'], ['Import PDF as a new note…', () => { pdfNewNote = true; $('#pdfInput').click(); }]]);
+  popMenu($('#btnNew'), [['New note', () => $('#btnNewBoard').click()], ['New folder', () => $('#btnNewFolder').click()], ['-'], ['Import PDF as a new note…', () => { pdfNewNote = true; $('#pdfInput').click(); }], ['Import JasNotes file…', () => $('#jnInput').click()]]);
 });
 $('#btnSettingsSm').addEventListener('click', () => openSettings());
 $('#fileSort').addEventListener('change', e => { prefs.fileSort = e.target.value; savePrefs(); renderBoardList(); });
@@ -4724,6 +4725,100 @@ async function exportAllPDF() {
   download(buildPdf(pages), '.pdf', 'JasNotes – all notes');
 }
 $('#btnExportAll').addEventListener('click', exportAllPDF);
+
+// ---------- JasNotes files (.jasnotes.json): export notes and import them back ----------
+// One JSON file holds whole notes: every stroke, shape, text, table, layer, page setting and folder,
+// with pictures (and PDF pages) embedded, so the file opens anywhere: another browser, another
+// account, or this one after a reset. Importing always adds new notes and never overwrites one.
+const JN_FILE = 'jasnotes', JN_FILE_V = 1, JN_EXT = '.jasnotes.json';
+function dataURLToBlob(u) { // decoded by hand: the server's Content-Security-Policy blocks fetch() on data: URLs
+  const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(String(u)); if (!m) throw new Error('bad picture data');
+  if (!m[2]) return new Blob([decodeURIComponent(m[3])], { type: m[1] || 'application/octet-stream' });
+  const bin = atob(m[3]), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: m[1] || 'application/octet-stream' });
+}
+const blobToDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+async function imageBlob(src) {
+  src = String(src || '');
+  if (src.startsWith('local:')) return idb.get('images', src.slice(6));
+  if (src.startsWith('data:')) return dataURLToBlob(src);
+  if (src.startsWith('/') || src.startsWith(location.origin)) {
+    const r = await fetch(src, { credentials: 'same-origin' }); if (!r.ok) throw new Error('picture ' + r.status); return r.blob();
+  }
+  return null; // a picture from another website stays a link
+}
+async function exportNotesFile(ids, base) {
+  ids = ids.filter(Boolean); if (!ids.length) return toast('No notes to export');
+  commitEdit(); if (board && dirty) await save();
+  const many = ids.length > 1, notes = [], images = {}, seen = new Map(); let missing = 0;
+  try {
+    for (let n = 0; n < ids.length; n++) {
+      if (many) toast(`Packing notes… ${n + 1} of ${ids.length}`, 60000);
+      const b = await store.get(ids[n]), entry = boardsList.find(e => e.id === ids[n]) || {};
+      const its = JSON.parse(JSON.stringify(b.items || []));
+      for (const it of its) {
+        if (it.type !== 'image' || !it.src) continue;
+        if (!seen.has(it.src)) {
+          let key = null;
+          try { const blob = await imageBlob(it.src); if (blob) { key = 'i' + seen.size; images[key] = await blobToDataURL(blob); } } catch { missing++; }
+          seen.set(it.src, key);
+        }
+        if (seen.get(it.src)) it.src = 'jnimg:' + seen.get(it.src);
+      }
+      notes.push({ name: b.name, bg: b.bg, paper: b.paper, page: b.page, folder: b.folder || entry.folder || '', pinned: entry.pinned ? 1 : 0, created: b.created || entry.created || b.updatedAt, updatedAt: b.updatedAt, items: its, ...(b.layers ? { layers: b.layers } : {}) });
+    }
+  } catch (err) { hideToast(); return toast('Export stopped: ' + (err && err.message || err), 4000); }
+  const folders = [...new Set(notes.map(n => n.folder).filter(Boolean))];
+  const file = { format: JN_FILE, version: JN_FILE_V, app: APP_VERSION, exportedAt: new Date().toISOString(), notes, folders, images };
+  hideToast();
+  download(new Blob([JSON.stringify(file)], { type: 'application/json' }), JN_EXT, base);
+  toast(`Exported ${plural(notes.length, 'note')}${missing ? ` — ${plural(missing, 'picture')} couldn’t be read and ${missing > 1 ? 'were' : 'was'} left out` : ''}`, missing ? 4500 : 2500);
+}
+const exportAllNotesFile = () => exportNotesFile(boardsList.map(e => e.id), 'JasNotes backup ' + new Date().toISOString().slice(0, 10));
+const isNotesFile = f => f && (/\.json$/i.test(f.name || '') || f.type === 'application/json');
+async function importNotesFile(file) {
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { return toast('That isn’t a JasNotes file (it couldn’t be read)', 3500); }
+  if (data && Array.isArray(data.items) && !data.notes) data = { format: JN_FILE, notes: [data], images: {} }; // a single raw note
+  if (!data || data.format !== JN_FILE || !Array.isArray(data.notes)) return toast('That isn’t a JasNotes file', 3000);
+  if (!data.notes.length) return toast('That file has no notes in it', 3000);
+  if ((data.version || 1) > JN_FILE_V) toast('That file is from a newer JasNotes — importing what this version understands', 3000);
+  const imgs = data.images || {}, uploaded = new Map(), made = [];
+  let failed = 0, lastErr = '';
+  for (let n = 0; n < data.notes.length; n++) {
+    const src = data.notes[n] || {};
+    toast(`Importing… ${n + 1} of ${data.notes.length}`, 60000);
+    try {
+      const its = normalize(Array.isArray(src.items) ? JSON.parse(JSON.stringify(src.items)) : []);
+      for (const it of its) {
+        const m = it.type === 'image' && /^jnimg:(.+)$/.exec(String(it.src || '')); if (!m) continue;
+        if (!uploaded.has(m[1])) uploaded.set(m[1], imgs[m[1]] ? Promise.resolve().then(() => store.image(dataURLToBlob(imgs[m[1]]))) : Promise.resolve(null));
+        it.src = await uploaded.get(m[1]) || it.src;
+      }
+      const page = src.page && typeof src.page === 'object' ? src.page : { size: 'infinite' };
+      const meta = { name: String(src.name || 'Imported note').slice(0, 120), bg: src.bg || 'dots', paper: src.paper || 'auto', page, folder: String(src.folder || '') };
+      const nb = await store.create(meta);
+      await store.put(nb.id, { name: meta.name, bg: meta.bg, paper: meta.paper, page, items: its, layers: Array.isArray(src.layers) ? src.layers : undefined, baseVersion: nb.version });
+      if (src.pinned) await store.setPinned(nb.id, true).catch(() => {});
+      made.push(nb.id);
+    } catch (err) { failed++; lastErr = err && err.message || String(err); console.warn('import failed', err); }
+  }
+  try { // folders the notes were in (and empty ones in the file) come along
+    const want = [...new Set((data.folders || []).concat(data.notes.map(x => x && x.folder)).filter(f => typeof f === 'string' && f))];
+    const have = await store.folders().catch(() => []);
+    if (want.some(f => !have.includes(f))) await store.saveFolders([...new Set(have.concat(want))]);
+  } catch {}
+  hideToast();
+  await loadBoards().catch(() => {});
+  if (!made.length) return toast('Nothing was imported' + (lastErr ? ': ' + lastErr : ''), 5000);
+  toast(`Imported ${plural(made.length, 'note')}${failed ? ` — ${failed} couldn’t be added${lastErr ? ' (' + lastErr + ')' : ''}` : ''}`, failed ? 5000 : 2500);
+  if (made.length === 1) { await openBoard(made[0]); closeDrawer(); }
+}
+$('#jnInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; importNotesFile(f); });
+$('#btnExportJn').addEventListener('click', exportAllNotesFile);
+$('#btnImportJn').addEventListener('click', () => $('#jnInput').click());
+
 async function moveToFolder(entry) {
   const folders = folderNames();
   const pick = await openDialog(`<h2>Move “${esc(entry.name)}”</h2>
@@ -4765,7 +4860,7 @@ $('#boardList').addEventListener('click', async e => {
   const li = e.target.closest('li[data-id]'); if (!li || dragJustEnded) return;
   const entry = boardsList.find(b => b.id === li.dataset.id); if (!entry) return;
   const more = e.target.closest('[data-more]');
-  if (more) return popMenu(more, [['Open', () => openFromFiles(entry.id)], [entry.pinned ? 'Unpin' : 'Pin to top', () => togglePin(entry)], ['Rename', () => renameNote(entry)], ['Move to folder…', () => moveToFolder(entry)], ['-'], ['Delete', () => deleteNote(entry)]]);
+  if (more) return popMenu(more, [['Open', () => openFromFiles(entry.id)], [entry.pinned ? 'Unpin' : 'Pin to top', () => togglePin(entry)], ['Rename', () => renameNote(entry)], ['Move to folder…', () => moveToFolder(entry)], ['Export JasNotes file', () => exportNotesFile([entry.id], entry.name)], ['-'], ['Delete', () => deleteNote(entry)]]);
   if (e.target.closest('.bopen')) openFromFiles(entry.id);
 });
 async function openFromFiles(id) { await openBoard(id); closeDrawer(); }
@@ -5053,7 +5148,7 @@ $('#shapeSnapChk').addEventListener('change', e => { prefs.shapeSnap = e.target.
 $('#scribbleChk').addEventListener('change', e => { prefs.scribble = e.target.checked ? '1' : '0'; savePrefs(); });
 $('#patSel').addEventListener('change', e => { if (!board) return; board.bg = e.target.value; syncMenu(); markDirty(); requestRender(); });
 $('#ppChk').addEventListener('change', e => { prefs.pagePanel = e.target.checked; savePrefs(); renderPagePanel(); });
-$('#btnShare').addEventListener('click', e => { e.stopPropagation(); closePopups(); popMenu($('#btnShare'), [['Export picture (PNG)', exportPNG], ['Export PDF…', exportPDFDialog]]); });
+$('#btnShare').addEventListener('click', e => { e.stopPropagation(); closePopups(); popMenu($('#btnShare'), [['Export picture (PNG)', exportPNG], ['Export PDF…', exportPDFDialog], ['Export JasNotes file', () => board && exportNotesFile([board.id])]]); });
 $('#btnAddPage').addEventListener('click', () => { addPage(); });
 $('#moreMenu').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
@@ -5061,6 +5156,7 @@ $('#moreMenu').addEventListener('click', e => {
   if (a.dataset.act === 'fit') fitAll();
   if (a.dataset.act === 'export') exportPNG();
   if (a.dataset.act === 'exportpdf') exportPDFDialog();
+  if (a.dataset.act === 'exportjn' && board) exportNotesFile([board.id]);
   if (a.dataset.act === 'pages') openPages();
   if (a.dataset.act === 'fitpage') fitContentToPages();
   if (a.dataset.act === 'zoom100') zoomTo(1);
@@ -5215,6 +5311,7 @@ function showHelp() {
     ['Zoom writing box (Z)', 'Write big in the panel at the bottom; it lands small in the dashed box on the page. Writing into the shaded right end moves the box along; ↵ starts a new line. Drag the box by its tab.'],
     ['Notes & folders', 'The grid button (top left, or B) opens all your notes. Make folders there, open a folder to add notes into it, and use a note’s ⋯ menu to rename, move or delete it.'],
     ['Fountain pen', 'Pen → Fountain: lines get thick and thin with the stroke direction (and pressure), like a real nib.'],
+    ['Back up & move notes', 'Export a JasNotes file (.jasnotes.json) from the note’s ⋯ menu, a note’s ⋯ in Files, or Settings for every note. Import it from Files → New, Settings, or drop it on a note: it adds the notes, pictures included.'],
     ['Any colour', 'The rainbow swatch opens a full colour picker. Your favourite colours stay in the same places — hold one to change it.'],
     ['Locked pictures & PDF pages', 'Press and hold for 3 seconds (with the select or lasso tool, or a finger) to unlock one.'],
     ['Pictures', 'Select a picture to rotate or crop it.'],
@@ -5256,7 +5353,7 @@ async function offerMove() {
       for (const k of keys) { const blob = await idb.get('images', k); if (blob) urls.set(k, await serverStore.image(blob)); }
       for (const it of its) if (it.type === 'image' && String(it.src).startsWith('local:')) it.src = urls.get(it.src.slice(6)) || it.src;
       const nb = await serverStore.create({ name: b.name, bg: b.bg, paper: b.paper, page: b.page, folder: b.folder || '' });
-      await serverStore.put(nb.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items: its, layers, baseVersion: nb.version });
+      await serverStore.put(nb.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items: its, layers: b.layers, baseVersion: nb.version });
       for (const k of keys) await idb.del('images', k);
       await browserStore.del(b.id);
       moved++;
