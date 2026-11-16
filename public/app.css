@@ -711,3 +711,13 @@ body.ribbon #toolbar .tool.rb-only { justify-content: center; align-items: cente
 .ic-pdf text { fill: #fff; stroke: none; font: 800 5.6px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .25px; }
 /* colours: no text-select or callout on a long press */
 .sw { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* v1.26: screenshot to clipboard */
+#snip { position: fixed; inset: 0; z-index: 60; cursor: crosshair; touch-action: none; background: rgba(0,0,0,.18); }
+#snipBox { position: fixed; border: 2px solid var(--accent, #3b5bdb); background: rgba(255,255,255,.08); box-shadow: 0 0 0 9999px rgba(0,0,0,.28); border-radius: 3px; pointer-events: none; }
+.snip-bar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; padding: 8px 10px; cursor: default; max-width: calc(100vw - 20px); }
+.snip-hint { font-weight: 600; margin-right: 4px; white-space: nowrap; }
+#snipFlash { position: fixed; inset: 0; z-index: 61; background: #fff; opacity: 0; pointer-events: none; }
+#snipFlash.go { animation: snipFlash .35s ease-out; }
+@keyframes snipFlash { 0% { opacity: .55; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #snipFlash.go { animation: none; } }

@@ -3,6 +3,8 @@ package xyz.jskrnh.jasnotes
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.Configuration
@@ -253,6 +255,16 @@ class MainActivity : Activity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+    /** Screenshot from the page → a PNG on the system clipboard (paste into any app). */
+    private fun copyImage(bytes: ByteArray): Boolean = try {
+        val dir = File(cacheDir, "shots").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // keep only the latest
+        val f = File(dir, "JasNotes-${System.currentTimeMillis()}.png").apply { writeBytes(bytes) }
+        val uri = Uri.parse("content://${ShotProvider.AUTHORITY}/${f.name}")
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newUri(contentResolver, "JasNotes screenshot", uri))
+        true
+    } catch (e: Exception) { false }
+
     inner class Bridge {
         @JavascriptInterface
         fun saveFile(name: String, mime: String, base64: String) {
@@ -272,6 +284,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun copyImage(base64: String): Boolean = this@MainActivity.copyImage(Base64.decode(base64, Base64.DEFAULT))
     }
 
     // ---------- lifecycle ----------

@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.25.0'; // shown in Settings → About
+const APP_VERSION = '1.26.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -3713,6 +3713,7 @@ $('#insertPop').addEventListener('click', e => {
   const b = e.target.closest('.mi'); if (!b) return;
   closePopups();
   if (b.dataset.ins === 'pdf') return $('#pdfInput').click();
+  if (b.dataset.ins === 'shot') { $('#insertPop').hidden = true; return startSnip(); }
   optsTucked = false; setTool(b.dataset.tool);
 });
 // ---------- top bar: pen tray, tabs, toolbar style ----------
@@ -4278,6 +4279,7 @@ $('#toolbar').addEventListener('click', e => {
   if (b.dataset.act === 'undo') return undo();
   if (b.dataset.act === 'redo') return redo();
   if (b.dataset.ins === 'pdf') return $('#pdfInput').click();
+  if (b.dataset.ins === 'shot') { $('#insertPop').hidden = true; return startSnip(); }
   if (!b.dataset.tool) return;
   if (b.dataset.tool === tool) { if (ribbon() && ['pen', 'highlighter', 'eraser'].includes(tool)) ribOpts = !ribOpts; else optsTucked = ribbon() ? !optsTucked : false; return updateSubbar(); } // tap the active tool to bring its options back
   optsTucked = false; setTool(b.dataset.tool);
@@ -4335,6 +4337,7 @@ document.addEventListener('keydown', e => {
   if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
   if (mod && k === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); return; }
   if (mod && k === '0') { e.preventDefault(); zoomTo(1); return; }
+  if (mod && e.shiftKey && k === 's') { e.preventDefault(); startSnip(); return; }
   if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(1.25); return; }
   if (mod && k === '-') { e.preventDefault(); zoomBy(0.8); return; }
   if (mod) return;
@@ -4725,6 +4728,84 @@ async function exportAllPDF() {
   download(buildPdf(pages), '.pdf', 'JasNotes – all notes');
 }
 $('#btnExportAll').addEventListener('click', exportAllPDF);
+
+// ---------- screenshot: drag a box, get a high-resolution PNG on the clipboard ----------
+// Renders the note again at 2× (or more) its on-screen sharpness rather than grabbing screen pixels,
+// so lines and text stay crisp. Tap instead of dragging for the whole screen; "Whole note" for everything.
+let snipOn = false;
+const SNIP_MAX_SIDE = 8192, SNIP_MAX_PX = 36e6; // safe canvas limits on phones
+function startSnip() {
+  if (!board) return;
+  commitEdit(); closePopups(); closeZoom && zoomOn && closeZoom();
+  snipOn = true; const el = $('#snip'); el.hidden = false; el.classList.remove('busy');
+  $('#snipBox').hidden = true; $('#snipWhite').classList.toggle('on', !!prefs.snipWhite);
+}
+function endSnip() { snipOn = false; $('#snip').hidden = true; }
+function shotScale(R) { // pixels per world unit: 2× what the screen shows, at least 3, within canvas limits
+  const k = Math.max(3, cam.z * Math.max(dpr, window.devicePixelRatio || 1) * 2);
+  return Math.max(0.25, Math.min(k, SNIP_MAX_SIDE / Math.max(R.w, R.h), Math.sqrt(SNIP_MAX_PX / (R.w * R.h))));
+}
+async function renderShot(R) {
+  const inR = items.filter(it => visible(it) && inter(bbox(it), R));
+  await waitForImages(inR);
+  const k = shotScale(R), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(R.w * k)); c.height = Math.max(1, Math.round(R.h * k));
+  const x = c.getContext('2d');
+  withView({ W: R.w, H: R.h, dpr: k, x: R.x, y: R.y, z: 1 }, () => prefs.snipWhite ? asExported(() => paintScene(x)) : paintScene(x));
+  return new Promise((res, rej) => c.toBlob(b => b ? res({ blob: b, w: c.width, h: c.height }) : rej(new Error('picture too large')), 'image/png'));
+}
+function copyShot(R) {
+  // Start the clipboard write right away (inside the tap), handing it the picture as it renders.
+  const job = renderShot(R), pngP = job.then(r => r.blob);
+  const done = r => toast(`Copied a ${r.w} × ${r.h} picture — paste it anywhere`, 2600);
+  const fallback = async why => { const r = await job; download(r.blob, ' screenshot.png'); toast(why + ' — saved it as a PNG instead', 3500); };
+  if (window.JasAndroid && JasAndroid.copyImage) { // JasNotes for Android puts the picture on the system clipboard itself
+    job.then(async r => { const ok = JasAndroid.copyImage(String(await blobToDataURL(r.blob)).split(',')[1]); ok ? done(r) : fallback('Couldn’t copy'); })
+      .catch(err => toast('Screenshot failed: ' + (err && err.message || err), 3500));
+    return;
+  }
+  if (!navigator.clipboard || !window.ClipboardItem) { fallback('This browser can’t copy pictures').catch(() => {}); return; }
+  toast('Copying…', 8000);
+  navigator.clipboard.write([new ClipboardItem({ 'image/png': pngP })])
+    .then(() => job.then(done), () => fallback('Couldn’t copy to the clipboard').catch(err => toast('Screenshot failed: ' + (err && err.message || err), 3500)));
+}
+function snipWorld(a, b) { // two client points → world rect
+  const r = cv.getBoundingClientRect();
+  const x1 = Math.min(a.x, b.x) - r.left, x2 = Math.max(a.x, b.x) - r.left, y1 = Math.min(a.y, b.y) - r.top, y2 = Math.max(a.y, b.y) - r.top;
+  return { x: cam.x + x1 / cam.z, y: cam.y + y1 / cam.z, w: (x2 - x1) / cam.z, h: (y2 - y1) / cam.z };
+}
+function screenWorld() { const r = cv.getBoundingClientRect(); return snipWorld({ x: r.left, y: r.top }, { x: r.right, y: r.bottom }); }
+function flashSnip() { const f = $('#snipFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+{
+  const el = $('#snip'), box = $('#snipBox'); let p0 = null, pid = null;
+  const place = (a, b) => { box.hidden = false; Object.assign(box.style, { left: Math.min(a.x, b.x) + 'px', top: Math.min(a.y, b.y) + 'px', width: Math.abs(a.x - b.x) + 'px', height: Math.abs(a.y - b.y) + 'px' }); };
+  el.addEventListener('pointerdown', e => {
+    if (e.target.closest('.snip-bar')) return;
+    e.preventDefault(); p0 = { x: e.clientX, y: e.clientY }; pid = e.pointerId; el.setPointerCapture(pid); box.hidden = true;
+  });
+  el.addEventListener('pointermove', e => { if (p0 && e.pointerId === pid) place(p0, { x: e.clientX, y: e.clientY }); });
+  el.addEventListener('pointerup', e => {
+    if (!p0 || e.pointerId !== pid) return;
+    const p1 = { x: e.clientX, y: e.clientY }, tap = Math.abs(p1.x - p0.x) < 8 && Math.abs(p1.y - p0.y) < 8;
+    const R = tap ? screenWorld() : snipWorld(p0, p1); p0 = null;
+    flashSnip(); endSnip(); copyShot(R);
+  });
+  el.addEventListener('pointercancel', () => { p0 = null; box.hidden = true; });
+  el.querySelector('.snip-bar').addEventListener('click', e => {
+    const b = e.target.closest('[data-snip]'); if (!b) return;
+    const a = b.dataset.snip;
+    if (a === 'x') return endSnip();
+    if (a === 'white') { prefs.snipWhite = prefs.snipWhite ? '' : '1'; savePrefs(); b.classList.toggle('on', !!prefs.snipWhite); return; }
+    if (a === 'screen') { flashSnip(); endSnip(); return copyShot(screenWorld()); }
+    if (a === 'note') {
+      const list = items.filter(visible); if (!list.length) return toast('Nothing on this note yet');
+      const B = unionBBox(list), pad = 40; flashSnip(); endSnip();
+      return copyShot({ x: B.x - pad, y: B.y - pad, w: B.w + pad * 2, h: B.h + pad * 2 });
+    }
+  });
+  document.addEventListener('keydown', e => { if (snipOn && e.key === 'Escape') { e.stopPropagation(); endSnip(); } }, true);
+}
+
 
 // ---------- JasNotes files (.jasnotes.json): export notes and import them back ----------
 // One JSON file holds whole notes: every stroke, shape, text, table, layer, page setting and folder,
@@ -5148,7 +5229,7 @@ $('#shapeSnapChk').addEventListener('change', e => { prefs.shapeSnap = e.target.
 $('#scribbleChk').addEventListener('change', e => { prefs.scribble = e.target.checked ? '1' : '0'; savePrefs(); });
 $('#patSel').addEventListener('change', e => { if (!board) return; board.bg = e.target.value; syncMenu(); markDirty(); requestRender(); });
 $('#ppChk').addEventListener('change', e => { prefs.pagePanel = e.target.checked; savePrefs(); renderPagePanel(); });
-$('#btnShare').addEventListener('click', e => { e.stopPropagation(); closePopups(); popMenu($('#btnShare'), [['Export picture (PNG)', exportPNG], ['Export PDF…', exportPDFDialog], ['Export JasNotes file', () => board && exportNotesFile([board.id])]]); });
+$('#btnShare').addEventListener('click', e => { e.stopPropagation(); closePopups(); popMenu($('#btnShare'), [['Screenshot to clipboard', startSnip], ['Export picture (PNG)', exportPNG], ['Export PDF…', exportPDFDialog], ['Export JasNotes file', () => board && exportNotesFile([board.id])]]); });
 $('#btnAddPage').addEventListener('click', () => { addPage(); });
 $('#moreMenu').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
@@ -5157,6 +5238,7 @@ $('#moreMenu').addEventListener('click', e => {
   if (a.dataset.act === 'export') exportPNG();
   if (a.dataset.act === 'exportpdf') exportPDFDialog();
   if (a.dataset.act === 'exportjn' && board) exportNotesFile([board.id]);
+  if (a.dataset.act === 'shot') startSnip();
   if (a.dataset.act === 'pages') openPages();
   if (a.dataset.act === 'fitpage') fitContentToPages();
   if (a.dataset.act === 'zoom100') zoomTo(1);
@@ -5311,6 +5393,7 @@ function showHelp() {
     ['Zoom writing box (Z)', 'Write big in the panel at the bottom; it lands small in the dashed box on the page. Writing into the shaded right end moves the box along; ↵ starts a new line. Drag the box by its tab.'],
     ['Notes & folders', 'The grid button (top left, or B) opens all your notes. Make folders there, open a folder to add notes into it, and use a note’s ⋯ menu to rename, move or delete it.'],
     ['Fountain pen', 'Pen → Fountain: lines get thick and thin with the stroke direction (and pressure), like a real nib.'],
+    ['Screenshots', 'The screenshot button (or Ctrl/⌘ Shift S) lets you drag a box over any part of a note, and copies it as a sharp, high-resolution PNG. Tap instead of dragging for the whole screen.'],
     ['Back up & move notes', 'Export a JasNotes file (.jasnotes.json) from the note’s ⋯ menu, a note’s ⋯ in Files, or Settings for every note. Import it from Files → New, Settings, or drop it on a note: it adds the notes, pictures included.'],
     ['Any colour', 'The rainbow swatch opens a full colour picker. Your favourite colours stay in the same places — hold one to change it.'],
     ['Locked pictures & PDF pages', 'Press and hold for 3 seconds (with the select or lasso tool, or a finger) to unlock one.'],
@@ -5325,7 +5408,7 @@ function showHelp() {
     ['Adding pictures', 'Insert, paste, or drag a picture onto the note. On page notes pictures and PDFs are scaled to fit the page.'],
     ['Text', 'Double-tap empty space (or use T) to start typing anywhere. Paste plain text to drop it on the note.'],
   ];
-  const keys = [['V', 'Select'], ['O', 'Lasso'], ['Z', 'Zoom writing box'], ['H / Space', 'Pan'], ['P', 'Pen'], ['M', 'Highlighter'], ['E', 'Eraser'], ['T', 'Text'], ['N', 'Sticky note'], ['R', 'Shapes'], ['L', 'Connector'], ['K', 'Laser pointer'], ['I', 'Picture'], ['B', 'Notes'], ['Shift D', 'Dark / light mode'], ['Ctrl/⌘ Z · Shift Z', 'Undo · Redo'], ['Ctrl/⌘ D', 'Duplicate'], ['Ctrl/⌘ 0', 'Zoom 100%'], ['Shift 1', 'Zoom to fit'], ['Delete', 'Delete selection'], ['Enter', 'Edit selected text']];
+  const keys = [['V', 'Select'], ['O', 'Lasso'], ['Z', 'Zoom writing box'], ['H / Space', 'Pan'], ['P', 'Pen'], ['M', 'Highlighter'], ['E', 'Eraser'], ['T', 'Text'], ['N', 'Sticky note'], ['R', 'Shapes'], ['L', 'Connector'], ['K', 'Laser pointer'], ['I', 'Picture'], ['B', 'Notes'], ['Shift D', 'Dark / light mode'], ['Ctrl/⌘ Z · Shift Z', 'Undo · Redo'], ['Ctrl/⌘ D', 'Duplicate'], ['Ctrl/⌘ 0', 'Zoom 100%'], ['Ctrl/⌘ Shift S', 'Screenshot to clipboard'], ['Shift 1', 'Zoom to fit'], ['Delete', 'Delete selection'], ['Enter', 'Edit selected text']];
   openDialog(`<h2>Tips</h2><table>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="muted">${r[1]}</td></tr>`).join('')}</table><h2>Keyboard</h2><table>${keys.map(k => `<tr><td><kbd>${k[0]}</kbd></td><td>${k[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn primary" data-ok>Got it</button></div>`,
     (card, close) => { card.querySelector('[data-ok]').onclick = () => close(true); });
 }

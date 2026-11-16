@@ -3,6 +3,17 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.26.0 — 16 November 2026
+
+### New
+- **Screenshot to clipboard.** Tap the new **screenshot button** in the top bar (next to Import PDF), or use ⋯ → Export → **Screenshot to clipboard**, the share button, the floating toolbar's Insert menu, or **Ctrl/⌘ Shift S**. Then:
+  - **Drag a box** over any part of the note to copy just that.
+  - **Tap** anywhere (or **Screen**) to copy everything on screen.
+  - **Whole note** copies everything in the note, even what's off screen.
+  - **White paper** copies on light paper like an export, instead of matching your dark theme (it's remembered).
+- **High quality:** the picture is drawn fresh at twice your screen's sharpness (a phone gets about 6 pixels for every screen point), so text and ink stay crisp when you zoom into the pasted picture. It's a real PNG, ready to paste into email, chat, docs or another note.
+- **JasNotes for Android** can now put the picture on the system clipboard too. Install the new app from the "android" release. On the older app, or a browser that can't copy pictures, the screenshot is saved as a PNG instead.
+
 ## v1.25.0 — 16 November 2026
 
 ### New

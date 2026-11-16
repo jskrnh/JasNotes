@@ -68,6 +68,7 @@
   <div class="msec">Export</div>
   <button data-act="export"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Picture (PNG)</button>
   <button data-act="exportpdf"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14h2a1.5 1.5 0 0 0 0-3H9v5"/></svg>PDF…</button>
+  <button data-act="shot"><svg viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg>Screenshot to clipboard</button>
   <button data-act="exportjn"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M10 11c-1.2 0-1.5.6-1.5 1.5v.5c0 .6-.4 1-1 1 .6 0 1 .4 1 1v.5c0 .9.3 1.5 1.5 1.5M14 11c1.2 0 1.5.6 1.5 1.5v.5c0 .6.4 1 1 1-.6 0-1 .4-1 1v.5c0 .9-.3 1.5-1.5 1.5"/></svg>JasNotes file</button>
   <div class="msep"></div>
   <button data-act="settings" class="mset"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings…</button>
@@ -98,6 +99,7 @@
   <button class="tool rb-only" data-tool="connector" title="Connector arrow (L)" aria-label="Connector arrow"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><path d="M6.5 17.5 19 5"/><path d="M12 5h7v7"/></svg></button>
   <button class="tool rb-only" data-tool="tape" title="Tape" aria-label="Tape"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-12 12 12)"/><path d="M7 9.5l1 5M16 7.6l1 5"/></svg></button>
   <button class="tool rb-only" data-tool="laser" title="Laser pointer (K)" aria-label="Laser pointer"><svg viewBox="0 0 24 24" class="ic-laser"><rect x="1.6" y="15.2" width="12.5" height="4.6" rx="2.3" transform="rotate(-45 7.85 17.5)"/><path d="M8.6 13.6l1.8 1.8"/><path d="M13.4 10.6l3-3" stroke-dasharray="1.6 2.1"/><circle cx="19" cy="5" r="2.1" class="beam"/><path d="M19 1.2v.9M22.8 5h-.9M21.7 2.3l-.6.6" class="rays"/></svg></button>
+  <button class="tool rb-only" data-ins="shot" title="Screenshot to clipboard (Ctrl/⌘ Shift S)" aria-label="Screenshot to clipboard"><svg viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="tool rb-only" data-ins="pdf" title="Import PDF" aria-label="Import PDF"><svg viewBox="0 0 24 24" class="ic-pdf"><defs><linearGradient id="pdfPage" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e7e9ee"/></linearGradient><linearGradient id="pdfBand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a4e"/><stop offset="1" stop-color="#c81e1e"/></linearGradient></defs><path class="pg" d="M6.2 2.5h8.6l4.7 4.7v13.1a1.2 1.2 0 0 1-1.2 1.2H6.2A1.2 1.2 0 0 1 5 20.3V3.7a1.2 1.2 0 0 1 1.2-1.2z"/><path class="fold" d="M14.8 2.5v3.5a1.2 1.2 0 0 0 1.2 1.2h3.5z"/><path class="ln" d="M8 6.2h4.2M8 8.6h7.4"/><rect class="band" x="2.6" y="11.6" width="15.4" height="7" rx="1.6"/><text x="10.3" y="16.95" text-anchor="middle">PDF</text></svg></button>
   <button class="tool cl-only" id="toolInsert" title="Insert: sticky note, connector, table, picture, PDF, tape, laser" aria-label="Insert" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button class="tool" id="toolMore" title="Show all tools" aria-expanded="false" hidden><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
@@ -110,6 +112,7 @@
   <button class="mi" data-tool="table" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>Table</button>
   <button class="mi" data-tool="image" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Picture<kbd>I</kbd></button>
   <button class="mi" data-ins="pdf" role="menuitem"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v4h4M9 13h2a1.5 1.5 0 0 0 0-3H9v6"/></svg>Import PDF…</button>
+  <button class="mi" data-ins="shot" role="menuitem"><svg viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg>Screenshot<kbd>⇧⌘S</kbd></button>
   <div class="msep"></div>
   <button class="mi" data-tool="tape" role="menuitem"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1" transform="rotate(-12 12 12)"/><path d="M7 9.5l1 5M16 7.6l1 5"/></svg>Tape</button>
   <button class="mi" data-tool="laser" role="menuitem"><svg viewBox="0 0 24 24" class="ic-laser"><rect x="1.6" y="15.2" width="12.5" height="4.6" rx="2.3" transform="rotate(-45 7.85 17.5)"/><path d="M8.6 13.6l1.8 1.8"/><path d="M13.4 10.6l3-3" stroke-dasharray="1.6 2.1"/><circle cx="19" cy="5" r="2.1" class="beam"/><path d="M19 1.2v.9M22.8 5h-.9M21.7 2.3l-.6.6" class="rays"/></svg>Laser pointer<kbd>K</kbd></button>
@@ -259,6 +262,10 @@
 <div id="toast" class="toast" hidden></div>
 <input type="file" id="fileInput" accept="image/*,application/pdf,.pdf" multiple hidden>
 <input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden>
+<div id="snip" hidden><div id="snipBox" hidden></div>
+  <div class="snip-bar panel" role="toolbar" aria-label="Screenshot"><span class="snip-hint">Drag over what to copy</span>
+    <button class="chip" data-snip="screen">Screen</button><button class="chip" data-snip="note">Whole note</button><button class="chip" id="snipWhite" data-snip="white" title="Light paper, like an export">White paper</button><button class="chip" data-snip="x" aria-label="Cancel">Cancel</button></div></div>
+<div id="snipFlash"></div>
 <input type="file" id="jnInput" accept=".json,application/json" hidden>
 <div id="colorPop" class="panel pop color-pop" hidden>
   <div id="cpSVWrap" class="cp-sv"><canvas id="cpSV" width="220" height="150"></canvas><i id="cpSVDot"></i></div>
