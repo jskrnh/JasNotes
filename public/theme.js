@@ -11,6 +11,6 @@
   try {
     var app = location.pathname === '/' || location.pathname === '/index.html';
     if (!app) localStorage.setItem('jn-seen', '1');
-    else if (!localStorage.getItem('jn-seen') && !localStorage.getItem('jn-prefs') && !location.hash) location.replace('/welcome.html');
+    else if (!localStorage.getItem('jn-seen') && !localStorage.getItem('jn-prefs') && !location.hash && !/[?&]s=/.test(location.search)) location.replace('/welcome.html'); // shared links open straight away
   } catch (e) {}
 })();

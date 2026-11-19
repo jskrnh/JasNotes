@@ -143,6 +143,15 @@ Browsers on Android often don't pass the S-Pen button to web pages at all (Firef
 - **Updates** install over the old version. The signing key is in `android/signing/`, which is fine in this private repo. Don't make the repo public with it there.
 - **Another address:** the app opens `https://note.jskrnh.xyz/`. Build with `-PsiteUrl=https://…/` to point it somewhere else.
 
+## Sharing a note
+Tap the **person +** button next to Export to make links for the open note:
+- **View only:** anyone with the link sees the note, live, without signing in.
+- **Can edit:** anyone with the link can draw and type in it with you, live, without signing in. They're asked for a name, so you can see who's there.
+
+Each link can expire after 1, 7 or 30 days. Turning a link off stops it straight away. Pictures that people with an edit link add count toward your storage limit.
+
+Live updates use server-sent events (`/api/boards/<id>/live` and `/api/s/<token>/live`). Cloudflare Tunnel passes them through as they are. If you put **Cloudflare Access** in front of the whole site, people you share with can't open links, because Access asks them to sign in first.
+
 ## Where the data lives
 ```
 /data/users.json                 accounts (bcrypt password hashes)
@@ -153,6 +162,7 @@ Browsers on Android often don't pass the S-Pen button to web pages at all (Firef
 /data/boards/<user>/.trash/      deleted notes (restore by moving back)
 /data/boards/<user>/folders.json  folder names (folders can be empty)
 /data/images/<user>/             pictures
+/data/shares.json                shared links (who owns them, which note, view/edit, expiry)
 ```
 Back up the dataset with a TrueNAS **periodic snapshot task** and you're covered.
 

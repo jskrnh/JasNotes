@@ -3,6 +3,26 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.29.0 — 19 November 2026
+
+### New
+- **Share a note with a link.** Tap the new **person +** button next to Export. You can turn on two links, separately:
+  - **View only:** people see the note, and changes appear as you make them. They can move around and zoom, but can't change anything.
+  - **Can edit:** people draw, type, move things and add pictures with you, live. No account or sign-in is needed. The first time, they're asked for a name.
+- **Edit together, live.** When a note is shared, changes from everyone show up within about a second, both ways. If two people change the same item, the last change wins.
+- **Undo only takes back your own changes.** Someone else's work stays when you press undo.
+- **See who's here.** Coloured initials in the title bar show who has the note open. Tap them for the list (owner, editing or viewing). Guests can change their name there.
+- **Links can expire:** never, 1 day, 7 days or 30 days. Changing the expiry keeps the same link.
+- **Turn a link off any time.** Anyone using it is sent to a "Can't open this note" page straight away. Turning it on again makes a brand-new link.
+- **Send…** button for the phone's share sheet, next to Copy.
+- If a phone drops the connection, it catches up with everything it missed when it reconnects.
+
+### Notes
+- Sharing needs your JasNotes server. The test site has no server, so the Share button there says so.
+- People using a link don't see your other notes, tabs, settings or export.
+- Pictures added by people with an edit link count toward your storage limit.
+- Deleting a note turns its links off.
+
 ## v1.28.0 — 18 November 2026
 
 ### New

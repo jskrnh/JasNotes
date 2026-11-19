@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.28.0'; // shown in Settings → About
+const APP_VERSION = '1.29.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -215,7 +215,25 @@ const serverStore = {
     return d.url;
   },
 };
+// opened from a shared link (no sign-in): the note comes from the link, pictures go to the owner's account
+const shareStore = {
+  local: false,
+  list: async () => [], create: async () => { throw new Error('Not available on a shared note'); },
+  async get() {
+    if (share.first) { const b = share.first; share.first = null; return b; }
+    const d = await api('/api/s/' + share.token); return d.board;
+  },
+  rename: async () => {}, setFolder: async () => {}, setPinned: async () => {}, search: async () => [],
+  folders: async () => [], saveFolders: async () => {}, saveThumb: async () => 0, del: async () => {},
+  async image(blob) {
+    const r = await fetch(`/api/s/${share.token}/images`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type }, body: blob });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'upload failed');
+    return d.url;
+  },
+};
 let store = browserStore, account = null;
+let share = null, readOnly = false; // share: { token, mode, owner, expires } when opened from a link
+const shareSrc = s => share && typeof s === 'string' && s.startsWith('/api/images/') ? `/api/s/${share.token}/images/${s.slice(12)}` : s;
 
 // ---------- state ----------
 let board = null;          // { id, name, bg, version }
@@ -766,7 +784,7 @@ function getImg(src) {
     if (src.startsWith('local:')) {
       const fail = () => { r.err = true; requestRender(); };
       idb.get('images', src.slice(6)).then(b => { if (b) r.img.src = URL.createObjectURL(b); else fail(); }, fail);
-    } else r.img.src = src;
+    } else r.img.src = shareSrc(src);
   }
   return r;
 }
@@ -1557,9 +1575,10 @@ function pastePoint() { return hoverPos && Date.now() - hoverTime < 60000 && hov
 
 // ---------- undo ----------
 const undoStack = [], redoStack = [];
-const snapshot = () => JSON.stringify({ items, page: board ? board.page : null });
+const snapshot = () => JSON.stringify({ items, page: board ? board.page : null, rs: rseq });
 function applySnapshot(str) {
   const o = JSON.parse(str);
+  if (!Array.isArray(o) && o.rs != null && o.rs < rseq) replayRemote(o); // keep what others changed since
   items = Array.isArray(o) ? o : o.items; // (older entries were a bare item list)
   if (!Array.isArray(o) && o.page && board) { board.page = o.page; syncMenu(); }
 }
@@ -2697,6 +2716,7 @@ cv.addEventListener('pointerdown', e => {
   if (zoomOn) { const t = zoomTab(); if (e.clientX >= t.x - 6 && e.clientX <= t.x + t.w + 6 && e.clientY >= t.y - 6 && e.clientY <= t.y + t.h + 6) { gesture = zoomDragGesture(e); return; } }
   const wp = evWorld(e);
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
+  if (readOnly) { gesture = panGesture(e); return; } // view-only link: look around, nothing else
   if (e.pointerType === 'touch') { lastTouchTime = Date.now(); startLongPress(e, wp); }
   if (penButtonErases(e) || penArmed(e)) { gesture = eraseGesture(e); return; }
   if (e.button === 2) return;
@@ -2965,7 +2985,7 @@ function enterSelect() {
   else autoSelect();
 }
 function canvasMenu(x, y, wp) {
-  if (!board) return;
+  if (!board || readOnly) return false;
   closePopups();
   const it = hitItem(wp, 'touch'), f = selection.size > 1 && getFrame();
   const onSel = (it && selection.has(it.id)) || !!(f && inFrame(f, wp));
@@ -3238,6 +3258,7 @@ async function prepImage(file) {
 const uploadBlob = blob => store.image(blob);
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 async function insertFiles(files, at) {
+  if (readOnly) return;
   const list = [...files];
   for (const f of list.filter(isNotesFile)) await importNotesFile(f); // a dropped JasNotes file adds its notes
   for (const f of list.filter(isPdf)) await importPDF(f);
@@ -3487,7 +3508,7 @@ const typing = () => { // only fields you type into (a focused checkbox or slide
 document.addEventListener('copy', e => { if (typing()) { clipFresh = false; return; } const c = copyData(); if (!c) return; e.preventDefault(); e.clipboardData.setData('text/plain', c.human); rememberClip(c); toast('Copied', 900); });
 document.addEventListener('cut', e => { if (typing()) return; const c = copyData(); if (!c) return; e.preventDefault(); e.clipboardData.setData('text/plain', c.human); rememberClip(c); deleteSelection(); });
 document.addEventListener('paste', e => {
-  if (typing()) return;
+  if (typing() || readOnly) return;
   const dt = e.clipboardData; if (!dt) return;
   e.preventDefault();
   const files = [...dt.files].filter(f => f.type.startsWith('image/') || isPdf(f));
@@ -3873,6 +3894,7 @@ function renderTabs() {
   const cur = $('#tabs .tab.on'); if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function addTab(id) {
+  if (share) return; // a shared note never joins your own tabs
   if (!Array.isArray(prefs.tabs)) prefs.tabs = [];
   if (!prefs.tabs.includes(id)) { prefs.tabs.push(id); while (prefs.tabs.length > 24) prefs.tabs.shift(); savePrefs(); }
   renderTabs();
@@ -4441,6 +4463,7 @@ function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = t
 // ---------- keyboard ----------
 document.addEventListener('keydown', e => {
   if (!$('#dialog').hidden) { if (e.key === 'Escape') closeDialog(null); return; }
+  if (readOnly && !((e.ctrlKey || e.metaKey) && ['=', '+', '-', '0'].includes(e.key))) return; // view-only: zoom keys only
   if (!$('#settings').hidden) { if (e.key === 'Escape') closeSettings(); return; }
   if (!$('#pages').hidden) { // the page sorter keeps the keyboard to itself
     if (e.key === 'Escape') $('#popMenu') ? closePopMenu() : closePages();
@@ -4518,10 +4541,10 @@ function setSave(text, err) { // a cloud: tick when saved, dots while saving, "!
   const s = $('#saveState'); s.querySelector('.save-txt').textContent = text; s.title = text;
   s.dataset.state = err ? 'bad' : /Saved/.test(text) ? 'ok' : 'busy'; s.classList.toggle('err', !!err);
 }
-function scheduleSave(ms = 900) { clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); }
-function markDirty() { if (!board) return; panBuf = null; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
+function scheduleSave(ms) { if (ms == null) ms = collab ? 150 : 900; clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); } // live notes send changes almost at once
+function markDirty() { if (!board || readOnly) return; panBuf = null; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
 const localKey = id => 'jn-unsaved-' + id;
-function writeLocal(b) { try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
+function writeLocal(b) { if (collab) return; try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
 function clearLocal(id) { try { localStorage.removeItem(localKey(id)); } catch {} }
 function readLocal(id) { try { return JSON.parse(localStorage.getItem(localKey(id)) || 'null'); } catch { return null; } }
 let exporting = false;
@@ -4533,6 +4556,12 @@ async function save() {
   saving = true; dirty = false; setSave('Saving…');
   const b = board;
   try {
+    if (collab) { // shared note: send just what changed, item by item
+      await collabSave(b);
+      if (!dirty) setSave(collab && collab.down ? 'Reconnecting…' : 'Saved');
+      if (thumbDirty && !share) scheduleThumb();
+      return;
+    }
     const r = await store.put(b.id, { name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers, baseVersion: b.version, force: forceNext });
     b.version = r.version; forceNext = false; clearLocal(b.id);
     if (!dirty) setSave(store.local ? 'Saved in this browser' : 'Saved');
@@ -4540,6 +4569,7 @@ async function save() {
     const e = boardsList.find(x => x.id === b.id); if (e) { e.updatedAt = r.updatedAt; e.name = b.name; }
   } catch (err) {
     if (b === board) dirty = true;
+    if (share && (err.status === 403 || err.status === 404)) { dirty = false; linkEnded(); return; }
     if (err.status === 409) { setSave('Conflict', true); resolveConflict(b); }
     else if (err.status === 413) { // over the account's storage limit: keep the work on this device, try again later
       setSave('Storage full', true); if (b === board) writeLocal(b);
@@ -4568,6 +4598,7 @@ addEventListener('pagehide', () => { if (dirty && board && !store.local) writeLo
 addEventListener('beforeunload', e => { if (dirty && board) { if (!store.local) writeLocal(board); save(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { commitEdit(); if (dirty) { if (!store.local) writeLocal(board); save(); } return; }
+  if (collab) { collabWake(); return; }
   if (!board || dirty || saving || gesture || store.local) return;
   try {
     const b = await store.get(board.id);
@@ -4579,6 +4610,234 @@ document.addEventListener('visibilitychange', async () => {
     }
   } catch {}
 });
+
+// ---------- sharing & editing together ----------
+// A shared note is "live": every open copy (yours and anyone using a link) sends its changes item by
+// item and gets everyone else's pushed from the server (server-sent events) within a second.
+// The last change to an item wins. Undo only takes back your own changes.
+let collab = null;          // { id, es, synced: Map(id -> json), order, meta, people, down }
+let rseq = 0;               // how many remote changes have arrived (undo snapshots remember it)
+const remoteLog = [];       // [{ seq, d }] so an undo can replay what others did since
+const clientId = (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 24);
+const collabBase = () => share ? '/api/s/' + share.token : '/api/boards/' + board.id;
+const collabMeta = () => JSON.stringify({ name: board.name, bg: board.bg, paper: board.paper, page: board.page, layers });
+const guestName = () => { try { return localStorage.getItem('jn-guest-name') || ''; } catch { return ''; } };
+function startCollab() {
+  stopCollab();
+  if (!board) return;
+  const c = collab = { id: board.id, synced: new Map(items.map(i => [i.id, JSON.stringify(i)])), order: items.map(i => i.id), meta: collabMeta(), people: [], down: false };
+  remoteLog.length = 0;
+  const name = share ? (guestName() || (readOnly ? 'Viewer' : 'Guest')) : account;
+  c.es = new EventSource(`${collabBase()}/live?c=${clientId}&name=${encodeURIComponent(name || '')}`);
+  c.es.addEventListener('ops', e => { if (collab === c) applyRemote(JSON.parse(e.data)); });
+  c.es.addEventListener('reload', () => { if (collab === c) catchUp(); });
+  c.es.addEventListener('presence', e => { if (collab !== c) return; c.people = JSON.parse(e.data); renderPeople(); });
+  c.es.addEventListener('ended', () => { if (collab === c && share) linkEnded(); });
+  c.es.onopen = () => { if (collab !== c) return; if (c.down) { c.down = false; catchUp(); } if (!dirty) setSave('Saved'); };
+  c.es.onerror = () => {
+    if (collab !== c) return;
+    c.down = true; setSave('Reconnecting…');
+    if (share) fetch('/api/s/' + share.token).then(r => { if (r.status === 404 && collab === c) linkEnded(); }).catch(() => {});
+  };
+  renderPeople();
+}
+function stopCollab() {
+  if (!collab) return;
+  collab.es.close(); collab = null; remoteLog.length = 0; renderPeople();
+}
+function collabWake() { // back from the background: phones drop the live connection
+  if (!collab) return;
+  if (collab.es.readyState === EventSource.CLOSED) { startCollab(); catchUp(); }
+  else if (dirty) save();
+}
+async function collabSave(b) {
+  const c = collab, ops = [], sent = [], seen = new Set();
+  for (const it of items) {
+    seen.add(it.id);
+    const s = JSON.stringify(it);
+    if (c.synced.get(it.id) !== s) { ops.push({ t: 'put', item: JSON.parse(s) }); sent.push([it.id, s]); }
+  }
+  for (const id of c.synced.keys()) if (!seen.has(id)) { ops.push({ t: 'del', id }); sent.push([id, null]); }
+  const order = items.map(i => i.id), body = { c: clientId, ops };
+  // only send the stacking order when it changed beyond new things going on top
+  const kept = c.order.filter(id => seen.has(id)), expect = kept.concat(order.filter(id => !c.synced.has(id)));
+  if (expect.join('|') !== order.join('|')) body.order = order;
+  const meta = collabMeta(); if (meta !== c.meta) body.meta = JSON.parse(meta);
+  if (!ops.length && !body.order && !body.meta) return;
+  const r = await send('POST', collabBase() + '/ops', body);
+  if (collab !== c) return;
+  for (const [id, s] of sent) s == null ? c.synced.delete(id) : c.synced.set(id, s);
+  c.order = order; c.meta = meta;
+  if (r.version > b.version) b.version = r.version;
+}
+function applyOpsTo(list, d, page) { // used for undo snapshots: put / delete / reorder a plain item list
+  const pos = new Map(list.map((it, i) => [it.id, i]));
+  for (const o of d.ops || []) {
+    if (o.t === 'put') { const i = pos.get(o.item.id); if (i != null) list[i] = clone(o.item); else { pos.set(o.item.id, list.length); list.push(clone(o.item)); } }
+    else { const i = pos.get(o.id); if (i != null) { list[i] = null; pos.delete(o.id); } }
+  }
+  let out = list.filter(Boolean);
+  if (d.order) { const rank = new Map(d.order.map((x, i) => [x, i])); out = out.map((it, i) => [it, rank.has(it.id) ? rank.get(it.id) : 1e9 + i]).sort((a, b) => a[1] - b[1]).map(a => a[0]); }
+  return out;
+}
+function replayRemote(o) {
+  for (const e of remoteLog) if (e.seq > o.rs) { o.items = applyOpsTo(o.items, e.d); if (e.d.meta && e.d.meta.page) o.page = e.d.meta.page; }
+  o.rs = rseq;
+}
+function applyRemote(d) {
+  if (!collab || !board) return;
+  const c = collab, busy = new Set(gesture ? selection : []); // what you're dragging right now stays yours
+  if (editing) busy.add(editing.id);
+  const ops = [];
+  for (const o of d.ops || []) {
+    const id = o.t === 'put' ? o.item.id : o.id;
+    if (busy.has(id)) continue; // yours wins: it's sent when you let go
+    if (o.t === 'put') { const [it] = normalize([clone(o.item)]); if (!it || it.id !== id) continue; ops.push({ t: 'put', item: it }); c.synced.set(id, JSON.stringify(it)); }
+    else { ops.push(o); c.synced.delete(id); selection.delete(id); }
+  }
+  const dd = { ops, order: d.order, meta: d.meta };
+  items = applyOpsTo(items, dd); // (puts were cloned above; applyOpsTo clones again, cheap enough)
+  if (d.order) c.order = d.order.filter(id => c.synced.has(id)).concat(items.map(i => i.id).filter(id => !d.order.includes(id)));
+  else c.order = c.order.filter(id => c.synced.has(id)).concat(ops.filter(o => o.t === 'put' && !c.order.includes(o.item.id)).map(o => o.item.id));
+  if (d.meta) {
+    const m = d.meta;
+    if (m.name) { board.name = m.name; $('#boardName').textContent = m.name; document.title = m.name + ' — JasNotes'; }
+    if (m.bg) board.bg = m.bg;
+    if (m.paper) board.paper = m.paper;
+    if (m.page) board.page = boardMeta({ ...board, page: m.page }).page;
+    if (m.layers) layers = normLayers(m.layers);
+    c.meta = collabMeta(); updateInk(); syncMenu();
+  }
+  if (d.version > board.version) board.version = d.version;
+  remoteLog.push({ seq: ++rseq, d: dd }); if (remoteLog.length > 3000) remoteLog.splice(0, remoteLog.length - 3000);
+  index(); frame = null; if (!share) thumbDirty = true;
+  updateSubbar(); queuePagePanel(); requestRender();
+}
+async function catchUp() { // after a reconnect (or someone saving the whole note): fetch it and apply the difference
+  if (!collab || !board) return;
+  const c = collab;
+  try {
+    if (dirty) await save();
+    const b = await store.get(board.id);
+    if (collab !== c || !board || b.id !== board.id) return;
+    const fresh = normalize(b.items || []), ops = [], seen = new Set();
+    for (const it of fresh) { seen.add(it.id); if (c.synced.get(it.id) !== JSON.stringify(it)) ops.push({ t: 'put', item: it }); }
+    for (const id of c.synced.keys()) if (!seen.has(id)) ops.push({ t: 'del', id });
+    const meta = { name: b.name, bg: b.bg, paper: b.paper, page: b.page, layers: b.layers };
+    applyRemote({ ops, order: fresh.map(i => i.id), meta, version: b.version });
+    if (!dirty) setSave('Saved');
+  } catch (err) { if (share && err.status === 404) linkEnded(); }
+}
+
+// who's here: coloured initials in the top bar; tap for the list
+const PEOPLE_COLORS = ['#e8590c', '#2f9e44', '#1971c2', '#9c36b5', '#c2255c', '#0c8599', '#f08c00'];
+const personColor = id => PEOPLE_COLORS[[...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % PEOPLE_COLORS.length];
+function renderPeople() {
+  const el = $('#people');
+  const list = collab ? collab.people : [];
+  el.hidden = !collab || list.length < 2;
+  if (el.hidden) return;
+  const others = list.filter(p => p.id !== clientId);
+  el.innerHTML = others.slice(0, 3).map(p => `<i style="background:${personColor(p.id)}">${esc((p.name || '?').trim().charAt(0).toUpperCase())}</i>`).join('') + (others.length > 3 ? `<b>+${others.length - 3}</b>` : '');
+  el.title = el.ariaLabel = `${list.length} people in this note`;
+}
+$('#people').addEventListener('click', () => {
+  if (!collab) return;
+  const me = collab.people.find(p => p.id === clientId);
+  const rows = collab.people.map(p => [`${p.id === clientId ? 'You' : p.name}${p.owner ? ' · owner' : p.mode === 'view' ? ' · viewing' : ' · editing'}`, () => {}]);
+  if (share && !readOnly) rows.push(['-'], ['Change my name…', async () => {
+    const n = await promptDialog('Your name', guestName() || (me && me.name) || ''); if (n == null) return;
+    try { localStorage.setItem('jn-guest-name', n.trim().slice(0, 30)); } catch {}
+    startCollab();
+  }]);
+  popMenu($('#people'), rows);
+});
+
+// guests: open the note straight from the link
+async function initShare(token) {
+  let d;
+  try {
+    const r = await fetch('/api/s/' + encodeURIComponent(token), { credentials: 'same-origin' });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) return shareGone(r.status === 404 ? 'This link has expired or been turned off.' : d.error || 'Couldn’t open this link.');
+  } catch { return shareGone('Couldn’t open this link — check your connection and try again.'); }
+  share = { token, mode: d.mode, owner: d.owner, expires: d.expires, first: d.board };
+  readOnly = d.mode !== 'edit';
+  document.body.classList.add('shared', readOnly ? 'viewonly' : 'editshare');
+  store = shareStore;
+  if (!readOnly && !guestName()) {
+    const n = await promptDialog('Your name', '', 'Join');
+    try { localStorage.setItem('jn-guest-name', (n || '').trim().slice(0, 30) || 'Guest'); } catch {}
+  }
+  await openBoard(d.board.id);
+  $('#boardName').title = readOnly ? `Shared by ${d.owner} · view only` : `Shared by ${d.owner}`;
+  setTool(readOnly ? 'hand' : ['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
+  toast(readOnly ? `View only — shared by ${d.owner}` : `You can edit this note with ${d.owner}`, 2600);
+  if (d.expires) setTimeout(() => linkEnded(), Math.min(2 ** 31 - 1, Math.max(0, d.expires - Date.now())));
+}
+function shareGone(msg) {
+  document.body.classList.add('shared', 'share-gone');
+  const el = document.createElement('div'); el.id = 'shareGone'; el.setAttribute('role', 'alert');
+  el.innerHTML = `<div class="sg-card"><h1>Can’t open this note</h1><p>${esc(msg)}</p><p class="muted">Ask the person who sent it for a new link.</p><a class="btn" href="/welcome.html">What is JasNotes?</a></div>`;
+  document.body.appendChild(el);
+}
+function linkEnded() {
+  if (!share || document.body.classList.contains('share-gone')) return;
+  stopCollab(); readOnly = true; dirty = false; clearTimeout(saveTimer);
+  shareGone('The owner turned this link off, or it expired.');
+}
+
+// owner: the Share dialog — a view-only link and a can-edit link, each with an optional expiry
+const EXPIRY = [[0, 'Never'], [1, '1 day'], [7, '7 days'], [30, '30 days']];
+async function openShare() {
+  if (!board) return;
+  if (share) return;
+  if (store.local) return toast(document.body.classList.contains('noserver') ? 'Sharing needs your JasNotes server' : 'Sign in to share notes — they need to be on your server', 3200);
+  if (dirty) await save();
+  let list;
+  try { list = await api(`/api/boards/${board.id}/shares`); } catch (err) { return toast('Couldn’t load sharing: ' + err.message, 3000); }
+  const id = board.id;
+  const urlOf = t => location.origin + '/s/' + t;
+  const left = ms => { const d = Math.ceil((ms - Date.now()) / 864e5); return d <= 1 ? 'Expires within a day' : `Expires in ${d} days`; };
+  const row = (mode, title, sub) => {
+    const s = list.find(x => x.mode === mode);
+    return `<section class="sh-row" data-mode="${mode}">
+      <label class="sh-head"><span class="st-txt"><b>${title}</b><span>${sub}</span></span><input type="checkbox" class="switch" data-on ${s ? 'checked' : ''} aria-label="${title} link"></label>
+      ${s ? `<div class="sh-link"><input class="input" readonly value="${esc(urlOf(s.token))}" aria-label="${title} link address"><button class="btn small primary" data-copy>Copy</button>${navigator.share ? '<button class="btn small" data-send>Send…</button>' : ''}</div>
+      <div class="sh-exp"><label>Link expires <select class="select" data-exp>${EXPIRY.map(([d, l]) => `<option value="${d}">${l}</option>`).join('')}</select></label><span class="muted small">${s.expires ? left(s.expires) : 'Works until you turn it off'}</span></div>` : ''}
+    </section>`;
+  };
+  const html = () => `<h2>Share “${esc(board.name)}”</h2>
+    ${row('view', 'View only', 'Anyone with the link can look, and sees changes live. No sign-in.')}
+    ${row('edit', 'Can edit', 'Anyone with the link can change this note with you, live. No sign-in.')}
+    <p class="muted small" style="margin:4px 0 0">Turning a link off stops it straight away. Turn it on again for a brand-new link.</p>
+    <div class="btns"><button class="btn primary" data-done>Done</button></div>`;
+  await openDialog(html(), (card, close) => {
+    const wire = () => {
+      card.querySelector('[data-done]').onclick = () => close(null);
+      card.querySelectorAll('.sh-row').forEach(sec => {
+        const mode = sec.dataset.mode, s = list.find(x => x.mode === mode);
+        const busy = async fn => { try { list = await fn(); card.innerHTML = html(); wire(); } catch (err) { toast(err.message, 3000); card.innerHTML = html(); wire(); } };
+        sec.querySelector('[data-on]').onchange = e => busy(() => e.target.checked ? send('POST', `/api/boards/${id}/shares`, { mode }) : send('DELETE', `/api/boards/${id}/shares/${mode}`))
+          .then(() => { if (board && board.id === id) { if (list.length && !collab) startCollab(); if (!list.length) stopCollab(); } });
+        if (!s) return;
+        const sel = sec.querySelector('[data-exp]');
+        const days = s.expires ? (EXPIRY.map(x => x[0]).filter(Boolean).find(d => Math.abs(s.expires - s.created - d * 864e5) < 36e5) ?? 0) : 0;
+        sel.value = String(days);
+        sel.onchange = () => busy(() => send('POST', `/api/boards/${id}/shares`, { mode, days: +sel.value }));
+        sec.querySelector('[data-copy]').onclick = async e => {
+          const inp = sec.querySelector('input.input');
+          try { await navigator.clipboard.writeText(inp.value); } catch { inp.select(); document.execCommand('copy'); }
+          e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1400);
+        };
+        const sb = sec.querySelector('[data-send]');
+        if (sb) sb.onclick = () => navigator.share({ title: board.name, text: mode === 'edit' ? `Edit “${board.name}” with me` : `Have a look at “${board.name}”`, url: sec.querySelector('input.input').value }).catch(() => {});
+      });
+    };
+    wire();
+  });
+}
+$('#btnCollab').addEventListener('click', openShare);
 
 // ---------- thumbnails ----------
 let thumbDirty = false, thumbTimer = 0, lastThumbAt = 0;
@@ -4954,7 +5213,7 @@ async function imageBlob(src) {
   if (src.startsWith('local:')) return idb.get('images', src.slice(6));
   if (src.startsWith('data:')) return dataURLToBlob(src);
   if (src.startsWith('/') || src.startsWith(location.origin)) {
-    const r = await fetch(src, { credentials: 'same-origin' }); if (!r.ok) throw new Error('picture ' + r.status); return r.blob();
+    const r = await fetch(shareSrc(src), { credentials: 'same-origin' }); if (!r.ok) throw new Error('picture ' + r.status); return r.blob();
   }
   return null; // a picture from another website stays a link
 }
@@ -5097,6 +5356,7 @@ function lastNewBoardMeta() {
   return { paper: PAPERS[last.paper] ? last.paper : 'auto', page: size === 'infinite' ? { size } : { size, landscape: !!last.landscape, count: 1 }, bg: size === 'infinite' ? 'dots' : tpl, folder: prefs.folderView || '' };
 }
 async function newBoard(meta, auto) {
+  if (share) return;
   const b = await store.create(meta);
   boardsList.unshift({ id: b.id, name: b.name, updatedAt: b.updatedAt, created: Date.now(), folder: meta.folder || '', thumbAt: 0 });
   if (auto) setAutoIds(autoIds().concat(b.id));
@@ -5143,6 +5403,7 @@ $('#btnNewBoard').addEventListener('click', async () => {
 async function openBoard(id, skipFlush) {
   commitEdit();
   if (!skipFlush && dirty && board) await save();
+  stopCollab();
   if (board && thumbDirty && board.id !== id) await saveThumbNow();
   if (zoomOn && board && board.id !== id) closeZoom();
   const prev = board && board.id !== id && !items.length ? board.id : null;
@@ -5166,7 +5427,8 @@ async function openBoard(id, skipFlush) {
   if (c && isFinite(c.z)) Object.assign(cam, c);
   else if (items.length || pageGeom()) fitAll();
   else { cam.z = 1; cam.x = -W / 2; cam.y = -H / 2; }
-  try { localStorage.setItem('jn-last', id); } catch {}
+  if (!share) try { localStorage.setItem('jn-last', id); } catch {}
+  if (share || (!store.local && b.shared)) startCollab();
   $('#boardName').textContent = board.name; document.title = board.name + ' — JasNotes';
   setSave(dirty ? 'Editing…' : store.local ? 'Saved in this browser' : 'Saved');
   syncMenu(); renderBoardList(); updateSubbar(); camChanged();
@@ -5174,7 +5436,7 @@ async function openBoard(id, skipFlush) {
   thumbDirty = !!(entry && !entry.thumbAt && items.length); if (thumbDirty) scheduleThumb(); // older boards get a thumbnail
 }
 $('#boardName').addEventListener('click', async () => {
-  if (!board) return;
+  if (!board || readOnly) return;
   const name = await promptDialog('Rename note', board.name); if (!name) return;
   board.name = name; $('#boardName').textContent = name; document.title = name + ' — JasNotes'; renderTabs();
   const e = boardsList.find(x => x.id === board.id); if (e) e.name = name;
@@ -5185,6 +5447,7 @@ $('#boardName').addEventListener('click', async () => {
 // files page (#files in the address bar, so the phone's back button closes it)
 let pushedFiles = false;
 function openDrawer() {
+  if (share) return;
   closePopups(); commitEdit();
   $('#files').hidden = false; renderBoardList();
   if (location.hash !== '#files') { history.pushState(null, '', '#files'); pushedFiles = true; }
@@ -5583,6 +5846,8 @@ async function offerMove() {
 }
 // ---------- start ----------
 async function init() {
+  const shareToken = new URLSearchParams(location.search).get('s');
+  if (shareToken) return initShare(shareToken);
   applyTheme(); resize(); updateDots(); updateUndo();
   let st = { user: null };
   try { st = await api('/api/state'); } catch { /* offline or no server: carry on with this browser's boards */ }
@@ -5616,5 +5881,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, get penReturn() { return penReturn; }, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, get penReturn() { return penReturn; }, get collab() { return collab; }, get share() { return share; }, openShare, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll };
 })();

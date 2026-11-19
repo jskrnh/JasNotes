@@ -730,3 +730,33 @@ body.ribbon #toolbar .tool.rb-only { justify-content: center; align-items: cente
 #snipFlash.go { animation: snipFlash .35s ease-out; }
 @keyframes snipFlash { 0% { opacity: .55; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #snipFlash.go { animation: none; } }
+
+/* ---------- sharing & editing together ---------- */
+.people { display: inline-flex; align-items: center; border: 0; background: none; padding: 4px 2px; min-height: 44px; flex: none; cursor: pointer; }
+.people i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 12px/1 system-ui, sans-serif; font-style: normal; color: #fff; box-shadow: 0 0 0 2px var(--panel); margin-left: -6px; }
+.people i:first-child { margin-left: 0; }
+.people b { font-size: 12px; color: var(--muted); margin-left: 4px; }
+.sh-row { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.sh-head { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.dialog-card .sh-head input.switch { width: 42px; height: 24px; padding: 0; border: 0; border-radius: 12px; }
+.sh-link { display: flex; gap: 6px; align-items: center; }
+.dialog-card .sh-link input { flex: 1; min-width: 0; padding: 8px 10px; font-size: 13px; color: var(--muted); }
+.sh-exp { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.sh-exp label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.dialog-card .sh-exp .select { flex: none; width: auto; }
+.sh-exp > span { flex: 1 1 100%; }
+#shareGone { position: fixed; inset: 0; z-index: 100; background: var(--paper); display: grid; place-items: center; padding: 24px; }
+#shareGone .sg-card { max-width: 380px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+#shareGone h1 { margin: 0; font-size: 22px; }
+#shareGone p { margin: 0; line-height: 1.5; }
+/* opened from a link: no files, tabs, account or export */
+body.shared #tabStrip, body.shared #btnMenu, body.shared #topbar > .hsep, body.shared #btnCollab, body.shared #btnShare,
+body.shared #moreMenu [data-act="signin"], body.shared #moreMenu [data-act="export"], body.shared #moreMenu [data-act="exportpdf"],
+body.shared #moreMenu [data-act="shot"], body.shared #moreMenu [data-act="exportjn"], body.shared #moreMenu [data-act="settings"] { display: none !important; }
+/* view-only link: just the note, the zoom and who's here */
+body.viewonly #toolbar, body.viewonly #subbar, body.viewonly #subPtr, body.viewonly #btnUndo, body.viewonly #btnRedo, body.viewonly #btnPaste,
+body.viewonly #btnAddPage, body.viewonly #actions > .hsep, body.viewonly #btnMore, body.viewonly #saveState { display: none !important; }
+body.viewonly #boardName { cursor: default; }
+/* top-bar layout keeps the note title in the tab strip; a shared note shows its own title bar there instead */
+body.ribbon.shared #topbar { display: flex !important; top: var(--safe-t); height: var(--tab-h, 40px); left: 8px; max-width: calc(100vw - var(--actw, 220px) - 24px); }
+body.share-gone > :not(#shareGone):not(script) { visibility: hidden; }

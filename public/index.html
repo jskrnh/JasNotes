@@ -32,6 +32,7 @@
   <span class="hsep"></span>
   <button id="boardName" class="title" title="Rename note">Loading…</button>
   <span id="saveState" class="save" title="Saved" role="status"><svg class="cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5z"/><path class="ok" d="m9.5 13.5 2 2 3.5-3.5"/><path class="busy" d="M9 14h.01M12 14h.01M15 14h.01"/><path class="bad" d="M12 11v3M12 16.5h.01"/></svg><span class="save-txt"></span></span>
+  <button id="people" class="people" hidden aria-label="People in this note"></button>
 </header>
 
 <div id="actions" class="panel glass">
@@ -41,6 +42,7 @@
   <button class="ib" id="btnAddPage" title="Add a page at the end" aria-label="Add page" hidden><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg></button>
   <button class="ib" id="btnPaste" title="Paste from clipboard" aria-label="Paste"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h4"/></svg></button>
   <button id="zoomLabel" class="zoom" title="Reset zoom (Ctrl+0) — double-click to fit all">100%</button>
+  <button class="ib" id="btnCollab" title="Share a link · edit together" aria-label="Share"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M18 8v6M15 11h6"/></svg></button>
   <button class="ib" id="btnShare" title="Export as PNG or PDF" aria-label="Export"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
   <button class="ib" id="btnMore" title="More" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
 </div>

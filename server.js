@@ -295,7 +295,7 @@ app.get('/api/boards/:id', auth, (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
   const b = readJSON(boardFile(req.user, req.params.id), null);
   if (!b) return res.status(404).json({ error: 'Not found' });
-  res.json(b);
+  res.json({ ...b, shared: boardShares(req.user, req.params.id).length });
 });
 
 // layers: [{id, name, op 0.05..1, hidden}] — keep sane values only
@@ -334,6 +334,7 @@ app.put('/api/boards/:id', auth, json, (req, res) => {
   const idx = loadIndex(req.user);
   idx[id] = { ...(idx[id] || { created: now }), name: next.name, updatedAt: now };
   saveIndex(req.user, idx);
+  emit(roomKey(req.user, id), 'reload', { version: next.version });
   res.json({ ok: true, version: next.version, updatedAt: now });
 });
 
@@ -350,6 +351,7 @@ app.patch('/api/boards/:id', auth, json, (req, res) => {
     cur.name = body.name.slice(0, 120); cur.version++; cur.updatedAt = Date.now();
     writeJSON(file, cur);
     meta.name = cur.name; meta.updatedAt = cur.updatedAt;
+    emit(roomKey(req.user, id), 'reload', { version: cur.version });
   }
   if ('folder' in body) { const f = cleanFolder(body.folder); if (f) meta.folder = f; else delete meta.folder; }
   if ('pinned' in body) { if (body.pinned) meta.pinned = 1; else delete meta.pinned; }
@@ -423,6 +425,7 @@ app.delete('/api/boards/:id', auth, (req, res) => {
   if (cur && req.query.purge === '1' && !(cur.items || []).length) fs.unlinkSync(file);
   else if (cur) { writeJSON(path.join(trashDir(req.user), id + '-' + Date.now() + '.json'), { ...cur, trashMeta: idx[id] || {} }); fs.unlinkSync(file); }
   try { fs.unlinkSync(thumbFile(req.user, id)); } catch {}
+  endShares(req.user, id);
   delete idx[id];
   saveIndex(req.user, idx);
   res.json({ ok: true });
@@ -485,27 +488,174 @@ app.delete('/api/trash', auth, (req, res) => { // empty the trash
 
 // ---------- images ----------
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-app.post('/api/images', auth,
-  express.raw({ type: Object.keys(EXT), limit: MAX_IMAGE_MB + 'mb' }),
-  (req, res) => {
-    const ext = EXT[(req.headers['content-type'] || '').split(';')[0]];
-    if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a PNG, JPEG, WebP or GIF' });
-    const name = crypto.createHash('md5').update(req.body).digest('hex') + '.' + ext;
-    const file = path.join(userDir('images', req.user), name);
-    if (!fs.existsSync(file)) {
-      if (overLimit(req.user, req.body.length)) return res.status(413).json(fullMsg(req.user));
-      fs.writeFileSync(file, req.body, { mode: 0o600 });
-    }
-    res.json({ url: '/api/images/' + name });
-  });
-
-app.get('/api/images/:name', auth, (req, res) => {
+const rawImage = express.raw({ type: Object.keys(EXT), limit: MAX_IMAGE_MB + 'mb' });
+function saveImage(user, req, res) {
+  const ext = EXT[(req.headers['content-type'] || '').split(';')[0]];
+  if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a PNG, JPEG, WebP or GIF' });
+  const name = crypto.createHash('md5').update(req.body).digest('hex') + '.' + ext;
+  const file = path.join(userDir('images', user), name);
+  if (!fs.existsSync(file)) {
+    if (overLimit(user, req.body.length)) return res.status(413).json(fullMsg(user));
+    fs.writeFileSync(file, req.body, { mode: 0o600 });
+  }
+  res.json({ url: '/api/images/' + name });
+}
+function sendImage(user, req, res) {
   if (!IMG_RE.test(req.params.name)) return res.status(400).end();
-  const file = path.join(userDir('images', req.user), req.params.name);
+  const file = path.join(userDir('images', user), req.params.name);
   if (!fs.existsSync(file)) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=31536000, immutable');
   res.sendFile(file);
+}
+app.post('/api/images', auth, rawImage, (req, res) => saveImage(req.user, req, res));
+app.get('/api/images/:name', auth, (req, res) => sendImage(req.user, req, res));
+
+// ---------- sharing & editing together ----------
+// A note can have two links: view-only and can-edit. Anyone with a link opens the note without
+// signing in. Everyone who has the note open (owner and guests) is in a "room": changes go to the
+// server item by item and are pushed to the others over server-sent events within a second.
+const SHARES_FILE = path.join(DATA, 'shares.json');
+let shares = readJSON(SHARES_FILE, {}); // token -> { owner, board, mode: 'view' | 'edit', created, expires }
+const saveShares = () => writeJSON(SHARES_FILE, shares);
+const TOKEN_RE = /^[a-f0-9]{32}$/, CLIENT_RE = /^[a-z0-9]{6,40}$/;
+const SHARE_DAYS = [0, 1, 7, 30];
+function shareOf(token) {
+  if (!TOKEN_RE.test(token || '')) return null;
+  const s = shares[token];
+  if (!s || (s.expires && Date.now() > s.expires) || !users[s.owner]) return null;
+  if (!fs.existsSync(boardFile(s.owner, s.board))) return null;
+  return s;
+}
+function boardShares(owner, id) {
+  return Object.entries(shares).filter(([, s]) => s.owner === owner && s.board === id && !(s.expires && Date.now() > s.expires))
+    .map(([token, s]) => ({ token, mode: s.mode, created: s.created, expires: s.expires || 0 }));
+}
+function endShares(owner, id, mode) { // turn links off and send their guests away
+  for (const [token, s] of Object.entries(shares)) if (s.owner === owner && s.board === id && (!mode || s.mode === mode)) { delete shares[token]; kick(token); }
+  saveShares();
+}
+setInterval(() => { // tidy expired links
+  let n = 0; for (const [t, s] of Object.entries(shares)) if (s.expires && Date.now() > s.expires) { delete shares[t]; kick(t); n++; }
+  if (n) saveShares();
+}, 3600e3).unref();
+function guestShare(req, res, next) {
+  const s = shareOf(req.params.token);
+  if (!s) return res.status(404).json({ error: 'This link has expired or been turned off' });
+  req.share = s; next();
+}
+const canEdit = (req, res, next) => req.share.mode === 'edit' ? next() : res.status(403).json({ error: 'This link is view-only' });
+
+app.get('/api/boards/:id/shares', auth, (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
+  res.json(boardShares(req.user, req.params.id));
 });
+app.post('/api/boards/:id/shares', auth, json, (req, res) => { // make a link, or change its expiry (the link stays the same)
+  const id = req.params.id, body = req.body || {};
+  if (!ID_RE.test(id) || !fs.existsSync(boardFile(req.user, id))) return res.status(404).json({ error: 'Not found' });
+  const mode = body.mode === 'edit' ? 'edit' : 'view', days = SHARE_DAYS.includes(+body.days) ? +body.days : 0;
+  const expires = days ? Date.now() + days * 864e5 : 0;
+  const have = Object.entries(shares).find(([, s]) => s.owner === req.user && s.board === id && s.mode === mode && !(s.expires && Date.now() > s.expires));
+  if (have) have[1].expires = expires;
+  else shares[crypto.randomBytes(16).toString('hex')] = { owner: req.user, board: id, mode, created: Date.now(), expires };
+  saveShares();
+  res.json(boardShares(req.user, id));
+});
+app.delete('/api/boards/:id/shares/:mode', auth, (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
+  endShares(req.user, req.params.id, req.params.mode === 'edit' ? 'edit' : 'view');
+  res.json(boardShares(req.user, req.params.id));
+});
+
+// guests
+app.get('/s/:token', (req, res) => res.redirect(302, '/?s=' + encodeURIComponent(req.params.token)));
+app.get('/api/s/:token', guestShare, (req, res) => {
+  const s = req.share, b = readJSON(boardFile(s.owner, s.board), null);
+  if (!b) return res.status(404).json({ error: 'This link has expired or been turned off' });
+  res.json({ mode: s.mode, owner: s.owner, expires: s.expires || 0, board: b });
+});
+app.get('/api/s/:token/images/:name', guestShare, (req, res) => sendImage(req.share.owner, req, res));
+app.post('/api/s/:token/images', guestShare, canEdit, rawImage, (req, res) => saveImage(req.share.owner, req, res));
+
+// live rooms
+const rooms = new Map(); // "owner/board" -> Map(clientId -> { res, name, mode, owner, token })
+const roomKey = (owner, id) => owner.toLowerCase() + '/' + id;
+function emit(key, event, data, except) {
+  const room = rooms.get(key); if (!room) return;
+  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const [cid, c] of room) if (cid !== except) c.res.write(msg);
+}
+function presence(key) {
+  const room = rooms.get(key); if (!room) return;
+  emit(key, 'presence', [...room].map(([id, c]) => ({ id, name: c.name, mode: c.mode, owner: c.owner })));
+}
+function kick(token) {
+  for (const [key, room] of rooms) for (const [cid, c] of room) if (c.token === token) {
+    c.res.write('event: ended\ndata: {}\n\n'); c.res.end(); room.delete(cid); presence(key);
+  }
+}
+function joinRoom(req, res, key, who) {
+  const cid = String(req.query.c || ''); if (!CLIENT_RE.test(cid)) return res.status(400).end();
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  res.write('retry: 3000\n\n');
+  const name = String(req.query.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30) || (who.owner ? who.owner : 'Guest');
+  if (!rooms.has(key)) rooms.set(key, new Map());
+  const room = rooms.get(key);
+  const old = room.get(cid); if (old) old.res.end();
+  room.set(cid, { res, name, mode: who.mode, owner: !!who.owner, token: who.token });
+  presence(key);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  req.on('close', () => {
+    clearInterval(ping);
+    if (room.get(cid) && room.get(cid).res === res) { room.delete(cid); if (!room.size) rooms.delete(key); else presence(key); }
+  });
+}
+app.get('/api/boards/:id/live', auth, (req, res) => {
+  if (!ID_RE.test(req.params.id) || !fs.existsSync(boardFile(req.user, req.params.id))) return res.status(404).end();
+  joinRoom(req, res, roomKey(req.user, req.params.id), { owner: req.user, mode: 'edit' });
+});
+app.get('/api/s/:token/live', guestShare, (req, res) => joinRoom(req, res, roomKey(req.share.owner, req.share.board), { mode: req.share.mode, token: req.params.token }));
+
+// item-by-item changes: { c: clientId, ops: [{ t: 'put', item } | { t: 'del', id }], order?: [ids], meta?: {...} }
+function applyOps(owner, id, body, res) {
+  const file = boardFile(owner, id), cur = readJSON(file, null);
+  if (!cur) return res.status(404).json({ error: 'Not found' });
+  const ops = (Array.isArray(body.ops) ? body.ops : []).filter(o => o && (o.t === 'del' ? typeof o.id === 'string'
+    : o.t === 'put' && o.item && typeof o.item === 'object' && !Array.isArray(o.item) && typeof o.item.id === 'string' && o.item.id.length <= 40 && typeof o.item.type === 'string'));
+  const items = Array.isArray(cur.items) ? cur.items.slice() : [], pos = new Map(items.map((it, i) => [it && it.id, i]));
+  for (const o of ops) {
+    if (o.t === 'put') { const i = pos.get(o.item.id); if (i != null) items[i] = o.item; else { pos.set(o.item.id, items.length); items.push(o.item); } }
+    else { const i = pos.get(o.id); if (i != null) { items[i] = null; pos.delete(o.id); } }
+  }
+  let next = items.filter(Boolean);
+  const order = Array.isArray(body.order) ? body.order.filter(x => typeof x === 'string').slice(0, 200000) : null;
+  if (order) { // the sender's stacking order; items it doesn't know about yet stay on top
+    const rank = new Map(order.map((x, i) => [x, i]));
+    next = next.map((it, i) => [it, rank.has(it.id) ? rank.get(it.id) : 1e9 + i]).sort((a, b) => a[1] - b[1]).map(a => a[0]);
+  }
+  const m = body.meta && typeof body.meta === 'object' ? body.meta : null, meta = {};
+  const out = { ...cur, items: next, version: cur.version + 1, updatedAt: Date.now() };
+  if (m) {
+    if (typeof m.name === 'string' && m.name.trim()) out.name = meta.name = m.name.slice(0, 120);
+    if (BGS.includes(m.bg)) out.bg = meta.bg = m.bg;
+    if (PAPERS.includes(m.paper)) out.paper = meta.paper = m.paper;
+    if (m.page) out.page = meta.page = cleanPage(m.page, cur.page);
+    if (Array.isArray(m.layers)) out.layers = meta.layers = cleanLayers(m.layers, cur.layers);
+  }
+  if (overLimit(owner, Buffer.byteLength(JSON.stringify(out)) - fs.statSync(file).size)) return res.status(413).json(fullMsg(owner));
+  writeJSON(file, out);
+  const idx = loadIndex(owner);
+  idx[id] = { ...(idx[id] || { created: out.updatedAt }), name: out.name, updatedAt: out.updatedAt };
+  saveIndex(owner, idx);
+  const from = CLIENT_RE.test(String(body.c || '')) ? String(body.c) : '';
+  emit(roomKey(owner, id), 'ops', { from, ops, order, meta: m ? meta : null, version: out.version }, from);
+  res.json({ ok: true, version: out.version, updatedAt: out.updatedAt });
+}
+app.post('/api/boards/:id/ops', auth, json, (req, res) => {
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
+  applyOps(req.user, req.params.id, req.body || {}, res);
+});
+app.post('/api/s/:token/ops', guestShare, canEdit, json, (req, res) => applyOps(req.share.owner, req.share.board, req.body || {}, res));
 
 // ---------- monthly backup to a private GitHub repo ----------
 // Set BACKUP_GITHUB_REPO=owner/repo and BACKUP_GITHUB_TOKEN (fine-grained token with Contents:
