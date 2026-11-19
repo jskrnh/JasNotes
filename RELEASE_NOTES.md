@@ -3,6 +3,24 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.27.0 — 18 November 2026
+
+### New
+- **Tap with a finger to select, like other note apps.** With the pen, highlighter, eraser, lasso, tape, laser, connector or hand tool, a quick finger tap switches to **Select**:
+  - Tap **empty space**: you're in Select mode.
+  - Tap **something**: it's selected straight away.
+  - **Touch the S-Pen down** and you're back to the tool you had, ready to write. (Touching the pen on the current selection still moves or resizes it.)
+  - **Text, shapes and sticky notes** still place a new box where you tap.
+  - The eraser still erases whatever you tap.
+- **Press and hold for a menu.** Hold a finger still for half a second. A ring fills up, the phone gives a short buzz, and a menu opens next to your finger:
+  - **On empty space:** **Paste here** puts what you copied right at that spot.
+  - **On something:** Edit text, Cut, Copy, Duplicate, Paste here, Bring to front, Send to back, Lock, Delete.
+  - **On a locked picture or PDF page:** **Unlock**. You no longer have to hold for 3 seconds with a finger.
+- **Right-click** with a mouse opens the same menu.
+
+### Changed
+- The rows in pop-up menus are taller on touch screens, so they're easier to hit.
+
 ## v1.26.0 — 16 November 2026
 
 ### New

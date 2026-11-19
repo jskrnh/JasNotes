@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.26.0'; // shown in Settings → About
+const APP_VERSION = '1.27.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -1314,6 +1314,14 @@ function cornerGesture(e, h) {
   };
 }
 
+// fills up while a finger is held still; the menu opens when it's full (world coords already set)
+function drawPressRing(c) {
+  if (!longPress) return;
+  const t = (performance.now() - longPress.t0 - LP_SHOW) / (LONG_MS - LP_SHOW); if (t <= 0) return;
+  const z = cam.z, w = toWorld(longPress.x, longPress.y);
+  c.save(); c.strokeStyle = uiDark ? '#7d97f5' : '#3157d5'; c.lineWidth = 3 / z; c.globalAlpha = 0.25; c.beginPath(); c.arc(w.x, w.y, 30 / z, 0, Math.PI * 2); c.stroke();
+  c.globalAlpha = 0.9; c.beginPath(); c.arc(w.x, w.y, 30 / z, -Math.PI / 2, -Math.PI / 2 + Math.min(1, t) * Math.PI * 2); c.stroke(); c.restore();
+}
 function drawOverlay() {
   const z = cam.z, c = ctx;
   c.save();
@@ -1334,6 +1342,7 @@ function drawOverlay() {
     c.save(); c.lineWidth = 4 / z; c.globalAlpha = 0.25; c.beginPath(); c.arc(w.x, w.y, 26 / z, 0, Math.PI * 2); c.stroke();
     c.globalAlpha = 1; c.beginPath(); c.arc(w.x, w.y, 26 / z, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2); c.stroke(); c.restore();
   }
+  drawPressRing(c);
   if (marquee) {
     const x = Math.min(marquee.x0, marquee.x1), y = Math.min(marquee.y0, marquee.y1);
     c.fillStyle = uiDark ? 'rgba(125,151,245,.12)' : 'rgba(49,87,213,.08)'; c.fillRect(x, y, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
@@ -1426,7 +1435,7 @@ function render() {
   updatePagesBtn();
   if (fastSnap && (live || laserDown)) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fastSnap, 0, 0);
-    setWorld(ctx); if (live) drawItem(ctx, live); drawFading(ctx); drawLaser(ctx);
+    setWorld(ctx); if (live) drawItem(ctx, live); drawFading(ctx); drawLaser(ctx); drawPressRing(ctx);
     if (zoomOn) renderZoom();
     return;
   }
@@ -1631,8 +1640,8 @@ const editable = it => it && ['text', 'shape', 'table', 'line'].includes(it.type
 // ---------- gestures ----------
 const evWorld = e => toWorld(e.clientX, e.clientY);
 
-// While you write with a pen, fingers pan. A quick finger tap on something selects it instead
-// (the selection tool comes up; tap empty space to go back to the pen).
+// While you write with a pen, fingers pan. A quick finger tap selects instead: on something it
+// selects that, on empty space it just switches to Select. Touching the pen down goes back.
 function fingerPanOrSelect(e, wp) {
   const pan = panGesture(e), x0 = e.clientX, y0 = e.clientY, t0 = Date.now(); let moved = false;
   return {
@@ -1641,6 +1650,7 @@ function fingerPanOrSelect(e, wp) {
     up(ev) {
       pan.up(ev);
       if (moved || Date.now() - t0 > 600) return;
+      if (TAP_TOOLS.has(tool)) return fingerTapSelect(wp);
       const it = hitItem(wp, 'touch'); if (!it) return;
       if (tool !== 'select' && tool !== 'lasso') autoSelect();
       selection = expandGroups(new Set([it.id])); updateSubbar(); requestRender();
@@ -2401,7 +2411,7 @@ function selectGesture(e, wp) {
     return moveGesture(e);
   }
   lastTap = null;
-  if (tempFrom && !e.shiftKey) { setTool(tempFrom); return null; }
+  if (tempFrom && !e.shiftKey && !(e.pointerType === 'touch' && TAP_TOOLS.has(tempFrom))) { setTool(tempFrom); return null; }
   if (lastEmptyTap && now - lastEmptyTap.t < 420 && Math.hypot(sp.x - lastEmptyTap.x, sp.y - lastEmptyTap.y) < 24) {
     lastEmptyTap = null; createText(wp); return null;
   }
@@ -2679,7 +2689,7 @@ cv.addEventListener('pointerdown', e => {
   const touches = [...pointers.values()].filter(p => p.type === 'touch');
   if (e.pointerType === 'touch' && touches.length >= 2) {
     if (gesture) { gesture.cancel(); gesture = null; }
-    startPinch(); return;
+    cancelLongPress(); startPinch(); return;
   }
   if (pinch || gesture) return;
   const ab = addPageBtn();
@@ -2687,11 +2697,14 @@ cv.addEventListener('pointerdown', e => {
   if (zoomOn) { const t = zoomTab(); if (e.clientX >= t.x - 6 && e.clientX <= t.x + t.w + 6 && e.clientY >= t.y - 6 && e.clientY <= t.y + t.h + 6) { gesture = zoomDragGesture(e); return; } }
   const wp = evWorld(e);
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
+  if (e.pointerType === 'touch') { lastTouchTime = Date.now(); startLongPress(e, wp); }
   if (penButtonErases(e) || penArmed(e)) { gesture = eraseGesture(e); return; }
   if (e.button === 2) return;
+  // a finger tap put you in Select: the pen touching down (away from the selection) goes back to drawing
+  if (e.pointerType === 'pen' && penReturn && tool === 'select' && !penOnSelection(e, wp)) setTool(penReturn);
   if (TAPE_TAP.has(tool)) { const tp = tapeAt(wp); if (tp) { gesture = tapeTapGesture(e, tp); return; } }
   const fingerPans = e.pointerType === 'touch' && penMode() && tool !== 'select';
-  if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = fingerPans ? fingerPanOrSelect(e, wp) : panGesture(e); return; }
+  if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = fingerPans ? fingerPanOrSelect(e, wp) : tapAware(panGesture(e), e, wp); return; }
   switch (tool) {
     case 'pen': gesture = strokeGesture(e, false); break;
     case 'highlighter': gesture = strokeGesture(e, true); break;
@@ -2705,8 +2718,9 @@ cv.addEventListener('pointerdown', e => {
     case 'laser': gesture = laserGesture(e); break;
     default: gesture = selectGesture(e, wp);
   }
-  // press and hold for 3 s on a locked picture / PDF page to unlock it
-  if (!gesture || ['pan', 'marquee', 'lasso'].includes(gesture.kind)) startHoldUnlock(e, wp);
+  gesture = tapAware(gesture, e, wp);
+  // pen / mouse: press and hold for 3 s on a locked picture / PDF page to unlock it (fingers get the menu)
+  if (e.pointerType !== 'touch' && (!gesture || ['pan', 'marquee', 'lasso'].includes(gesture.kind))) startHoldUnlock(e, wp);
 });
 
 // ---------- zoom writing box ----------
@@ -2873,12 +2887,88 @@ function cancelHoldUnlock() { if (holdUnlock) { holdUnlock = null; requestRender
 function finishHoldUnlock() {
   const it = byId.get(holdUnlock.id); holdUnlock = null;
   if (gesture) { gesture.cancel(); gesture = null; }
+  unlockItem(it);
+}
+function unlockItem(it) {
   if (!it) return;
   pushUndo(); delete it.locked;
-  if (tool !== 'select' && tool !== 'lasso') autoSelect();
+  enterSelect();
   selection = new Set([it.id]); changed(); syncMenu();
   if (navigator.vibrate) navigator.vibrate(30);
   toast('Unlocked — you can move, resize or delete it now', 2200);
+}
+
+// ---------- finger taps & press-and-hold menu ----------
+// A quick finger tap with a drawing tool switches to Select (selecting what's under the finger, if
+// anything) — like other note apps. The pen touching down again goes back to the tool you had.
+// Text, shapes and sticky notes keep tap-to-place. Pressing and holding opens a small menu.
+const TAP_TOOLS = new Set(['pen', 'highlighter', 'eraser', 'lasso', 'tape', 'laser', 'connector', 'hand']);
+const LONG_MS = 500, LP_SHOW = 150; // the ring appears after LP_SHOW so ordinary taps don't flash it
+let longPress = null, lastTouchTime = 0;
+function fingerTapSelect(wp) {
+  const it = hitItem(wp, 'touch'), from = tool;
+  setTool('select'); penReturn = from; prefs.lastTool = from; savePrefs();
+  if (it) selection = expandGroups(new Set([it.id]));
+  updateSubbar(); requestRender();
+}
+// wrap a drawing tool's gesture so that a finger tap (no drag, quick) becomes a switch to Select
+function tapAware(g, e, wp) {
+  if (!g || e.pointerType !== 'touch' || !TAP_TOOLS.has(tool)) return g;
+  if (tool === 'eraser' && hitItem(wp, 'touch')) return g; // the eraser still erases what you tap
+  const x0 = e.clientX, y0 = e.clientY, t0 = Date.now(); let moved = false;
+  return {
+    ...g,
+    move(ev) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) moved = true; g.move(ev); },
+    up(ev) { if (moved || Date.now() - t0 > 350) return g.up(ev); g.cancel(); fingerTapSelect(wp); return null; },
+  };
+}
+// is the pen on the current selection (to move / resize it) rather than on the page?
+function penOnSelection(e, wp) {
+  if (!selection.size) return false;
+  const sp = { x: e.clientX, y: e.clientY };
+  if (hitQuick(sp, 'pen') || hitEnd(sp, 'pen') || hitCorner(sp, 'pen') || hitRotate(sp, 'pen') || hitHandle(sp, 'pen') != null) return true;
+  const f = getFrame(); return !!(f && inFrame(f, wp, 6 / cam.z));
+}
+function startLongPress(e, wp) {
+  cancelLongPress();
+  longPress = { pid: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), wp };
+  longPress.timer = setTimeout(fireLongPress, LONG_MS);
+  const tick = () => { if (!longPress) return; requestRender(); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+function cancelLongPress() { if (longPress) { clearTimeout(longPress.timer); longPress = null; requestRender(); } }
+function fireLongPress() {
+  const lp = longPress; longPress = null; requestRender();
+  if (!lp || pinch || !pointers.has(lp.pid) || [...pointers.values()].filter(p => p.type === 'touch').length !== 1) return;
+  if (gesture) { gesture.cancel(); gesture = null; } // drop the dot / marquee / pan this touch started
+  ignored.add(lp.pid); // lifting the finger does nothing else
+  if (navigator.vibrate) navigator.vibrate(20);
+  canvasMenu(lp.x, lp.y, lp.wp);
+}
+// Select mode for the menu: from a drawing tool the pen brings it back; from text/shape/sticky, tap empty space
+function enterSelect() {
+  if (tool === 'select' || tool === 'lasso') return;
+  if (TAP_TOOLS.has(tool)) { const from = tool; setTool('select'); penReturn = from; prefs.lastTool = from; savePrefs(); }
+  else autoSelect();
+}
+function canvasMenu(x, y, wp) {
+  if (!board) return;
+  closePopups();
+  const it = hitItem(wp, 'touch'), f = selection.size > 1 && getFrame();
+  const onSel = (it && selection.has(it.id)) || !!(f && inFrame(f, wp));
+  const paste = ['Paste here', () => pasteHere(wp)];
+  if (it || onSel) {
+    enterSelect();
+    if (!onSel) selection = expandGroups(new Set([it.id]));
+    updateSubbar(); requestRender();
+    const sel = selItems(), one = sel.length === 1 ? sel[0] : null;
+    const edit = one && editable(one) ? [[one.type === 'line' ? 'Edit label' : 'Edit text', () => startEdit(one, null)], ['-']] : [];
+    return popMenu({ x, y }, [...edit, ['Cut', cutSel], ['Copy', copySel], ['Duplicate', duplicate], paste, ['-'],
+      ['Bring to front', () => reorder(true)], ['Send to back', () => reorder(false)], ['Lock', lockSel], ['-'], ['Delete', deleteSelection, 'danger']]);
+  }
+  const locked = lockedAt(wp);
+  if (locked) return popMenu({ x, y }, [['Unlock', () => unlockItem(locked)], paste]);
+  popMenu({ x, y }, [paste]);
 }
 
 cv.addEventListener('pointermove', e => {
@@ -2888,6 +2978,7 @@ cv.addEventListener('pointermove', e => {
   hoverPos = { x: e.clientX, y: e.clientY, type: e.pointerType }; hoverTime = Date.now();
   if (ignored.has(e.pointerId)) return;
   if (holdUnlock && holdUnlock.pid === e.pointerId && Math.hypot(e.clientX - holdUnlock.x, e.clientY - holdUnlock.y) > 10) cancelHoldUnlock();
+  if (longPress && longPress.pid === e.pointerId && Math.hypot(e.clientX - longPress.x, e.clientY - longPress.y) > 10) cancelLongPress();
   if (pinch) { if (pinch.ids.includes(e.pointerId)) movePinch(); return; }
   // S-Pen / stylus button pressed in the middle of a stroke: switch to erasing
   if (gesture && gesture.kind === 'stroke' && (gesture.pid === e.pointerId || penDown) && penStream(e) && (penButtonErases(e) || (barrelHeld && penDown))) {
@@ -2905,6 +2996,7 @@ function endPointer(e, cancel) {
   }
   pointers.delete(e.pointerId);
   if (holdUnlock && holdUnlock.pid === e.pointerId) cancelHoldUnlock();
+  if (longPress && longPress.pid === e.pointerId) cancelLongPress();
   if (ignored.delete(e.pointerId)) return;
   if (pinch) {
     if (pinch.ids.includes(e.pointerId)) {
@@ -2923,7 +3015,13 @@ function endPointer(e, cancel) {
 cv.addEventListener('pointerup', e => endPointer(e, false));
 cv.addEventListener('pointercancel', e => endPointer(e, true));
 cv.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !gesture) { hoverPos = null; requestRender(); } });
-cv.addEventListener('contextmenu', e => { e.preventDefault(); penContextMenu(e); });
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  // right-click with a mouse opens the same menu a finger gets by pressing and holding
+  const recentTouch = Date.now() - lastTouchTime < 1500, recentPen = Date.now() - lastPenTime < 400;
+  if (e.pointerType === 'mouse' || (!e.pointerType && !recentTouch && !recentPen)) return canvasMenu(e.clientX, e.clientY, evWorld(e));
+  penContextMenu(e);
+});
 // some browsers report a side-button click while hovering as its own down/up pair
 cv.addEventListener('pointerdown', e => { if (hovering(e) && penBtnBits(e)) penHover(e); }, true);
 cv.addEventListener('pointerup', e => {
@@ -2931,7 +3029,7 @@ cv.addEventListener('pointerup', e => {
   if (prefs.penButton === 'toggle' && Date.now() - penBtnDownAt < 700) toggleEraser();
   penBtnDownAt = 0; penBtnHover = 0;
 }, true);
-addEventListener('blur', () => { spaceDown = false; if (gesture) { gesture.cancel(); gesture = null; } pinch = null; pointers.clear(); ignored.clear(); });
+addEventListener('blur', () => { cancelLongPress(); spaceDown = false; if (gesture) { gesture.cancel(); gesture = null; } pinch = null; pointers.clear(); ignored.clear(); });
 
 function updateHover(e) {
   const sp = { x: e.clientX, y: e.clientY };
@@ -3309,7 +3407,7 @@ async function importPDF(file) {
   syncMenu(); updateSubbar();
   const more = doc.numPages > MAX ? ` (first ${MAX} of ${doc.numPages})` : '';
   const split = made > done ? ` onto ${made} pages (long pages were split)` : '';
-  toast(`Imported ${done} page${done > 1 ? 's' : ''}${split}${more}. Pages are locked so you can write on them — press and hold one for 3 s to unlock it.`, 5000);
+  toast(`Imported ${done} page${done > 1 ? 's' : ''}${split}${more}. Pages are locked so you can write on them — press and hold one and choose Unlock to move it.`, 5000);
 }
 
 // ---------- clipboard ----------
@@ -3406,12 +3504,13 @@ function handlePasted(got, at) {
   if (got.files && got.files.length) return insertFiles(got.files, at);
   pasteContent(got.html || '', got.text || '', at);
 }
-$('#btnPaste').addEventListener('click', async () => {
-  const at = viewCenter(), got = await readClipboard(), clip = storedClip();
+async function pasteHere(at) {
+  const got = await readClipboard(), clip = storedClip();
   if (got) return handlePasted(got, at);
   if (clipFresh && clip && clip.data) return pasteItems(clip.data, nudgePaste(at));
   openPasteBox(at);
-});
+}
+$('#btnPaste').addEventListener('click', () => pasteHere(viewCenter()));
 function openPasteBox(at) {
   const clip = storedClip();
   openDialog(`<h2>Paste</h2><p class="muted" style="margin:0">Press and hold inside the box, then tap <b>Paste</b>. (On a keyboard, Ctrl/⌘+V.)</p>
@@ -3542,6 +3641,14 @@ function openLayers() {
   }).then(() => $('#dialogCard').classList.remove('wide'));
 }
 function duplicate() { const c = copyData(); if (c) pasteItems(c.data, null, 24 / cam.z); }
+function copySel() {
+  const c = copyData(); if (!c) return;
+  rememberClip(c);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.human).catch(() => {});
+  toast('Copied — press and hold empty space to paste', 1800);
+}
+function cutSel() { const c = copyData(); if (!c) return; rememberClip(c); deleteSelection(); toast('Cut — press and hold empty space to paste', 1800); }
+function lockSel() { pushUndo(); for (const it of selItems()) it.locked = 1; selection.clear(); changed(); syncMenu(); toast('Locked — press and hold it (or right-click) and choose Unlock', 2400); }
 function reorder(front) {
   const sel = items.filter(i => selection.has(i.id)); if (!sel.length) return;
   pushUndo();
@@ -3671,7 +3778,7 @@ function normalize(list) {
 
 // ---------- tools & sub bar ----------
 // Inserting things switches to Select for a moment; tapping empty space goes back.
-let tempFrom = null;
+let tempFrom = null, penReturn = null;
 function autoSelect() {
   const prev = tool; setTool('select');
   if (prev !== 'select' && prev !== 'lasso' && prev !== 'hand') { tempFrom = prev; prefs.lastTool = prev; savePrefs(); }
@@ -3681,7 +3788,7 @@ function setTool(t) {
   if (t === 'table') return toggleTablePop();
   if (t === 'image') { closePopups(); $('#fileInput').click(); return; }
   commitEdit();
-  tempFrom = null; editingPal = null; tool = t; prefs.lastTool = t; savePrefs();
+  tempFrom = null; penReturn = null; editingPal = null; tool = t; prefs.lastTool = t; savePrefs();
   if (t !== 'select' && t !== 'lasso') selection.clear();
   hoverTarget = null;
   $$('#toolbar .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
@@ -4183,16 +4290,11 @@ $('#subbar').addEventListener('click', e => {
     savePrefs(); return updateSubbar();
   }
   if (a === 'dup') return duplicate();
-  if (a === 'copy') {
-    const c = copyData(); if (!c) return;
-    rememberClip(c);
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.human).catch(() => {});
-    toast('Copied — tap Paste on any note', 1800); return;
-  }
-  if (a === 'cut') { const c = copyData(); if (!c) return; rememberClip(c); deleteSelection(); toast('Cut — tap Paste to put it back', 1800); return; }
+  if (a === 'copy') return copySel();
+  if (a === 'cut') return cutSel();
   if (a === 'front' || a === 'back') return reorder(a === 'front');
   if (a === 'del') return deleteSelection();
-  if (a === 'lock') { pushUndo(); for (const it of selItems()) it.locked = 1; selection.clear(); changed(); syncMenu(); toast('Locked — press and hold it for 3 s to unlock', 2200); return; }
+  if (a === 'lock') return lockSel();
   if (a === 'edit') { const it = selItems()[0]; if (it) startEdit(it, null); return; }
   if (a === 'rotl' || a === 'rotr') return rotateImages(a === 'rotr' ? 1 : -1);
   if (a === 'crop') { const it = selItems()[0]; if (it && it.type === 'image') cropImage(it); return; }
@@ -4555,11 +4657,17 @@ function renderBoardList() {
 function popMenu(anchor, entries) {
   closePopMenu();
   const m = document.createElement('div'); m.className = 'panel menu card-menu'; m.id = 'popMenu'; m.setAttribute('role', 'menu');
-  m.innerHTML = entries.map(([label], i) => label === '-' ? '<div class="sep"></div>' : `<button role="menuitem" data-i="${i}">${esc(label)}</button>`).join('');
+  m.innerHTML = entries.map(([label, , cls], i) => label === '-' ? '<div class="sep"></div>' : `<button role="menuitem" data-i="${i}"${cls ? ` class="${cls}"` : ''}>${esc(label)}</button>`).join('');
   document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect(), mr = m.getBoundingClientRect();
-  m.style.left = clamp(r.right - mr.width, 8, innerWidth - mr.width - 8) + 'px';
-  m.style.top = (r.bottom + mr.height + 8 > innerHeight ? Math.max(8, r.top - mr.height - 4) : r.bottom + 4) + 'px';
+  const mr = m.getBoundingClientRect();
+  if (anchor.getBoundingClientRect) {
+    const r = anchor.getBoundingClientRect();
+    m.style.left = clamp(r.right - mr.width, 8, innerWidth - mr.width - 8) + 'px';
+    m.style.top = (r.bottom + mr.height + 8 > innerHeight ? Math.max(8, r.top - mr.height - 4) : r.bottom + 4) + 'px';
+  } else { // a point on the page (press and hold): above the finger so it isn't covered, else below
+    m.style.left = clamp(anchor.x - mr.width / 2, 8, innerWidth - mr.width - 8) + 'px';
+    m.style.top = (anchor.y - mr.height - 28 >= 8 ? anchor.y - mr.height - 28 : Math.min(anchor.y + 28, innerHeight - mr.height - 8)) + 'px';
+  }
   m.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { closePopMenu(); entries[b.dataset.i][1](); } };
   m.querySelector('button').focus();
 }
@@ -5484,5 +5592,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, get penReturn() { return penReturn; }, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
 })();

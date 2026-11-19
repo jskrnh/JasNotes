@@ -518,6 +518,8 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 .menu-label, #subbar .lbl { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
 .card-menu > button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 9px; }
 .card-menu > button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.card-menu > button.danger { color: var(--danger); }
+@media (pointer: coarse) { .card-menu > button { padding: 12px; } } /* 44px tap rows on touch */
 .card-menu .sep { height: 1px; background: var(--line); margin: 5px 4px; }
 
 /* --- options panel: docked beside its tool, with a pointer --- */
