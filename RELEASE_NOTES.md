@@ -3,6 +3,19 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.28.0 — 18 November 2026
+
+### New
+- **Press, hold and drag to move.** Hold a finger on something until the menu opens, then keep holding and drag. The menu closes and the item follows your finger. If you lift without moving, the menu stays open.
+- **More in the empty-space menu.** Press and hold empty space to get:
+  - **Paste here**
+  - **Select all**: selects everything you can move.
+  - **Insert picture here**: the picture lands exactly where you held.
+- **Choose how long to hold.** Settings → Pen & touch → **Press and hold**: Quick (0.4 s), Normal (0.5 s) or Slow (0.8 s). Pick Slow if the menu sometimes opens when you start a slow finger stroke.
+
+### Changed
+- **Easier to tap small buttons on a phone.** The undo/redo and top-bar icons, the size dots, the shape buttons, and the ⋯ buttons on notes, folders and pages now respond to taps in a full 44-pixel area. They look exactly the same as before.
+
 ## v1.27.0 — 18 November 2026
 
 ### New

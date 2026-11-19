@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.27.0'; // shown in Settings → About
+const APP_VERSION = '1.28.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -76,7 +76,7 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, holdMs: 500, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if (!prefs.startupV2) { prefs.startup = 'files'; prefs.startupV2 = 1; } // v1.17: open on the notes list (once; you can change it in Settings)
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
@@ -1317,7 +1317,7 @@ function cornerGesture(e, h) {
 // fills up while a finger is held still; the menu opens when it's full (world coords already set)
 function drawPressRing(c) {
   if (!longPress) return;
-  const t = (performance.now() - longPress.t0 - LP_SHOW) / (LONG_MS - LP_SHOW); if (t <= 0) return;
+  const t = (performance.now() - longPress.t0 - LP_SHOW) / (holdMs() - LP_SHOW); if (t <= 0) return;
   const z = cam.z, w = toWorld(longPress.x, longPress.y);
   c.save(); c.strokeStyle = uiDark ? '#7d97f5' : '#3157d5'; c.lineWidth = 3 / z; c.globalAlpha = 0.25; c.beginPath(); c.arc(w.x, w.y, 30 / z, 0, Math.PI * 2); c.stroke();
   c.globalAlpha = 0.9; c.beginPath(); c.arc(w.x, w.y, 30 / z, -Math.PI / 2, -Math.PI / 2 + Math.min(1, t) * Math.PI * 2); c.stroke(); c.restore();
@@ -2903,7 +2903,8 @@ function unlockItem(it) {
 // anything) — like other note apps. The pen touching down again goes back to the tool you had.
 // Text, shapes and sticky notes keep tap-to-place. Pressing and holding opens a small menu.
 const TAP_TOOLS = new Set(['pen', 'highlighter', 'eraser', 'lasso', 'tape', 'laser', 'connector', 'hand']);
-const LONG_MS = 500, LP_SHOW = 150; // the ring appears after LP_SHOW so ordinary taps don't flash it
+const LP_SHOW = 150; // the ring appears after LP_SHOW so ordinary taps don't flash it
+const holdMs = () => [400, 500, 800].includes(prefs.holdMs) ? prefs.holdMs : 500; // Settings → Pen & touch
 let longPress = null, lastTouchTime = 0;
 function fingerTapSelect(wp) {
   const it = hitItem(wp, 'touch'), from = tool;
@@ -2932,7 +2933,7 @@ function penOnSelection(e, wp) {
 function startLongPress(e, wp) {
   cancelLongPress();
   longPress = { pid: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), wp };
-  longPress.timer = setTimeout(fireLongPress, LONG_MS);
+  longPress.timer = setTimeout(fireLongPress, holdMs());
   const tick = () => { if (!longPress) return; requestRender(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 }
@@ -2941,9 +2942,21 @@ function fireLongPress() {
   const lp = longPress; longPress = null; requestRender();
   if (!lp || pinch || !pointers.has(lp.pid) || [...pointers.values()].filter(p => p.type === 'touch').length !== 1) return;
   if (gesture) { gesture.cancel(); gesture = null; } // drop the dot / marquee / pan this touch started
-  ignored.add(lp.pid); // lifting the finger does nothing else
   if (navigator.vibrate) navigator.vibrate(20);
-  canvasMenu(lp.x, lp.y, lp.wp);
+  const onThing = canvasMenu(lp.x, lp.y, lp.wp);
+  if (!onThing) { ignored.add(lp.pid); return; } // lifting the finger does nothing else
+  // held on something: it's selected and the menu is up. Keep holding and drag to move it instead.
+  const p = pointers.get(lp.pid), mg = moveGesture({ pointerId: lp.pid, clientX: lp.x, clientY: lp.y, pointerType: 'touch' });
+  let dragging = false;
+  gesture = {
+    ...mg,
+    move(ev) {
+      if (!dragging && Math.hypot(ev.clientX - lp.x, ev.clientY - lp.y) > 10) { dragging = true; closePopMenu(); }
+      if (dragging) mg.move(ev);
+    },
+    up(ev) { if (dragging) mg.up(ev); else mg.cancel(); },
+  };
+  if (p && Math.hypot(p.x - lp.x, p.y - lp.y) > 10) gesture.move({ clientX: p.x, clientY: p.y, pointerId: lp.pid });
 }
 // Select mode for the menu: from a drawing tool the pen brings it back; from text/shape/sticky, tap empty space
 function enterSelect() {
@@ -2963,12 +2976,19 @@ function canvasMenu(x, y, wp) {
     updateSubbar(); requestRender();
     const sel = selItems(), one = sel.length === 1 ? sel[0] : null;
     const edit = one && editable(one) ? [[one.type === 'line' ? 'Edit label' : 'Edit text', () => startEdit(one, null)], ['-']] : [];
-    return popMenu({ x, y }, [...edit, ['Cut', cutSel], ['Copy', copySel], ['Duplicate', duplicate], paste, ['-'],
+    popMenu({ x, y }, [...edit, ['Cut', cutSel], ['Copy', copySel], ['Duplicate', duplicate], paste, ['-'],
       ['Bring to front', () => reorder(true)], ['Send to back', () => reorder(false)], ['Lock', lockSel], ['-'], ['Delete', deleteSelection, 'danger']]);
+    return true;
   }
   const locked = lockedAt(wp);
-  if (locked) return popMenu({ x, y }, [['Unlock', () => unlockItem(locked)], paste]);
-  popMenu({ x, y }, [paste]);
+  if (locked) { popMenu({ x, y }, [['Unlock', () => unlockItem(locked)], paste]); return false; }
+  popMenu({ x, y }, [paste, ['Select all', selectAll], ['Insert picture here', () => { pictureAt = wp; $('#fileInput').click(); }]]);
+  return false;
+}
+function selectAll() {
+  const all = items.filter(i => !i.locked && visible(i)).map(i => i.id);
+  if (!all.length) return toast('Nothing to select yet', 1200);
+  enterSelect(); selection = new Set(all); updateSubbar(); requestRender();
 }
 
 cv.addEventListener('pointermove', e => {
@@ -3244,7 +3264,9 @@ async function insertImages(files, at) {
   pushUndo(); items.push(...added); index();
   autoSelect(); selection = new Set(added.map(a => a.id)); changed();
 }
-$('#fileInput').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; insertFiles(f, viewCenter()); });
+let pictureAt = null; // set by "Insert picture here"; otherwise pictures land in the middle of the screen
+$('#fileInput').addEventListener('change', e => { const f = [...e.target.files], at = pictureAt || viewCenter(); pictureAt = null; e.target.value = ''; if (f.length) insertFiles(f, at); });
+addEventListener('focus', () => setTimeout(() => { pictureAt = null; }, 1500)); // picker closed without choosing
 let pdfNewNote = false;
 $('#pdfInput').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; const fresh = pdfNewNote; pdfNewNote = false; if (!f) return;
@@ -5290,6 +5312,7 @@ function syncMenu() {
   $$('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === prefs.theme));
   $$('#fingerSeg button').forEach(b => b.classList.toggle('on', b.dataset.finger === prefs.fingerMode));
   $$('#penTimeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.sec === prefs.penTimeout));
+  $$('#holdSeg button').forEach(b => b.classList.toggle('on', +b.dataset.ms === holdMs()));
   $('#penTimeRow').hidden = prefs.fingerMode !== 'auto';
   $('#unlockBtn').hidden = !items.some(i => i.locked);
   if (board) {
@@ -5311,6 +5334,7 @@ $('#startupSeg').addEventListener('click', e => { const b = e.target.closest('bu
 $('#penBtnSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penButton = b.dataset.b; savePrefs(); syncMenu(); });
 $('#themeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.theme = b.dataset.theme; if (b.dataset.theme === 'dark' || b.dataset.theme === 'oled') prefs.darkKind = b.dataset.theme; savePrefs(); applyTheme(); syncMenu(); });
 $('#fingerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.fingerMode = b.dataset.finger; savePrefs(); syncMenu(); });
+$('#holdSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.holdMs = +b.dataset.ms; savePrefs(); syncMenu(); });
 $('#penTimeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.penTimeout = +b.dataset.sec; savePrefs(); syncMenu(); });
 $('#paperSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !board) return;
@@ -5592,5 +5616,5 @@ async function init() {
 init();
 
 // test hook — only when the page is opened with ?debug
-if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, get penReturn() { return penReturn; }, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll: () => { selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); } };
+if (new URLSearchParams(location.search).has('debug')) window.__jn = { applyDock, get items() { return items; }, get board() { return board; }, cam, get selection() { return selection; }, save, setTool, addPageBtn, rotHandle, selBBox, getFrame, handlesOf, get prefs() { return prefs; }, get zb() { return zb; }, openZoom, get boardsList() { return boardsList; }, saveThumbNow, recognizeShape, get layers() { return layers; }, get tool() { return tool; }, get penReturn() { return penReturn; }, polyWorld, get fading() { return fading; }, renderPagePanel, markDirty, openPages, get pageClip() { return pageClip; }, openLayers, groupSel, ungroupSel, selectAll };
 })();

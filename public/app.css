@@ -520,6 +520,13 @@ body.dock-top .tsep, body.dock-bottom .tsep { margin: 8px 4px; }
 .card-menu > button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .card-menu > button.danger { color: var(--danger); }
 @media (pointer: coarse) { .card-menu > button { padding: 12px; } } /* 44px tap rows on touch */
+/* Touch: small icon buttons keep their look but get an invisible 44px hit area */
+@media (pointer: coarse) {
+  .ib, .sz, .shapebtn { position: relative; }
+  .ib::before, .sz::before, .shapebtn::before, .fmore::before, .bmore::before, .pg-more::before {
+    content: ''; position: absolute; top: min(0px, calc(50% - 22px)); bottom: min(0px, calc(50% - 22px)); left: min(0px, calc(50% - 22px)); right: min(0px, calc(50% - 22px));
+  }
+}
 .card-menu .sep { height: 1px; background: var(--line); margin: 5px 4px; }
 
 /* --- options panel: docked beside its tool, with a pointer --- */
