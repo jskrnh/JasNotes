@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.29.0'; // shown in Settings → About
+const APP_VERSION = '1.29.1'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -2879,7 +2879,7 @@ async function showBackups() {
     const now = card.querySelector('[data-now]');
     if (now) now.onclick = async () => {
       now.disabled = true; card.querySelector('#bkMsg').textContent = 'Backing up… this can take a minute.';
-      try { const r = await send('POST', '/api/backup'); card.querySelector('#bkMsg').textContent = `Done — ${r.lastFiles} files, ${mb(r.lastSize)}.`; }
+      try { const r = await send('POST', '/api/backup'); card.querySelector('#bkMsg').textContent = `Done — ${r.lastFiles} file${r.lastFiles === 1 ? '' : 's'}, ${mb(r.lastSize)}.`; }
       catch (err) { card.querySelector('#bkMsg').textContent = 'Failed: ' + err.message; }
       now.disabled = false;
     };
@@ -4739,7 +4739,7 @@ function renderPeople() {
   if (el.hidden) return;
   const others = list.filter(p => p.id !== clientId);
   el.innerHTML = others.slice(0, 3).map(p => `<i style="background:${personColor(p.id)}">${esc((p.name || '?').trim().charAt(0).toUpperCase())}</i>`).join('') + (others.length > 3 ? `<b>+${others.length - 3}</b>` : '');
-  el.title = el.ariaLabel = `${list.length} people in this note`;
+  el.title = el.ariaLabel = `${list.length} ${list.length === 1 ? 'person' : 'people'} in this note`;
 }
 $('#people').addEventListener('click', () => {
   if (!collab) return;
@@ -5842,7 +5842,7 @@ async function offerMove() {
     if (mine.length) { await serverStore.saveFolders([...new Set((await serverStore.folders()).concat(mine))]); localStorage.removeItem('jn-folders'); }
   } catch {}
   hideToast();
-  toast(moved === local.length ? `Moved ${moved} note${moved > 1 ? 's' : ''} into your account` : `Moved ${moved} of ${local.length} notes — the rest are still in this browser`, 3500);
+  toast(moved === local.length ? `Moved ${moved} note${moved > 1 ? 's' : ''} into your account` : `Moved ${moved} of ${local.length} note${local.length === 1 ? '' : 's'} — the rest are still in this browser`, 3500);
 }
 // ---------- start ----------
 async function init() {

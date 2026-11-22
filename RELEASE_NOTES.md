@@ -3,6 +3,20 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.29.1 — 21 November 2026
+
+### Better on phones and tablets
+- **Buttons respond the moment you touch them.** Tools, buttons, chips, tabs and the note list press in slightly under your finger or pen, so you can feel the tap land.
+- **No stuck highlights.** Buttons, menu rows, tabs and notes no longer stay highlighted after you tap them. Hover effects now only show when you're using a mouse.
+- **Taps are quicker.** Buttons no longer wait to check for a double-tap before they react.
+- **Menus and dialogs fit the screen.** The ☰ menu and pop-up dialogs size to the part of the screen you can actually see, so their bottom edge isn't hidden behind the browser bar.
+
+### Smoother
+- With **Reduce motion** turned on in your device settings, fades are kept but nothing slides or moves.
+
+### Fixed
+- "1 people in this note", "1 files" and "of 1 notes" now read "1 person", "1 file" and "of 1 note".
+
 ## v1.29.0 — 19 November 2026
 
 ### New
