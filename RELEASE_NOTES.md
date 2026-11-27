@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.29.2 — 27 November 2026
+
+### Fixed
+- **Shared notes work again.** Opening a note from a share link (view-only or can-edit) showed a stretched, blurry page where drawing landed in the wrong place, so the note couldn't be used. The page is now sized to the screen the moment the link opens, so the note looks sharp and drawing, moving and zooming work for the people you share with.
+
 ## v1.29.1 — 21 November 2026
 
 ### Better on phones and tablets

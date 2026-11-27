@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.29.1'; // shown in Settings → About
+const APP_VERSION = '1.29.2'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -5846,9 +5846,9 @@ async function offerMove() {
 }
 // ---------- start ----------
 async function init() {
+  applyTheme(); resize(); updateDots(); updateUndo(); // size the canvas first — share links need it too
   const shareToken = new URLSearchParams(location.search).get('s');
   if (shareToken) return initShare(shareToken);
-  applyTheme(); resize(); updateDots(); updateUndo();
   let st = { user: null };
   try { st = await api('/api/state'); } catch { /* offline or no server: carry on with this browser's boards */ }
   // a static copy of the app (no JasNotes server behind it) can only keep boards in the browser
