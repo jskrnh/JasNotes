@@ -294,6 +294,7 @@ export class Auth extends Store {
       const again = this.get('migrateKey') && (await sha(key)) === this.get('migrateKey'); // the same old server trying again
       if ((Object.keys(this.users).length && !again) || this.get('migrated') || key.length < 32) return err(403, 'This server already has accounts');
       const b = await body(req, 20 * MB);
+      if (!b.users || !Object.keys(b.users).length) return err(400, 'No accounts were sent');
       this.put('migrateKey', await sha(key));
       this.users = b.users || {}; this.sessions = b.sessions || {}; this.saveUsers(); this.saveSessions();
       return json({ ok: true });

@@ -790,6 +790,7 @@ async function migrateTo(base) {
       headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', 'x-migrate-key': key, Origin: base } });
     if (!r.ok) throw new Error(`${step}: ${r.status} ${(await r.text()).slice(0, 200)}`);
   };
+  if (!Object.keys(users).length) throw new Error(`no accounts found in ${DATA}: check the volume points at your JasNotes data`);
   pruneSessions();
   await post('start', { users, sessions });
   let notes = 0, pics = 0;
