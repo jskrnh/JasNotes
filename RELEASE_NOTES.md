@@ -3,6 +3,15 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.30.1 — 28 November 2026
+
+### Writing on iPad
+- **Resting your palm no longer loses letters.** iPadOS treated a resting palm as a long press and cancelled the Apple Pencil stroke in progress, so every other letter could vanish. Now the canvas stops that long press, and a stroke the system does cancel is kept instead of thrown away.
+- **No more Paste / Select / Select All menu popping up while you write.** It came from the same long press. Any search or rename box left open also lets go when you start drawing.
+
+### On a computer
+- **The right mouse button no longer erases.** Right-clicking the note opens its menu, and the pen's side button still erases as before.
+
 ## v1.30.0 — 27 November 2026
 
 ### New home: Cloudflare

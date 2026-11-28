@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.30.0'; // shown in Settings → About
+const APP_VERSION = '1.30.1'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -1809,9 +1809,10 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       for (const ce of (list && list.length ? list : [ev])) add(ce);
       requestRender();
     },
+    keep() { return this.up(null); }, // the system cancelled the pointer (iPad palm): keep what was drawn
     up(ev) {
       clearTimeout(holdT);
-      if (!snapped) { const w = map(ev); if (last && Math.hypot(w.x - last.x, w.y - last.y) > minD) it.pts.push([rd(w.x), rd(w.y), it.pts[it.pts.length - 1][2]]); }
+      if (!snapped && ev) { const w = map(ev); if (last && Math.hypot(w.x - last.x, w.y - last.y) > minD) it.pts.push([rd(w.x), rd(w.y), it.pts[it.pts.length - 1][2]]); }
       live = null; endFastLive();
       if (fade) { addFading(it); return it; } // disappearing ink is never saved
       if (!hl && !snapped && prefs.scribble !== '0' && scribbleOut(it, zs)) return null;
@@ -2586,9 +2587,7 @@ function movePinch() {
 //   'erase'  - hold the button to erase (pressed before touching, or mid-stroke)
 //   'toggle' - click the button while hovering to switch pen <-> eraser (works when holding can't)
 //   'none'   - ignore the button
-const penBtnBits = e => e.pointerType === 'pen'
-  ? (e.buttons & 38) !== 0 || e.button === 2 || e.button === 5
-  : e.pointerType === 'mouse' && ((e.buttons & 2) !== 0 || e.button === 2); // mouse: right-drag
+const penBtnBits = e => e.pointerType === 'pen' && ((e.buttons & 38) !== 0 || e.button === 2 || e.button === 5);
 const penButtonErases = e => prefs.penButton === 'erase' && (penBtnBits(e) || (nativeBtn && e.pointerType === 'pen'));
 let penBtnHover = 0, penBtnDownAt = 0, lastToggle = 0, toolBeforeEraser = 'pen', lastPenEv = null;
 // Firefox (Android) doesn't report the S-Pen button as a pointer button: a press shows up as a context menu while the tip
@@ -2689,6 +2688,8 @@ const penMode = () => prefs.fingerMode === 'pan' || (prefs.fingerMode === 'auto'
 // ---------- pointer events ----------
 // The canvas must never steal focus from the text editor (mousedown's default action does).
 cv.addEventListener('mousedown', e => e.preventDefault());
+cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); // iPad: a resting palm must not start the
+cv.addEventListener('touchmove', e => e.preventDefault(), { passive: false });  // system's long-press menu, which cancels the pen
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); stopGlide();
   if (e.pointerType === 'touch' && e.width > 60 && e.height > 60) return; // palm-sized contact
@@ -2702,6 +2703,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && penMode() && (penDown || Date.now() - lastPenTime < 350) && tool !== 'select' && tool !== 'hand') return; // palm while writing
   closePopups();
   if (editing) { const wasText = tool === 'text'; commitEdit(); if (wasText) return; }
+  const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) ae.blur();
 
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
   try { cv.setPointerCapture(e.pointerId); } catch {}
@@ -2823,6 +2825,8 @@ function zoomDragGesture(e) {
     up() { requestRender(); }, cancel() { zb.x = o.x; zb.y = o.y; requestRender(); },
   };
 }
+zcv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+zcv.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 zcv.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (e.pointerType === 'pen') { penDown = true; lastPenTime = Date.now(); }
@@ -2843,8 +2847,8 @@ const zEnd = cancel => e => {
   if (e.pointerType === 'pen') { penDown = false; lastPenTime = Date.now(); }
   if (!zg || zg.pid !== e.pointerId) return;
   const g = zg; zg = null;
-  if (cancel) { g.cancel(); return renderZoom(); }
-  const it = g.up(e);
+  if (cancel && !g.keep) { g.cancel(); return renderZoom(); }
+  const it = cancel ? g.keep() : g.up(e);
   if (it && it.type === 'stroke' && Math.max(...it.pts.map(p => p[0])) > zb.x + zb.w * 0.78) zoomAdvance(0.6);
   requestRender();
 };
@@ -3048,7 +3052,7 @@ function endPointer(e, cancel) {
   }
   if (gesture && gesture.pid === e.pointerId) {
     const g = gesture; gesture = null;
-    cancel ? g.cancel() : g.up(e);
+    if (!cancel) g.up(e); else if (g.keep) g.keep(); else g.cancel();
   }
   requestRender();
 }
