@@ -3,6 +3,11 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.30.2 — 28 November 2026
+
+### Rainbow pen
+- **The rainbow pen is drawn as one smooth, solid line.** Its colours now blend gradually along the stroke, with no dashed edges and no darker patches where the pieces overlapped. This also changes rainbow writing you've already done.
+
 ## v1.30.1 — 28 November 2026
 
 ### Writing on iPad

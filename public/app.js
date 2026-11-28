@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.30.1'; // shown in Settings → About
+const APP_VERSION = '1.30.2'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -709,24 +709,22 @@ function drawStroke(c, it) {
 }
 // Rainbow pen: the colour runs through the spectrum along the stroke, with a soft halo.
 function drawRainbow(c, it) {
-  const P = it.pts, w = it.size, step = Math.max(3, w * 0.8);
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  if (P.length === 1) { c.fillStyle = 'hsl(0,95%,63%)'; c.beginPath(); c.arc(P[0][0], P[0][1], w / 2, 0, Math.PI * 2); c.fill(); return; }
-  const chunks = []; let len = 0, cur = [P[0]], cl = 0; // runs of points about `step` long, each with one colour
+  // short solid runs whose colour drifts smoothly along the line; round caps hide the joins
+  const P = it.pts, w = it.size, step = Math.max(1.5, w * 0.35);
+  c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = w;
+  const hue = at => `hsl(${Math.round(at * 0.55) % 360},92%,58%)`;
+  if (P.length === 1) { c.fillStyle = hue(0); c.beginPath(); c.arc(P[0][0], P[0][1], w / 2, 0, Math.PI * 2); c.fill(); return; }
+  const glow = it.glow;
+  let len = 0, cur = [P[0]], cl = 0;
+  const flush = () => {
+    const col = hue(len - cl / 2);
+    c.strokeStyle = col; if (glow) c.shadowColor = col;
+    c.beginPath(); c.moveTo(cur[0][0], cur[0][1]); for (let k = 1; k < cur.length; k++) c.lineTo(cur[k][0], cur[k][1]); c.stroke();
+  };
   for (let i = 1; i < P.length; i++) {
     const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
     cur.push(P[i]); cl += d; len += d;
-    if (cl >= step || i === P.length - 1) { chunks.push([cur, len]); cur = [P[i]]; cl = 0; }
-  }
-  const glow = it.glow, sh = c.shadowBlur;
-  for (const pass of [0, 1]) {
-    if (pass === 0) { c.save(); c.shadowBlur = 0; c.globalAlpha *= 0.2; c.lineWidth = w * 2.4; c.lineCap = 'butt'; } // soft halo (butt ends so the runs don't bead where they meet)
-    else { c.restore(); c.lineWidth = w; if (glow) c.shadowBlur = sh; }
-    for (const [pts, at] of chunks) {
-      const col = `hsl(${Math.round(at * 0.55) % 360},95%,63%)`;
-      c.strokeStyle = col; if (pass && glow) c.shadowColor = col;
-      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.stroke();
-    }
+    if (cl >= step || i === P.length - 1) { flush(); cur = [P[i]]; cl = 0; }
   }
 }
 function drawShape(c, it) {
