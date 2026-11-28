@@ -43,7 +43,6 @@ async function body(req, max, kind = 'json') {
 
 // ---------- passwords ----------
 // ponytail: 30k PBKDF2 rounds fit the free plan's 10 ms CPU per request; raise ITER on Workers Paid (old hashes keep working).
-// Passwords moved from the old server are bcrypt, too slow to check here: those accounts set a new one once.
 const ITER = 30000;
 async function pbkdf2(pw, salt, iter) {
   const k = await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveBits']);
@@ -59,7 +58,6 @@ async function checkPw(pw, stored) {
   const got = await pbkdf2(pw, unb64(s), +it), want = unb64(h);
   return got.length === want.length && crypto.subtle.timingSafeEqual(got, want);
 }
-const isLegacy = u => !String(u.hash || '').startsWith('pbkdf2$');
 
 function cleanPage(p, fallback) {
   if (!p || typeof p !== 'object') return fallback || { size: 'infinite' };
@@ -90,7 +88,7 @@ function noteTexts(list) {
 }
 
 // ---------- the Worker ----------
-const AUTH_ROUTES = /^\/api\/(state|setup|signup|login|logout|logout-all|sessions|password|backup|admin\/|migrate\/)/;
+const AUTH_ROUTES = /^\/api\/(state|setup|signup|login|logout|logout-all|sessions|password|backup|admin\/)/;
 const whoCache = new Map(); // ponytail: 30 s per-isolate cache of session -> account; a sign-out elsewhere can take 30 s to reach this isolate
 export default {
   async fetch(req, env) {
@@ -192,8 +190,6 @@ export class Auth extends Store {
     return `jn_sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}; Secure`;
   }
   async createUser(req, { username, password }) {
-    if (this.env.WAIT_FOR_MIGRATION && !this.get('migrated') && !Object.keys(this.users).length)
-      return err(503, 'JasNotes is being moved here. Try again soon.');
     if (typeof username !== 'string' || !USER_RE.test(username)) return err(400, 'Username: 3–32 letters, numbers, . _ -');
     if (typeof password !== 'string' || password.length < 8) return err(400, 'Password must be at least 8 characters');
     const key = username.toLowerCase();
@@ -209,10 +205,9 @@ export class Auth extends Store {
   }
   async route(req) {
     const p = new URL(req.url).pathname, M = req.method;
-    if (p.startsWith('/api/migrate/')) return this.migrate(req, p.slice(13));
     if (p === '/api/state') {
       const user = await this.current(req);
-      return json({ setupNeeded: !Object.keys(this.users).length, allowSignup: true, user, live: 'ws', needsPassword: !!user && isLegacy(this.users[user]) });
+      return json({ setupNeeded: !Object.keys(this.users).length, allowSignup: true, user, live: 'ws' });
     }
     if (p === '/api/setup' && M === 'POST') {
       if (Object.keys(this.users).length) return err(403, 'Already set up');
@@ -228,7 +223,6 @@ export class Auth extends Store {
       const key = typeof username === 'string' ? username.toLowerCase().slice(0, 64) : '', ip = 'ip:' + ipOf(req);
       if (this.over(ip, 8) || (key && this.over('u:' + key, 10))) return err(429, 'Too many attempts. Try again in 15 minutes.');
       const u = this.users[key];
-      if (u && isLegacy(u)) return err(403, 'JasNotes has moved, so this account needs a new password. If you’re still signed in on another device, set one in Settings. Otherwise ask the owner to set one for you.', { reset: true });
       const ok = await checkPw(typeof password === 'string' ? password.slice(0, 200) : '', u && u.hash);
       if (!u || !ok) { this.bump(ip); if (key) this.bump('u:' + key); return err(401, 'Wrong username or password'); }
       this.fails.delete(ip); this.fails.delete('u:' + key);
@@ -249,8 +243,7 @@ export class Auth extends Store {
     }
     if (p === '/api/password' && M === 'POST') {
       const { current, next: nw } = await body(req, 16 * 1024), u = this.users[me];
-      // an account moved from the old server can't have its bcrypt password checked here: being signed in is the proof
-      if (!isLegacy(u) && !(await checkPw(String(current || ''), u.hash))) return err(401, 'Current password is wrong');
+      if (!(await checkPw(String(current || ''), u.hash))) return err(401, 'Current password is wrong');
       if (typeof nw !== 'string' || nw.length < 8) return err(400, 'New password must be at least 8 characters');
       u.hash = await hashPw(nw); this.saveUsers();
       for (const k in this.sessions) if (this.sessions[k].user === me) delete this.sessions[k]; // sign out every other device
@@ -261,7 +254,7 @@ export class Auth extends Store {
       if (p === '/api/admin/users' && M === 'GET') {
         const owner = this.ownerName(), list = Object.entries(this.users).sort((a, b) => a[1].created - b[1].created);
         const used = await Promise.all(list.map(([k]) => account(this.env, k).usage()));
-        return json(list.map(([k, u], i) => ({ user: k, name: u.name, created: u.created, used: used[i], limitMB: u.limitMB || 0, owner: k === owner, needsPassword: isLegacy(u) })));
+        return json(list.map(([k, u], i) => ({ user: k, name: u.name, created: u.created, used: used[i], limitMB: u.limitMB || 0, owner: k === owner })));
       }
       const m = p.match(/^\/api\/admin\/users\/([^/]+)$/);
       if (m && M === 'PATCH') {
@@ -286,43 +279,6 @@ export class Auth extends Store {
     }
     return err(404, 'Not found');
   }
-
-  // One-time move from the old server: it sends a key with the first request, while this server has no accounts.
-  async migrate(req, step) {
-    const key = req.headers.get('x-migrate-key') || '';
-    if (step === 'start') {
-      const again = this.get('migrateKey') && (await sha(key)) === this.get('migrateKey'); // the same old server trying again
-      if ((Object.keys(this.users).length && !again) || this.get('migrated') || key.length < 32) return err(403, 'This server already has accounts');
-      const b = await body(req, 20 * MB);
-      if (!b.users || !Object.keys(b.users).length) return err(400, 'No accounts were sent');
-      this.put('migrateKey', await sha(key));
-      this.users = b.users || {}; this.sessions = b.sessions || {}; this.saveUsers(); this.saveSessions();
-      return json({ ok: true });
-    }
-    if (this.get('migrated') || !key || (await sha(key)) !== this.get('migrateKey')) return err(403, 'Not allowed');
-    const url = new URL(req.url), user = String(url.searchParams.get('user') || '').toLowerCase();
-    if (step === 'blob') {
-      if (!this.users[user]) return err(400, 'No such account');
-      await account(this.env, user).importBlob(String(url.searchParams.get('k') || ''), await body(req, 30 * MB, 'raw'));
-      return json({ ok: true });
-    }
-    const b = await body(req, 20 * MB);
-    if (step === 'board' || step === 'folders') {
-      if (!this.users[b.user]) return err(400, 'No such account');
-      if (step === 'board') await account(this.env, b.user).importBoard(b.meta, b.items || [], !!b.first);
-      else await account(this.env, b.user).importFolders(b.folders || []);
-      return json({ ok: true });
-    }
-    if (step === 'shares') { // token -> { owner, board, mode, created, expires }
-      const per = {};
-      for (const [t, s] of Object.entries(b.shares || {})) if (TOKEN_RE.test(t) && s && this.users[s.owner]) { this.tokens[t] = s.owner; (per[s.owner] = per[s.owner] || []).push({ token: t, ...s }); }
-      this.put('tokens', this.tokens);
-      for (const [o, list] of Object.entries(per)) await account(this.env, o).importShares(list);
-      return json({ ok: true });
-    }
-    if (step === 'done') { this.put('migrated', Date.now()); this.sql.exec("DELETE FROM kv WHERE k='migrateKey'"); return json({ ok: true }); }
-    return err(404, 'Not found');
-  }
 }
 
 // ---------- one account: notes, items, pictures, links, live rooms ----------
@@ -340,25 +296,6 @@ export class Account extends Store {
   }
   // RPC
   usage() { return this.one('SELECT (SELECT IFNULL(SUM(length(json)), 0) FROM items) + (SELECT IFNULL(SUM(length(v)), 0) FROM blobs) AS n').n; }
-  importBlob(k, bytes) { if (/^(img\/[a-f0-9]{32}\.(png|jpg|webp|gif)|thumb\/[a-z0-9]{6,40})$/.test(k)) this.putBlob(k, bytes); }
-  importFolders(list) { this.put('folders', [...new Set(list.map(cleanFolder).filter(Boolean))].slice(0, 500)); }
-  importBoard(m, rows, first) {
-    if (!ID_RE.test(m.id || '')) return;
-    this.ctx.storage.transactionSync(() => {
-      if (first) {
-        this.sql.exec('DELETE FROM items WHERE board=?', m.id);
-        this.sql.exec('INSERT OR REPLACE INTO boards VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', m.id, String(m.name || 'Untitled').slice(0, 120),
-          BGS.includes(m.bg) ? m.bg : 'dots', PAPERS.includes(m.paper) ? m.paper : 'auto', JSON.stringify(cleanPage(m.page)),
-          Array.isArray(m.layers) ? JSON.stringify(cleanLayers(m.layers)) : null, +m.version || 1, +m.created || +m.updatedAt || Date.now(),
-          +m.updatedAt || Date.now(), cleanFolder(m.folder) || null, m.pinned ? 1 : null, +m.thumbAt || null, +m.trashedAt || null);
-      }
-      let pos = this.one('SELECT IFNULL(MAX(pos), 0) AS m FROM items WHERE board=?', m.id).m;
-      for (const [id, s] of rows) this.sql.exec('INSERT OR REPLACE INTO items VALUES(?,?,?,?)', m.id, String(id).slice(0, 40), ++pos, s);
-    });
-  }
-  importShares(list) {
-    for (const s of list) if (ID_RE.test(s.board || '')) this.sql.exec('INSERT OR REPLACE INTO shares VALUES(?,?,?,?,?,0)', s.token, s.board, s.mode === 'edit' ? 'edit' : 'view', +s.created || Date.now(), +s.expires || 0);
-  }
 
   // pictures and thumbnails, split into rows under the 2 MB row limit
   putBlob(k, bytes) {
@@ -557,7 +494,7 @@ export class Account extends Store {
     if (p === '/api/folders' && M === 'PUT') {
       const list = (await body(req, 256 * 1024)).folders;
       if (!Array.isArray(list) || list.length > 500) return err(400, 'Send a list of folder names');
-      this.importFolders(list); return json({ ok: true });
+      this.put('folders', [...new Set(list.map(cleanFolder).filter(Boolean))]); return json({ ok: true });
     }
     if (p === '/api/images' && M === 'POST') return this.saveImage(req, limit);
     const im = p.match(/^\/api\/images\/([^/]+)$/);

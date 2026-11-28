@@ -6,16 +6,10 @@
 ## v1.30.0 — 27 November 2026
 
 ### New home: Cloudflare
-- **JasNotes now runs on Cloudflare instead of your home server.** Notes, pictures, folders, the trash, share links and accounts all move across in one go, so your home server no longer stores anything. It stays free on Cloudflare's free plan: up to 5 GB in total and up to 1 GB per account.
+- **JasNotes now runs on Cloudflare instead of your home server.** It starts fresh: the first account you create becomes the owner. It stays free on Cloudflare's free plan: up to 5 GB in total and up to 1 GB per account.
 - **Every note you're signed in to is now live.** Changes show up on your other devices within about a second, as they already did for shared notes. If you go offline, your changes are kept on the device and sent when you're back.
 - **Backups:** Cloudflare can roll everything back to any moment in the last 30 days, so the monthly GitHub backup isn't needed any more.
-
-### Passwords
-- **Each account sets a new password once.** Passwords from the home server can't be checked on Cloudflare's free plan, so they don't carry over. Anyone still signed in stays signed in and is asked for a new password the next time they open the app. Anyone signed out sees a message asking the owner for help.
-- **The owner can set a password for any account:** Settings → Accounts → Set password. Accounts that still need one show **Needs password**.
-
-### Notes
-- While the move runs, the home server turns read-only, so nothing gets saved there that Cloudflare doesn't have.
+- **The owner can set a password for any account:** Settings → Accounts → Set password.
 
 ## v1.29.3 — 27 November 2026
 

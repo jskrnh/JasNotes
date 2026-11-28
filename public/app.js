@@ -5549,7 +5549,7 @@ async function showAccounts() { // owner: every account, what it uses, and its l
   let list; try { list = await api('/api/admin/users'); } catch (err) { return toast(err.message); }
   const row = u => `<tr><td>${esc(u.name)}${u.owner ? ' <span class="muted small">(owner)</span>' : ''}</td><td class="num">${fmtMB(u.used)}</td>`
     + `<td><input class="input acc-lim" type="number" min="1" step="1" inputmode="numeric" data-user="${esc(u.user)}" value="${u.limitMB || ''}" placeholder="No limit" aria-label="Storage limit for ${esc(u.name)} in MB"> MB</td>`
-    + `<td><button class="btn small" data-pw="${esc(u.user)}" aria-label="Set a password for ${esc(u.name)}">${u.needsPassword ? 'Needs password' : 'Set password'}</button></td></tr>`;
+    + `<td><button class="btn small" data-pw="${esc(u.user)}" aria-label="Set a password for ${esc(u.name)}">Set password</button></td></tr>`;
   openDialog(`<h2>Accounts</h2><p class="muted" style="margin:0 0 10px">New accounts get 50 MB. Change a limit and it saves right away; leave it empty for no limit.</p>`
     + `<div class="acc-wrap"><table class="acc"><thead><tr><th>Account</th><th class="num">Used</th><th>Limit</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
     + `<div class="btns"><button class="btn primary" data-x>Done</button></div>`, (card, close) => {
@@ -5891,7 +5891,6 @@ async function init() {
   $('#whoami').textContent = account ? 'Signed in as ' + account : 'Not signed in — notes are saved in this browser only.';
   if (account) showStorage();
   if (account) await offerMove();
-  if (account && st.needsPassword) openPassword(true); // moved from the old server: set a new password once
   try { await loadBoards(); } catch (err) {
     if (store.local) { toast('This browser is blocking storage (private mode?) — notes won’t be kept', 5000); }
     else throw err;
