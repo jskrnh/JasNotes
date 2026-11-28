@@ -5,8 +5,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Signing key for sideloaded builds: kept in this (private) repo so every build installs over the last one.
-val signing = Properties().apply { rootProject.file("signing/signing.properties").inputStream().use(::load) }
+// Signing key for sideloaded builds. It is not kept in the repo: the Android workflow writes it from the
+// repository secrets (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+// For a local build, put the same values in android/signing/signing.properties (git ignores that folder).
+val signing = Properties().apply {
+    val f = rootProject.file("signing/signing.properties")
+    if (f.exists()) f.inputStream().use(::load)
+    System.getenv("ANDROID_KEYSTORE_PASSWORD")?.let { setProperty("storePassword", it) }
+    System.getenv("ANDROID_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
+    System.getenv("ANDROID_KEY_PASSWORD")?.let { setProperty("keyPassword", it) }
+    if (getProperty("storeFile") == null) setProperty("storeFile", "jasnotes.jks")
+}
 
 android {
     namespace = "xyz.jskrnh.jasnotes"

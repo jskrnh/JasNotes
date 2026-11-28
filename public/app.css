@@ -41,7 +41,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); overscroll-behavior: none; }
-body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-property: opacity, color, background-color, border-color !important; animation: none !important; } } /* keep fades, drop movement */
@@ -66,7 +66,7 @@ input, textarea { font: inherit; color: inherit; }
 
 .ib { width: 36px; height: 36px; border: 0; background: none; display: grid; place-items: center; padding: 0; }
 @media (hover: hover) and (pointer: fine) { .ib:hover { background: var(--paper); } }
-.ib:disabled { opacity: .35; cursor: default; background: none; }
+.ib:disabled { opacity: .35; cursor: not-allowed; background: none; color: var(--muted); }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Toolbar: centred on whichever side it is docked to */
@@ -247,6 +247,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; color:
 .btn.small { padding: 6px 10px; font-size: 13px; }
 .btn.wide { width: 100%; }
 .btn.danger { color: #fff; background: var(--danger); border-color: var(--danger); }
+:root[data-theme="dark"] .btn.danger { color: #11131a; } /* white on the lighter dark-mode red was 3:1 */
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 

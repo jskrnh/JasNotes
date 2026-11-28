@@ -12,26 +12,45 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
     steps:
+      - name: Signing key missing
+        if: env.HAS_KEY != 'true'
+        run: echo "::warning::Add the ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD repository secrets to build the app."
       - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
       - uses: actions/setup-java@v4
+        if: env.HAS_KEY == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        if: env.HAS_KEY == 'true'
         with:
           gradle-version: '8.11.1'
+      - name: Write the signing key from the repository secrets
+        if: env.HAS_KEY == 'true'
+        run: mkdir -p android/signing && echo "$KEYSTORE_B64" | base64 -d > android/signing/jasnotes.jks
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
       - name: Build the signed APK
+        if: env.HAS_KEY == 'true'
         env:
           VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle -p android assembleRelease -PappVersion=1.0.${{ github.run_number }} --no-daemon
-      - run: cp android/app/build/outputs/apk/release/app-release.apk jasnotes.apk
+      - if: env.HAS_KEY == 'true'
+        run: cp android/app/build/outputs/apk/release/app-release.apk jasnotes.apk
       - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
         with:
           name: jasnotes-apk-${{ github.ref_name }}
           path: jasnotes.apk
       - name: Publish to the "android" release (main only)
-        if: github.ref_name == 'main'
+        if: env.HAS_KEY == 'true' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

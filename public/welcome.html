@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f5f1">
-<title>JasNotes — an endless notebook for pen, ideas and flowcharts</title>
+<title>JasNotes: an endless notebook for pen, ideas and flowcharts</title>
 <meta name="description" content="Handwrite with Apple Pencil or S-Pen, sketch flowcharts, and drop in tables, pictures and PDFs on an endless canvas that lives on your own server.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -59,7 +59,6 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* hero */
 .hero { padding: clamp(48px, 9vw, 110px) 0 0; }
-.eyebrow { font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--accent); margin: 0 0 18px; }
 h1 { font: 500 clamp(42px, 7.4vw, 92px)/.98 var(--display); letter-spacing: -.035em; margin: 0; max-width: 11.5em; text-wrap: balance; }
 h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--hl) 62%, var(--hl) 90%, transparent 90%); padding: 0 .06em; }
 .lede { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 36em; margin: 26px 0 32px; text-wrap: pretty; }
@@ -72,8 +71,8 @@ h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--h
 
 /* feature rows */
 section { scroll-margin-top: 80px; }
-.row { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(28px, 6vw, 80px); align-items: center; padding: clamp(64px, 10vw, 120px) 0 0; }
-.row.flip { grid-template-columns: 7fr 5fr; }
+.row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 6vw, 80px); align-items: center; padding: clamp(64px, 10vw, 120px) 0 0; }
+.row.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .row.flip .copy { order: 2; }
 .num { font: 500 15px/1 var(--display); color: var(--muted); display: block; margin-bottom: 14px; font-variant-numeric: oldstyle-nums; }
 h2 { font: 500 clamp(32px, 4.4vw, 52px)/1.04 var(--display); letter-spacing: -.025em; margin: 0 0 18px; text-wrap: balance; }
@@ -116,7 +115,7 @@ footer { border-top: 1px solid var(--line); padding: 24px 0 calc(24px + env(safe
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
 
 @media (max-width: 860px) {
-  .row, .row.flip, .private, .faq { grid-template-columns: 1fr; }
+  .row, .row.flip, .private, .faq { grid-template-columns: minmax(0, 1fr); }
   .row.flip .copy { order: 0; }
   .list { grid-template-columns: 1fr; }
   .stage .desk { width: 100%; }
@@ -144,13 +143,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
 
 <main id="main">
   <section class="hero wrap" aria-labelledby="h1">
-    <p class="eyebrow">Handwriting · diagrams · tables · PDFs</p>
     <h1 id="h1">A notebook that never runs out of <em>page</em>.</h1>
-    <p class="lede">Write with Apple Pencil or S-Pen, sketch a flowchart, drop in a table, a photo or a PDF — all on one endless canvas that lives on your own server.</p>
+    <p class="lede">Write with Apple Pencil or S-Pen, sketch a flowchart, drop in a table, a photo or a PDF, all on one endless canvas that lives on your own server.</p>
     <div class="cta">
       <a class="btn primary" href="/">Start writing <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a class="btn" href="/login.html">Sign in</a>
-      <span class="note">No account needed to try it — notes stay in your browser until you sign in.</span>
+      <span class="note">No account needed to try it. Notes stay in your browser until you sign in.</span>
     </div>
     <div class="stage">
       <img class="shot desk" src="/img/canvas.webp" width="1600" height="1000" alt="A JasNotes page with handwritten launch ideas, a task table and a flowchart from Start to Ship it, circled in red.">
@@ -165,7 +163,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
       <p>Ink follows the pressure of your pen. Once a pen touches the screen, your fingers only pan and zoom, so a resting palm never leaves marks.</p>
       <ul class="ticks">
         <li>Ballpoint, fountain pen and highlighter, with any colour you like</li>
-        <li>Hold the S-Pen button to erase — whole strokes or just a part</li>
+        <li>Hold the S-Pen button to erase whole strokes or just a part</li>
         <li>A zoom writing box for neat, small handwriting</li>
         <li>Lasso anything, then move, scale or rotate it as one piece</li>
       </ul>
@@ -177,7 +175,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
     <div class="copy">
       <span class="num">02</span>
       <h2 id="h-diagrams">Rough ideas, tidy diagrams.</h2>
-      <p>Flowchart shapes, sticky notes and connectors that stay attached when you move things. Draw a wobbly line, circle or box and hold for a moment — it snaps into a clean shape.</p>
+      <p>Flowchart shapes, sticky notes and connectors that stay attached when you move things. Draw a wobbly line, circle or box and hold for a moment: it snaps into a clean shape.</p>
       <ul class="ticks">
         <li>Standard flowchart symbols plus everyday shapes</li>
         <li>Elbow or straight connectors, with labels</li>
@@ -191,7 +189,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
     <div class="copy">
       <span class="num">03</span>
       <h2 id="h-library">Every note in its place.</h2>
-      <p>Keep notes in folders, find them by name, and spot the one you want from its thumbnail. Pick an endless canvas or real pages — Letter, A4 and more — with lined, grid, Cornell, to-do, planner or music templates.</p>
+      <p>Keep notes in folders, find them by name, and spot the one you want from its thumbnail. Pick an endless canvas or real pages (Letter, A4 and more) with lined, grid, Cornell, to-do, planner or music templates.</p>
     </div>
     <img class="shot" src="/img/library.webp" width="1200" height="479" loading="lazy" alt="The notes page showing a Work folder with two note thumbnails.">
   </section>
@@ -203,7 +201,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
       <div><dt>Pictures &amp; PDFs</dt><dd>Paste or drop them in. Crop and rotate pictures; write straight on PDF pages.</dd></div>
       <div><dt>Paper colours</dt><dd>White, ivory, grey or black paper, or let it follow the theme.</dd></div>
       <div><dt>Dark mode</dt><dd>Follows your device, or switch it with one tap.</dd></div>
-      <div><dt>Favourite colours</dt><dd>Edit each palette — add, change or remove the colours you use most.</dd></div>
+      <div><dt>Favourite colours</dt><dd>Edit each palette: add, change or remove the colours you use most.</dd></div>
       <div><dt>Your toolbar, your way</dt><dd>Drag it to any edge of the screen; it tucks extra tools behind a button on small screens.</dd></div>
       <div><dt>Export</dt><dd>Save a selection or a whole note as a PNG, or pages as a PDF.</dd></div>
       <div><dt>Install it</dt><dd>Add JasNotes to your home screen or dock and it opens like an app.</dd></div>
@@ -231,7 +229,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
       <details><summary>Which pens work?</summary><p>Apple Pencil on iPad and S-Pen on Samsung tablets and phones, plus most other styluses and a mouse or trackpad. Pressure is used when the pen reports it.</p></details>
       <details><summary>Can I use it on my phone and my laptop?</summary><p>Yes. It runs in the browser on both. Sign in on each device and your notes are the same everywhere.</p></details>
       <details><summary>Do I need an account?</summary><p>No. You can start writing straight away and your notes are saved in this browser. Sign in when you want them on your server and on your other devices.</p></details>
-      <details><summary>Where are my notes stored?</summary><p>When signed in, on the server JasNotes is running on — as plain files you can back up. Before signing in, in your browser's storage on this device.</p></details>
+      <details><summary>Where are my notes stored?</summary><p>When signed in, on the server JasNotes is running on, as plain files you can back up. Before signing in, in your browser's storage on this device.</p></details>
       <details><summary>Does it cost anything?</summary><p>No. JasNotes is your own app on your own hardware; there's no subscription.</p></details>
     </div>
   </section>
@@ -243,7 +241,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: 
 </main>
 
 <footer>
-  <div class="wrap"><span>JasNotes — self-hosted notes</span><span><a href="/">Open the app</a> · <a href="/login.html">Sign in</a></span></div>
+  <div class="wrap"><span>JasNotes, self-hosted notes</span><span><a href="/">Open the app</a> · <a href="/login.html">Sign in</a></span></div>
 </footer>
 </body>
 </html>

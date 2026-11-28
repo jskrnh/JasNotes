@@ -154,6 +154,8 @@ setInterval(() => { const now = Date.now(); for (const [k, f] of fails) if (now 
 
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(8).toString('hex'), 12);
 const json = express.json({ limit: MAX_BOARD_MB + 'mb' });
+// sign-in, sign-up and password forms are tiny: don't read big bodies before anyone is signed in
+const smallJson = express.json({ limit: '16kb' });
 
 // ---------- auth routes ----------
 app.get('/api/state', (req, res) => {
@@ -174,19 +176,19 @@ function createUser(req, res, { username, password }) {
   res.json({ ok: true, user: key });
 }
 
-app.post('/api/setup', json, (req, res) => {
+app.post('/api/setup', smallJson, (req, res) => {
   if (Object.keys(users).length) return res.status(403).json({ error: 'Already set up' });
   createUser(req, res, req.body || {});
 });
 
-app.post('/api/signup', json, (req, res) => {
+app.post('/api/signup', smallJson, (req, res) => {
   // anyone can sign up; at most 5 new accounts per address per 15 minutes
   const key = 'su:' + ipOf(req);
   if (over(key, 5)) return res.status(429).json({ error: 'Too many new accounts from here. Try again in 15 minutes.' });
   bump(key); createUser(req, res, req.body || {});
 });
 
-app.post('/api/login', json, (req, res) => {
+app.post('/api/login', smallJson, (req, res) => {
   const { username, password } = req.body || {};
   const key = typeof username === 'string' ? username.toLowerCase().slice(0, 64) : '';
   if (limited(req, key)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
@@ -230,7 +232,7 @@ app.post('/api/logout-all', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/password', auth, json, (req, res) => {
+app.post('/api/password', auth, smallJson, (req, res) => {
   const { current, next: nw } = req.body || {};
   const u = users[req.user];
   if (!bcrypt.compareSync(String(current || ''), u.hash)) return res.status(401).json({ error: 'Current password is wrong' });
@@ -489,13 +491,20 @@ app.delete('/api/trash', auth, (req, res) => { // empty the trash
 // ---------- images ----------
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 const rawImage = express.raw({ type: Object.keys(EXT), limit: MAX_IMAGE_MB + 'mb' });
-function saveImage(user, req, res) {
+function saveImage(user, req, res, share) {
   const ext = EXT[(req.headers['content-type'] || '').split(';')[0]];
   if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Send a PNG, JPEG, WebP or GIF' });
   const name = crypto.createHash('md5').update(req.body).digest('hex') + '.' + ext;
   const file = path.join(userDir('images', user), name);
   if (!fs.existsSync(file)) {
     if (overLimit(user, req.body.length)) return res.status(413).json(fullMsg(user));
+    if (share) { // a guest on a can-edit link
+      const key = 'gi:' + ipOf(req);
+      if (over(key, GUEST_UPLOADS)) return res.status(429).json({ error: 'Too many pictures added. Try again in 15 minutes.' });
+      if ((share.uploaded || 0) + req.body.length > SHARE_UPLOAD_MB * MB)
+        return res.status(413).json({ error: 'This link has added as many pictures as it can. Ask the owner to add more.', full: true });
+      bump(key); share.uploaded = (share.uploaded || 0) + req.body.length; saveShares();
+    }
     fs.writeFileSync(file, req.body, { mode: 0o600 });
   }
   res.json({ url: '/api/images/' + name });
@@ -519,6 +528,10 @@ let shares = readJSON(SHARES_FILE, {}); // token -> { owner, board, mode: 'view'
 const saveShares = () => writeJSON(SHARES_FILE, shares);
 const TOKEN_RE = /^[a-f0-9]{32}$/, CLIENT_RE = /^[a-z0-9]{6,40}$/;
 const SHARE_DAYS = [0, 1, 7, 30];
+// Guests on a can-edit link write into the owner's storage. The owner may have no limit, so guests get their own:
+// at most SHARE_UPLOAD_MB of new pictures per link, at most GUEST_UPLOADS pictures per address per 15 minutes,
+// and a note never grows past MAX_BOARD_MB through guest edits.
+const SHARE_UPLOAD_MB = +process.env.SHARE_UPLOAD_MB || 200, GUEST_UPLOADS = +process.env.GUEST_UPLOADS || 60;
 function shareOf(token) {
   if (!TOKEN_RE.test(token || '')) return null;
   const s = shares[token];
@@ -574,7 +587,7 @@ app.get('/api/s/:token', guestShare, (req, res) => {
   res.json({ mode: s.mode, owner: s.owner, expires: s.expires || 0, board: b });
 });
 app.get('/api/s/:token/images/:name', guestShare, (req, res) => sendImage(req.share.owner, req, res));
-app.post('/api/s/:token/images', guestShare, canEdit, rawImage, (req, res) => saveImage(req.share.owner, req, res));
+app.post('/api/s/:token/images', guestShare, canEdit, rawImage, (req, res) => saveImage(req.share.owner, req, res, req.share));
 
 // live rooms
 const rooms = new Map(); // "owner/board" -> Map(clientId -> { res, name, mode, owner, token })
@@ -617,7 +630,7 @@ app.get('/api/boards/:id/live', auth, (req, res) => {
 app.get('/api/s/:token/live', guestShare, (req, res) => joinRoom(req, res, roomKey(req.share.owner, req.share.board), { mode: req.share.mode, token: req.params.token }));
 
 // item-by-item changes: { c: clientId, ops: [{ t: 'put', item } | { t: 'del', id }], order?: [ids], meta?: {...} }
-function applyOps(owner, id, body, res) {
+function applyOps(owner, id, body, res, guest) {
   const file = boardFile(owner, id), cur = readJSON(file, null);
   if (!cur) return res.status(404).json({ error: 'Not found' });
   const ops = (Array.isArray(body.ops) ? body.ops : []).filter(o => o && (o.t === 'del' ? typeof o.id === 'string'
@@ -642,7 +655,9 @@ function applyOps(owner, id, body, res) {
     if (m.page) out.page = meta.page = cleanPage(m.page, cur.page);
     if (Array.isArray(m.layers)) out.layers = meta.layers = cleanLayers(m.layers, cur.layers);
   }
-  if (overLimit(owner, Buffer.byteLength(JSON.stringify(out)) - fs.statSync(file).size)) return res.status(413).json(fullMsg(owner));
+  const size = Buffer.byteLength(JSON.stringify(out)), grow = size - fs.statSync(file).size;
+  if (overLimit(owner, grow)) return res.status(413).json(fullMsg(owner));
+  if (guest && grow > 0 && size > MAX_BOARD_MB * MB) return res.status(413).json({ error: 'This note is as big as a shared note can get. Ask the owner to make room.', full: true });
   writeJSON(file, out);
   const idx = loadIndex(owner);
   idx[id] = { ...(idx[id] || { created: out.updatedAt }), name: out.name, updatedAt: out.updatedAt };
@@ -655,7 +670,7 @@ app.post('/api/boards/:id/ops', auth, json, (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'Bad id' });
   applyOps(req.user, req.params.id, req.body || {}, res);
 });
-app.post('/api/s/:token/ops', guestShare, canEdit, json, (req, res) => applyOps(req.share.owner, req.share.board, req.body || {}, res));
+app.post('/api/s/:token/ops', guestShare, canEdit, json, (req, res) => applyOps(req.share.owner, req.share.board, req.body || {}, res, true));
 
 // ---------- monthly backup to a private GitHub repo ----------
 // Set BACKUP_GITHUB_REPO=owner/repo and BACKUP_GITHUB_TOKEN (fine-grained token with Contents:

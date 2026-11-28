@@ -3,6 +3,22 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.29.3 — 27 November 2026
+
+### Safer
+- **Shared edit links can't fill up your server.** People editing through a can-edit link now have their own limits, even on the owner account (which has no storage limit): up to 200 MB of new pictures per link, up to 60 new pictures every 15 minutes from one address, and a shared note can't grow past 50 MB through their edits. If a guest hits a limit, they see a message asking the owner for room. Deleting things still works. The server settings `SHARE_UPLOAD_MB` and `GUEST_UPLOADS` change the first two.
+- **Sign-in and sign-up only accept small requests.** The server no longer reads large uploads on those pages before anyone has signed in.
+- **The Android app's signing key is out of the repository.** The app build now takes the key from GitHub secrets. The key itself hasn't changed, so the next app version still installs over the one on your phone.
+
+### Easier to use
+- **Delete buttons are easier to read in dark mode.** Their white text on light red was hard to read; it's now dark text.
+- **You can pinch-zoom the menus, panels and dialogs** if text is too small. Pinching on the note still zooms the note, and double-tapping a button no longer zooms the page.
+- Greyed-out buttons now look greyed out in colour too, not just faded.
+- Screen readers now name the note canvas and the colour picker, and skip decorative icons.
+
+### Welcome page
+- Tidier opening: the small "Handwriting · diagrams · tables · PDFs" line above the headline is gone (the headline already says it), dashes in the text were swapped for plainer punctuation, and the picture rows can't push the page sideways on narrow screens.
+
 ## v1.29.2 — 27 November 2026
 
 ### Fixed
