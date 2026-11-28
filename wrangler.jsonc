@@ -1,10 +1,23 @@
-// Cloudflare Workers test site: jasnotes.<your-subdomain>.workers.dev
-// Static front end only (no JasNotes server), so boards are saved in the browser.
-// Built by `npm run build:static`, deployed by .github/workflows/test-site.yml.
+// JasNotes on Cloudflare Workers. The front end (dist/, built by `npm run build:static`) is served as static
+// assets; /api/* and share links (/s/*) go to worker/index.js, which keeps everything in Durable Objects.
+//   dev branch  -> "jasnotes"      (test site: jasnotes.<you>.workers.dev)
+//   main branch -> "jasnotes-app"  (production: note.jskrnh.xyz once the domain is moved; deploy with --env production)
+// Deployed by .github/workflows/test-site.yml.
 {
   "name": "jasnotes",
+  "main": "worker/index.js",
   "compatibility_date": "2025-10-01",
-  "assets": {
-    "directory": "./dist"
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*"] },
+  "durable_objects": { "bindings": [{ "name": "AUTH", "class_name": "Auth" }, { "name": "ACCOUNT", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Auth", "Account"] }],
+  "env": {
+    "production": {
+      "name": "jasnotes-app",
+      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*"] },
+      "durable_objects": { "bindings": [{ "name": "AUTH", "class_name": "Auth" }, { "name": "ACCOUNT", "class_name": "Account" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Auth", "Account"] }],
+      // no sign-ups until the accounts from the home server have arrived
+      "vars": { "WAIT_FOR_MIGRATION": "1" }
+    }
   }
 }

@@ -1,12 +1,13 @@
-# Deploys the dev branch to the Cloudflare Workers test site (jasnotes.<subdomain>.workers.dev).
+# Deploys JasNotes to Cloudflare Workers: the dev branch to the test site (jasnotes.<subdomain>.workers.dev),
+# the main branch to production (jasnotes-app.<subdomain>.workers.dev, and note.jskrnh.xyz once the domain is moved).
 # Needs two repository secrets (Settings -> Secrets and variables -> Actions):
 #   CLOUDFLARE_API_TOKEN   - API token made from the "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID  - shown on the Cloudflare dashboard's Workers & Pages overview
 # Without them the build still runs and the deploy step is skipped.
-name: Test site
+name: Cloudflare
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +25,7 @@ jobs:
       - run: npm run build:static
       - name: Deploy to Cloudflare Workers
         if: env.HAS_CF == 'true'
-        run: npx --yes wrangler@4 deploy
+        run: npx --yes wrangler@4 deploy ${{ github.ref_name == 'main' && '--env production' || '' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

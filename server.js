@@ -126,6 +126,13 @@ function currentUser(req) {
   return s.user;
 }
 
+// After the move to Cloudflare (MIGRATE_TO), this copy is read-only so nothing is written that the new server lacks.
+const MOVED_FILE = path.join(DATA, '.moved-to');
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || !fs.existsSync(MOVED_FILE)) return next();
+  res.status(503).json({ error: 'JasNotes has moved to ' + fs.readFileSync(MOVED_FILE, 'utf8').trim() + '. Changes can’t be saved here any more.' });
+});
+
 // Block cross-site writes: state-changing requests must come from our own origin.
 app.use((req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD') return next();
@@ -769,6 +776,62 @@ function backupDue() {
 const backupCheck = () => { if (backupDue()) runBackup('monthly').catch(() => {}); };
 setTimeout(backupCheck, 2 * 60e3).unref();
 setInterval(backupCheck, 30 * 60e3).unref();
+// ---------- one-time move to the Cloudflare server ----------
+// Set MIGRATE_TO=https://jasnotes-app.<you>.workers.dev and restart: accounts, sign-ins, notes (with the trash),
+// thumbnails, pictures, folders and share links are sent there, then this copy turns read-only.
+async function migrateTo(base) {
+  base = base.replace(/\/+$/, '');
+  const keyFile = path.join(DATA, '.move-key'); // kept so a failed move can be tried again
+  if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(24).toString('hex'), { mode: 0o600 });
+  const key = fs.readFileSync(keyFile, 'utf8').trim();
+  const post = async (step, data, qs = '') => {
+    const raw = Buffer.isBuffer(data);
+    const r = await fetch(`${base}/api/migrate/${step}${qs}`, { method: 'POST', body: raw ? data : JSON.stringify(data),
+      headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', 'x-migrate-key': key, Origin: base } });
+    if (!r.ok) throw new Error(`${step}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  };
+  pruneSessions();
+  await post('start', { users, sessions });
+  let notes = 0, pics = 0;
+  for (const user of Object.keys(users)) {
+    const send = async (b, m) => { // a note goes in batches of items so no single request is big
+      const meta = { id: b.id, name: b.name, bg: b.bg, paper: b.paper, page: b.page, layers: b.layers, version: b.version, updatedAt: b.updatedAt,
+        created: m.created, folder: m.folder, pinned: m.pinned, thumbAt: m.thumbAt, trashedAt: m.trashedAt };
+      let batch = [], size = 0, first = true;
+      const flush = async () => { await post('board', { user, meta, items: batch, first }); first = false; batch = []; size = 0; };
+      for (const it of Array.isArray(b.items) ? b.items : []) {
+        if (!it || typeof it !== 'object') continue;
+        if (typeof it.id !== 'string' || !it.id) it.id = 'm' + crypto.randomBytes(6).toString('hex');
+        const j = JSON.stringify(it); batch.push([it.id, j]); size += j.length;
+        if (size > 512 * 1024) await flush();
+      }
+      await flush(); notes++;
+    };
+    const idx = loadIndex(user), seen = new Set();
+    for (const id of Object.keys(idx)) {
+      const b = readJSON(boardFile(user, id), null); if (!b) continue;
+      b.id = id; seen.add(id); await send(b, idx[id]);
+      if (fs.existsSync(thumbFile(user, id))) await post('blob', fs.readFileSync(thumbFile(user, id)), `?user=${encodeURIComponent(user)}&k=thumb/${id}`);
+    }
+    for (const f of trashFiles(user)) {
+      const { trashMeta = {}, ...b } = readJSON(path.join(trashDir(user), f), {});
+      if (!ID_RE.test(b.id || '') || seen.has(b.id)) b.id = crypto.randomBytes(8).toString('hex');
+      seen.add(b.id); await send(b, { ...trashMeta, trashedAt: +f.match(TRASH_RE)[2] });
+    }
+    await post('folders', { user, folders: readJSON(foldersFile(user), []) });
+    let imgs = []; try { imgs = fs.readdirSync(path.join(DATA, 'images', user)).filter(n => IMG_RE.test(n)); } catch {}
+    for (const n of imgs) { await post('blob', fs.readFileSync(path.join(DATA, 'images', user, n)), `?user=${encodeURIComponent(user)}&k=img/${n}`); pics++; }
+  }
+  await post('shares', { shares });
+  await post('done', {});
+  fs.writeFileSync(MOVED_FILE, base);
+  console.log(`[move] done: ${Object.keys(users).length} accounts, ${notes} notes, ${pics} pictures -> ${base}`);
+}
+if (process.env.MIGRATE_TO && !fs.existsSync(MOVED_FILE)) {
+  console.log('[move] sending everything to', process.env.MIGRATE_TO);
+  setTimeout(() => migrateTo(process.env.MIGRATE_TO).catch(e => console.error('[move] failed (nothing changed here, fix and restart to try again):', e.message)), 3000);
+}
+
 // the owner is the first account created
 const ownerName = () => (Object.entries(users).sort((a, b) => a[1].created - b[1].created)[0] || [])[0];
 

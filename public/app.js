@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.29.3'; // shown in Settings → About
+const APP_VERSION = '1.30.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -2868,7 +2868,7 @@ async function showBackups() {
   try { st = await api('/api/backup'); } catch { return toast('Couldn’t reach the server', 2000); }
   const when = t => t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
   const mb = n => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB';
-  const body = st.configured
+  const body = st.cloud ? `<p style="margin:0">Cloudflare keeps your notes and pictures, and can roll them back to any moment in the last 30 days.</p>` : st.configured
     ? `<p style="margin:0">Your notes and pictures are backed up to the private GitHub repo <b>${esc(st.repo)}</b> on day ${st.day} of every month.</p>
        <p class="muted" style="margin:0">Last backup: <b>${when(st.lastOk)}</b>${st.lastSize ? ` · ${mb(st.lastSize)}${st.lastParts > 1 ? ` in ${st.lastParts} parts` : ''}` : ''}${st.lastFile ? `<br><span style="font:12px ui-monospace,monospace">${esc(st.lastFile)}</span>` : ''}</p>
        ${st.lastError ? `<p class="err" style="margin:0">Last attempt failed: ${esc(st.lastError)}</p>` : ''}`
@@ -4544,7 +4544,7 @@ function setSave(text, err) { // a cloud: tick when saved, dots while saving, "!
 function scheduleSave(ms) { if (ms == null) ms = collab ? 150 : 900; clearTimeout(saveTimer); saveTimer = setTimeout(save, ms); } // live notes send changes almost at once
 function markDirty() { if (!board || readOnly) return; panBuf = null; for (const it of items) if (!layers.some(L => L.id === it.layer)) it.layer = activeLayer().id; dirty = true; thumbDirty = true; setSave('Editing…'); scheduleSave(); queuePagePanel(); }
 const localKey = id => 'jn-unsaved-' + id;
-function writeLocal(b) { if (collab) return; try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
+function writeLocal(b) { if (share) return; try { localStorage.setItem(localKey(b.id), JSON.stringify({ baseVersion: b.version, name: b.name, bg: b.bg, paper: b.paper, page: b.page, items, layers })); } catch {} }
 function clearLocal(id) { try { localStorage.removeItem(localKey(id)); } catch {} }
 function readLocal(id) { try { return JSON.parse(localStorage.getItem(localKey(id)) || 'null'); } catch { return null; } }
 let exporting = false;
@@ -4616,6 +4616,20 @@ document.addEventListener('visibilitychange', async () => {
 // item and gets everyone else's pushed from the server (server-sent events) within a second.
 // The last change to an item wins. Undo only takes back your own changes.
 let collab = null;          // { id, es, synced: Map(id -> json), order, meta, people, down }
+let liveWS = false;         // the Cloudflare server pushes over a WebSocket (and every signed-in note is live)
+function liveSocket(path) { // a WebSocket that looks like the EventSource calls below, reconnecting by itself
+  const h = {}, o = { readyState: 0, onopen: null, onerror: null, addEventListener: (n, f) => (h[n] = h[n] || []).push(f),
+    close() { o.readyState = 2; clearInterval(ping); clearTimeout(t); try { ws.close(); } catch {} } };
+  let ws, t;
+  const open = () => {
+    ws = new WebSocket(location.origin.replace(/^http/, 'ws') + path);
+    ws.onopen = () => { o.readyState = 1; if (o.onopen) o.onopen(); };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } for (const f of h[m.event] || []) f({ data: JSON.stringify(m.data) }); };
+    ws.onclose = () => { if (o.readyState === 2) return; o.readyState = 0; if (o.onerror) o.onerror(); clearTimeout(t); t = setTimeout(open, 3000); };
+  };
+  const ping = setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
+  open(); return o;
+}
 let rseq = 0;               // how many remote changes have arrived (undo snapshots remember it)
 const remoteLog = [];       // [{ seq, d }] so an undo can replay what others did since
 const clientId = (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 24);
@@ -4628,7 +4642,8 @@ function startCollab() {
   const c = collab = { id: board.id, synced: new Map(items.map(i => [i.id, JSON.stringify(i)])), order: items.map(i => i.id), meta: collabMeta(), people: [], down: false };
   remoteLog.length = 0;
   const name = share ? (guestName() || (readOnly ? 'Viewer' : 'Guest')) : account;
-  c.es = new EventSource(`${collabBase()}/live?c=${clientId}&name=${encodeURIComponent(name || '')}`);
+  const live = `${collabBase()}/live?c=${clientId}&name=${encodeURIComponent(name || '')}`;
+  c.es = liveWS ? liveSocket(live) : new EventSource(live);
   c.es.addEventListener('ops', e => { if (collab === c) applyRemote(JSON.parse(e.data)); });
   c.es.addEventListener('reload', () => { if (collab === c) catchUp(); });
   c.es.addEventListener('presence', e => { if (collab !== c) return; c.people = JSON.parse(e.data); renderPeople(); });
@@ -4647,7 +4662,7 @@ function stopCollab() {
 }
 function collabWake() { // back from the background: phones drop the live connection
   if (!collab) return;
-  if (collab.es.readyState === EventSource.CLOSED) { startCollab(); catchUp(); }
+  if (collab.es.readyState === 2) { startCollab(); catchUp(); } // 2: closed (EventSource.CLOSED)
   else if (dirty) save();
 }
 async function collabSave(b) {
@@ -4665,6 +4680,7 @@ async function collabSave(b) {
   const meta = collabMeta(); if (meta !== c.meta) body.meta = JSON.parse(meta);
   if (!ops.length && !body.order && !body.meta) return;
   const r = await send('POST', collabBase() + '/ops', body);
+  if (!share) clearLocal(b.id);
   if (collab !== c) return;
   for (const [id, s] of sent) s == null ? c.synced.delete(id) : c.synced.set(id, s);
   c.order = order; c.meta = meta;
@@ -4761,7 +4777,7 @@ async function initShare(token) {
     d = await r.json().catch(() => ({}));
     if (!r.ok) return shareGone(r.status === 404 ? 'This link has expired or been turned off.' : d.error || 'Couldn’t open this link.');
   } catch { return shareGone('Couldn’t open this link — check your connection and try again.'); }
-  share = { token, mode: d.mode, owner: d.owner, expires: d.expires, first: d.board };
+  share = { token, mode: d.mode, owner: d.owner, expires: d.expires, first: d.board }; liveWS = d.live === 'ws';
   readOnly = d.mode !== 'edit';
   document.body.classList.add('shared', readOnly ? 'viewonly' : 'editshare');
   store = shareStore;
@@ -4819,7 +4835,7 @@ async function openShare() {
         const mode = sec.dataset.mode, s = list.find(x => x.mode === mode);
         const busy = async fn => { try { list = await fn(); card.innerHTML = html(); wire(); } catch (err) { toast(err.message, 3000); card.innerHTML = html(); wire(); } };
         sec.querySelector('[data-on]').onchange = e => busy(() => e.target.checked ? send('POST', `/api/boards/${id}/shares`, { mode }) : send('DELETE', `/api/boards/${id}/shares/${mode}`))
-          .then(() => { if (board && board.id === id) { if (list.length && !collab) startCollab(); if (!list.length) stopCollab(); } });
+          .then(() => { if (board && board.id === id) { if (list.length && !collab) startCollab(); if (!list.length && !liveWS) stopCollab(); } });
         if (!s) return;
         const sel = sec.querySelector('[data-exp]');
         const days = s.expires ? (EXPIRY.map(x => x[0]).filter(Boolean).find(d => Math.abs(s.expires - s.created - d * 864e5) < 36e5) ?? 0) : 0;
@@ -5428,7 +5444,7 @@ async function openBoard(id, skipFlush) {
   else if (items.length || pageGeom()) fitAll();
   else { cam.z = 1; cam.x = -W / 2; cam.y = -H / 2; }
   if (!share) try { localStorage.setItem('jn-last', id); } catch {}
-  if (share || (!store.local && b.shared)) startCollab();
+  if (share || (!store.local && (b.shared || liveWS))) startCollab();
   $('#boardName').textContent = board.name; document.title = board.name + ' — JasNotes';
   setSave(dirty ? 'Editing…' : store.local ? 'Saved in this browser' : 'Saved');
   syncMenu(); renderBoardList(); updateSubbar(); camChanged();
@@ -5532,30 +5548,45 @@ async function showStorage() { // "Signed in as x · 12 MB of 50 MB used" in the
 async function showAccounts() { // owner: every account, what it uses, and its limit
   let list; try { list = await api('/api/admin/users'); } catch (err) { return toast(err.message); }
   const row = u => `<tr><td>${esc(u.name)}${u.owner ? ' <span class="muted small">(owner)</span>' : ''}</td><td class="num">${fmtMB(u.used)}</td>`
-    + `<td><input class="input acc-lim" type="number" min="1" step="1" inputmode="numeric" data-user="${esc(u.user)}" value="${u.limitMB || ''}" placeholder="No limit" aria-label="Storage limit for ${esc(u.name)} in MB"> MB</td></tr>`;
+    + `<td><input class="input acc-lim" type="number" min="1" step="1" inputmode="numeric" data-user="${esc(u.user)}" value="${u.limitMB || ''}" placeholder="No limit" aria-label="Storage limit for ${esc(u.name)} in MB"> MB</td>`
+    + `<td><button class="btn small" data-pw="${esc(u.user)}" aria-label="Set a password for ${esc(u.name)}">${u.needsPassword ? 'Needs password' : 'Set password'}</button></td></tr>`;
   openDialog(`<h2>Accounts</h2><p class="muted" style="margin:0 0 10px">New accounts get 50 MB. Change a limit and it saves right away; leave it empty for no limit.</p>`
-    + `<div class="acc-wrap"><table class="acc"><thead><tr><th>Account</th><th class="num">Used</th><th>Limit</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
+    + `<div class="acc-wrap"><table class="acc"><thead><tr><th>Account</th><th class="num">Used</th><th>Limit</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
     + `<div class="btns"><button class="btn primary" data-x>Done</button></div>`, (card, close) => {
     card.querySelector('[data-x]').onclick = () => close(null);
     card.querySelectorAll('.acc-lim').forEach(inp => inp.onchange = async () => {
       try { const r = await send('PATCH', '/api/admin/users/' + encodeURIComponent(inp.dataset.user), { limitMB: inp.value === '' ? null : +inp.value }); inp.value = r.limitMB || ''; toast('Saved'); showStorage(); }
       catch (err) { toast(err.message); }
     });
+    card.querySelectorAll('[data-pw]').forEach(btn => btn.onclick = () => setAccountPassword(btn.dataset.pw));
+  });
+}
+function setAccountPassword(user) {
+  openDialog(`<h2>Set a password for ${esc(user)}</h2><input id="ap1" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="ap2" type="password" placeholder="Repeat it" autocomplete="new-password"><p id="apErr" class="err"></p><p class="muted small" style="margin:0">Tell them the new password. Their other devices are signed out.</p><div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Set password</button></div>`, (card, close) => {
+    card.querySelector('[data-x]').onclick = () => close(null);
+    card.querySelector('[data-ok]').onclick = async () => {
+      const a = card.querySelector('#ap1').value, b = card.querySelector('#ap2').value, e = card.querySelector('#apErr');
+      if (a !== b) { e.textContent = 'Passwords don’t match'; return; }
+      try { await send('PATCH', '/api/admin/users/' + encodeURIComponent(user), { password: a }); close(true); toast('Password set'); }
+      catch (x) { e.textContent = x.message; }
+    };
   });
 }
 $('#btnAccounts').addEventListener('click', showAccounts);
-$('#btnPassword').addEventListener('click', () => {
-  openDialog(`<h2>Change password</h2><input id="pw0" type="password" placeholder="Current password" autocomplete="current-password"><input id="pw1" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="pw2" type="password" placeholder="Repeat new password" autocomplete="new-password"><p id="pwErr" class="err"></p><p class="muted small" style="margin:0">Other devices will be signed out.</p><div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Change</button></div>`, (card, close) => {
+function openPassword(mustSet) {
+  openDialog((mustSet ? `<h2>Set a new password</h2><p class="muted" style="margin:0">JasNotes moved to a new server, so your password needs setting again. Your notes are all here.</p>` : `<h2>Change password</h2><input id="pw0" type="password" placeholder="Current password" autocomplete="current-password">`) + `<input id="pw1" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="pw2" type="password" placeholder="Repeat new password" autocomplete="new-password"><p id="pwErr" class="err"></p><p class="muted small" style="margin:0">Other devices will be signed out.</p><div class="btns"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Change</button></div>`, (card, close) => {
     card.querySelector('[data-x]').onclick = () => close(null);
     card.querySelector('[data-ok]').onclick = async () => {
-      const [a, b1, b2] = ['#pw0', '#pw1', '#pw2'].map(s => card.querySelector(s).value);
+      const [a, b1, b2] = ['#pw0', '#pw1', '#pw2'].map(s => (card.querySelector(s) || {}).value || '');
       const err = card.querySelector('#pwErr');
       if (b1 !== b2) { err.textContent = 'New passwords don’t match'; return; }
       try { await send('POST', '/api/password', { current: a, next: b1 }); close(true); toast('Password changed'); }
       catch (x) { err.textContent = x.message; }
     };
   });
-});
+}
+$('#btnPassword').addEventListener('click', () => openPassword(false));
+
 
 // more menu
 $('#btnMore').addEventListener('click', e => { e.stopPropagation(); const m = $('#moreMenu'); const show = m.hidden; closePopups(); m.hidden = !show; if (show) $$('#moreMenu details[open]').forEach(d => { d.open = false; }); syncMenu(); }); // opens compact: groups closed
@@ -5854,12 +5885,13 @@ async function init() {
   // a static copy of the app (no JasNotes server behind it) can only keep boards in the browser
   const noServer = navigator.onLine && typeof st.setupNeeded !== 'boolean';
   document.body.classList.toggle('noserver', noServer);
-  account = st.user || null;
+  account = st.user || null; liveWS = st.live === 'ws';
   store = account ? serverStore : browserStore;
   document.body.classList.toggle('guest', !account);
   $('#whoami').textContent = account ? 'Signed in as ' + account : 'Not signed in — notes are saved in this browser only.';
   if (account) showStorage();
   if (account) await offerMove();
+  if (account && st.needsPassword) openPassword(true); // moved from the old server: set a new password once
   try { await loadBoards(); } catch (err) {
     if (store.local) { toast('This browser is blocking storage (private mode?) — notes won’t be kept', 5000); }
     else throw err;
