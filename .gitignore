@@ -2,3 +2,7 @@ node_modules/
 data/
 dist/
 .wrangler/
+
+# curl cookie jars and other local test leftovers
+f.txt
+*cookies*.txt

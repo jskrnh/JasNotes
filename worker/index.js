@@ -221,11 +221,14 @@ export class Auth extends Store {
     if (p === '/api/login' && M === 'POST') {
       const { username, password } = await body(req, 16 * 1024);
       const key = typeof username === 'string' ? username.toLowerCase().slice(0, 64) : '', ip = 'ip:' + ipOf(req);
-      if (this.over(ip, 8) || (key && this.over('u:' + key, 10))) return err(429, 'Too many attempts. Try again in 15 minutes.');
+      // per address: 8 misses; per account from one address: 10; per account from everywhere: 100. The last one
+      // slows a spread-out guessing attack without letting a stranger lock you out with 10 wrong passwords.
+      const ua = 'ua:' + key + '|' + ipOf(req), uall = 'u:' + key;
+      if (this.over(ip, 8) || (key && (this.over(ua, 10) || this.over(uall, 100)))) return err(429, 'Too many attempts. Try again in 15 minutes.');
       const u = this.users[key];
       const ok = await checkPw(typeof password === 'string' ? password.slice(0, 200) : '', u && u.hash);
-      if (!u || !ok) { this.bump(ip); if (key) this.bump('u:' + key); return err(401, 'Wrong username or password'); }
-      this.fails.delete(ip); this.fails.delete('u:' + key);
+      if (!u || !ok) { this.bump(ip); if (key) { this.bump(ua); this.bump(uall); } return err(401, 'Wrong username or password'); }
+      this.fails.delete(ip); this.fails.delete(ua);
       return json({ ok: true, user: key }, 200, { 'Set-Cookie': await this.session(key, req) });
     }
     if (p === '/api/logout' && M === 'POST') {

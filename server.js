@@ -148,8 +148,9 @@ function bump(key) {
   const f = fails.get(key);
   if (!f || Date.now() - f.t > WINDOW) fails.set(key, { n: 1, t: Date.now() }); else f.n++;
 }
-function limited(req, user) { return over('ip:' + ipOf(req), 8) || (user && over('u:' + user, 10)); }
-function failed(req, user) { bump('ip:' + ipOf(req)); if (user) bump('u:' + user); }
+// per address: 8 misses; per account from one address: 10; per account from everywhere: 100 (so a stranger can't lock you out)
+function limited(req, user) { return over('ip:' + ipOf(req), 8) || (user && (over('ua:' + user + '|' + ipOf(req), 10) || over('u:' + user, 100))); }
+function failed(req, user) { bump('ip:' + ipOf(req)); if (user) { bump('ua:' + user + '|' + ipOf(req)); bump('u:' + user); } }
 setInterval(() => { const now = Date.now(); for (const [k, f] of fails) if (now - f.t > WINDOW) fails.delete(k); }, WINDOW).unref();
 
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(8).toString('hex'), 12);
@@ -201,7 +202,7 @@ app.post('/api/login', smallJson, (req, res) => {
     console.warn(`[auth] failed login for "${key}" from ${ipOf(req)}`);
     return res.status(401).json({ error: 'Wrong username or password' });
   }
-  fails.delete('ip:' + ipOf(req)); fails.delete('u:' + key);
+  fails.delete('ip:' + ipOf(req)); fails.delete('ua:' + key + '|' + ipOf(req));
   setSession(req, res, key);
   res.json({ ok: true, user: key });
 });

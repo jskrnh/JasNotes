@@ -3,6 +3,13 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.30.3 — 29 November 2026
+
+### Security
+- **A stranger can no longer lock you out of your account.** Before, 10 wrong passwords typed for your username, from anywhere, blocked it for 15 minutes. Now the 10-try limit applies per username from one internet address. A much higher limit (100 in 15 minutes) still slows guessing that's spread across many addresses. You can sign in from your own devices even while someone else is guessing.
+- **Pinned build tools.** The deploy now uses an exact wrangler version and exact GitHub Actions commits instead of "whatever is newest". That protects deploys from a hijacked package release.
+- **Removed a leftover test file** (a local test cookie, `f.txt`) from the repo, and set git to ignore files like it.
+
 ## v1.30.2 — 28 November 2026
 
 ### Rainbow pen
