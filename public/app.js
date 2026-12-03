@@ -24,8 +24,8 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.30.3'; // shown in Settings → About
-const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime']);
+const APP_VERSION = '1.31.0'; // shown in Settings → About
+const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
   ['process', 'Process', '<rect x="3" y="4" width="32" height="18" rx="2"/>'],
@@ -76,7 +76,7 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, holdMs: 500, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', arrowColor: INK[0], arrowSize: 2, arrowEnds: 'end', arrowHead: '0.6', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, holdMs: 500, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if (!prefs.startupV2) { prefs.startup = 'files'; prefs.startupV2 = 1; } // v1.17: open on the notes list (once; you can change it in Settings)
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
@@ -245,7 +245,7 @@ let selection = new Set();
 let editing = null;        // { id, cell, snap, isNew, before }
 let dirty = false;
 let live = null;           // item being drawn
-let gesture = null, pinch = null, marquee = null, hoverTarget = null, hoverPos = null;
+let gesture = null, pinch = null, marquee = null, hoverTarget = null, hoverPin = null, hoverPos = null;
 let spaceDown = false, lastTap = null, lastEmptyTap = null, penDown = false, lastPenTime = 0;
 const pointers = new Map();
 const ignored = new Set();
@@ -521,12 +521,17 @@ function strokeGeom(it) {
 }
 
 // connectors
+// A line end is either free ({x, y}), stuck to a whole box ({id}: it follows the box and meets its
+// edge facing the other end, the flowchart way), or pinned to one exact spot on an outline
+// ({id, u, v} on a shape or pen stroke, {id, t} along another line; x, y keep the last spot).
 function endInfo(end) {
   if (end && end.id) {
     const t = byId.get(end.id);
-    if (t && t.type !== 'line' && t.type !== 'stroke') {
-      const b = bbox(t);
-      return { b, kind: t.type === 'shape' ? t.kind : 'rect', c: { x: b.x + b.w / 2, y: b.y + b.h / 2 } };
+    if (t && (end.u != null || end.t != null)) { const p = pinPt(t, end); if (p) return { c: p }; }
+    else if (t && t.type !== 'line' && t.type !== 'stroke') {
+      const b = bbox(t), info = { b, kind: t.type === 'shape' ? t.kind : 'rect', c: { x: b.x + b.w / 2, y: b.y + b.h / 2 } };
+      if (t.type === 'shape' && t.kind !== 'tape') { const L = localBox(t); info.it = t; info.c = { x: L.x + L.w / 2, y: L.y + L.h / 2 }; }
+      return info;
     }
     return { c: { x: end.x || 0, y: end.y || 0 } };
   }
@@ -536,6 +541,7 @@ function clipTo(info, toward) {
   if (!info.b) return info.c;
   const { b, c } = info, dx = toward.x - c.x, dy = toward.y - c.y;
   if (!dx && !dy) return c;
+  if (info.it) { const q = rayHit(outlinePolys(info.it), c, { x: dx, y: dy }); if (q) return q; } // the real outline: circles, triangles, clouds, rotated boxes
   const hw = b.w / 2, hh = b.h / 2; let t;
   if (info.kind === 'ellipse') t = 1 / Math.hypot(dx / hw, dy / hh);
   else if (info.kind === 'decision') t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
@@ -544,8 +550,158 @@ function clipTo(info, toward) {
 }
 function sidePt(info, side) {
   if (!info.b) return info.c;
-  const { b, c } = info;
+  const { b, c } = info, far = 1e6;
+  if (info.it) return clipTo(info, side === 't' ? { x: c.x, y: c.y - far } : side === 'b' ? { x: c.x, y: c.y + far } : side === 'l' ? { x: c.x - far, y: c.y } : { x: c.x + far, y: c.y });
   return side === 't' ? { x: c.x, y: b.y } : side === 'b' ? { x: c.x, y: b.y + b.h } : side === 'l' ? { x: b.x, y: c.y } : { x: b.x + b.w, y: c.y };
+}
+
+// ---------- outlines: where a line end can pin ----------
+// Records a shape's path (the same drawing code as on screen) as point lists.
+class PathPts {
+  constructor() { this.subs = []; this.cur = null; }
+  last() { return this.cur[this.cur.length - 1]; }
+  moveTo(x, y) { this.cur = [{ x, y }]; this.subs.push(this.cur); }
+  lineTo(x, y) { if (!this.cur) this.moveTo(x, y); else this.cur.push({ x, y }); }
+  closePath() { if (this.cur && this.cur.length) this.cur.push({ ...this.cur[0] }); }
+  bezierCurveTo(a, b, c, d, x, y) {
+    const p = this.last();
+    for (let i = 1; i <= 12; i++) { const t = i / 12, u = 1 - t; this.cur.push({ x: u * u * u * p.x + 3 * u * u * t * a + 3 * u * t * t * c + t * t * t * x, y: u * u * u * p.y + 3 * u * u * t * b + 3 * u * t * t * d + t * t * t * y }); }
+  }
+  quadraticCurveTo(a, b, x, y) {
+    const p = this.last();
+    for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; this.cur.push({ x: u * u * p.x + 2 * u * t * a + t * t * x, y: u * u * p.y + 2 * u * t * b + t * t * y }); }
+  }
+  arcTo(x1, y1, x2, y2, r) { // rounded corner: in along one side, curve round the corner, out along the other
+    const p = this.last(), a1 = Math.atan2(p.y - y1, p.x - x1), a2 = Math.atan2(y2 - y1, x2 - x1);
+    let th = Math.abs(a1 - a2); if (th > Math.PI) th = 2 * Math.PI - th;
+    const d = r > 0 && th > 1e-3 ? Math.min(r / Math.tan(th / 2), Math.hypot(p.x - x1, p.y - y1)) : 0;
+    if (!d) return this.lineTo(x1, y1);
+    this.lineTo(x1 + Math.cos(a1) * d, y1 + Math.sin(a1) * d);
+    this.quadraticCurveTo(x1, y1, x1 + Math.cos(a2) * d, y1 + Math.sin(a2) * d);
+  }
+  ellipse(cx, cy, rx, ry, rot, a0, a1, ccw) {
+    let sweep = a1 - a0;
+    if (!ccw && sweep < 0) sweep += Math.PI * 2; if (ccw && sweep > 0) sweep -= Math.PI * 2;
+    if (Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6) sweep = ccw ? -Math.PI * 2 : Math.PI * 2;
+    const n = Math.max(8, Math.ceil(Math.abs(sweep) / (Math.PI * 2) * 64)), cr = Math.cos(rot), sr = Math.sin(rot);
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + sweep * i / n, ex = rx * Math.cos(a), ey = ry * Math.sin(a), x = cx + ex * cr - ey * sr, y = cy + ex * sr + ey * cr;
+      if (!i && !this.cur) this.moveTo(x, y); else this.lineTo(x, y);
+    }
+  }
+  arc(cx, cy, r, a0, a1, ccw) { this.ellipse(cx, cy, r, r, 0, a0, a1, ccw); }
+  rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+}
+function rotOut(it, p) { // the item's unrotated frame -> world (undoes toLocal)
+  if (!it.ang) return p;
+  const L = localBox(it), cx = L.x + L.w / 2, cy = L.y + L.h / 2, a = it.ang * Math.PI / 180, dx = p.x - cx, dy = p.y - cy;
+  return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
+}
+const olCache = new WeakMap();
+function outlinePolys(it) { // the item's visible edge on the page, as point lists
+  if (it.type === 'line') return [linePts(it)];
+  if (it.type === 'stroke') {
+    const c = olCache.get(it); if (c && c.k === it.pts) return c.v;
+    const v = [it.pts.map(p => ({ x: p[0], y: p[1] }))]; olCache.set(it, { k: it.pts, v }); return v;
+  }
+  if (it.type !== 'shape' || it.kind === 'tape') return null;
+  const k = [it.kind, it.x, it.y, it.w, it.h, it.ang, it.fx, it.fy, it.pts && it.pts.join()].join('|'), c = olCache.get(it);
+  if (c && c.k === k) return c.v;
+  const rec = shapeGeom(it, PathPts).p, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+  const v = rec.subs.filter(s => s.length > 1).map(s => s.map(p => rotOut(it, { x: it.fx ? 2 * cx - p.x : p.x, y: it.fy ? 2 * cy - p.y : p.y })));
+  olCache.set(it, { k, v }); return v;
+}
+function rayHit(polys, c, d) { // the farthest point where the ray c + t·d (t > 0) crosses an outline
+  let best = -1;
+  for (const P of polys || []) for (let k = 1; k < P.length; k++) {
+    const a = P[k - 1], ex = P[k].x - a.x, ey = P[k].y - a.y, den = d.x * ey - d.y * ex; if (Math.abs(den) < 1e-9) continue;
+    const t = ((a.x - c.x) * ey - (a.y - c.y) * ex) / den, s = ((a.x - c.x) * d.y - (a.y - c.y) * d.x) / den;
+    if (t > 0 && s >= -1e-9 && s <= 1 + 1e-9 && t > best) best = t;
+  }
+  return best > 0 ? { x: c.x + d.x * best, y: c.y + d.y * best } : null;
+}
+function nearestOn(polys, p) { // closest point on the outline, and how far
+  let best = null, bd = Infinity;
+  for (const P of polys) {
+    if (P.length === 1) { const d = Math.hypot(p.x - P[0].x, p.y - P[0].y); if (d < bd) { bd = d; best = { ...P[0] }; } continue; }
+    for (let k = 1; k < P.length; k++) {
+      const a = P[k - 1], b = P[k], ex = b.x - a.x, ey = b.y - a.y, L2 = ex * ex + ey * ey;
+      const t = L2 ? clamp(((p.x - a.x) * ex + (p.y - a.y) * ey) / L2, 0, 1) : 0, q = { x: a.x + ex * t, y: a.y + ey * t };
+      const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < bd) { bd = d; best = q; }
+    }
+  }
+  return best && { p: best, d: bd };
+}
+function polyLen(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); return L; }
+function atFrac(P, f) { // the point a fraction f of the way along a polyline
+  let rest = clamp(f, 0, 1) * polyLen(P);
+  for (let i = 1; i < P.length; i++) {
+    const d = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+    if (rest <= d && d > 0) { const t = rest / d; return { x: P[i - 1].x + (P[i].x - P[i - 1].x) * t, y: P[i - 1].y + (P[i].y - P[i - 1].y) * t }; }
+    rest -= d;
+  }
+  return P[P.length - 1];
+}
+function fracAt(P, p) { // how far along a polyline its closest point to p is (0..1)
+  const L = polyLen(P); if (!L) return 0;
+  let best = 0, bd = Infinity, run = 0;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], ex = b.x - a.x, ey = b.y - a.y, L2 = ex * ex + ey * ey, d0 = Math.sqrt(L2);
+    const t = L2 ? clamp(((p.x - a.x) * ex + (p.y - a.y) * ey) / L2, 0, 1) : 0, d = Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t);
+    if (d < bd) { bd = d; best = (run + d0 * t) / L; }
+    run += d0;
+  }
+  return best;
+}
+function pinFrame(t) { // the box a pin's u, v are measured in
+  if (t.type !== 'stroke') return localBox(t);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of t.pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+const r5 = v => Math.round(v * 1e5) / 1e5;
+let pinDepth = 0;
+function pinPt(t, e) { // where a pinned end sits now (it moves, resizes, rotates and mirrors with what it's pinned to)
+  if (pinDepth > 3) return null; // lines pinned to lines pinned back: stop going round
+  pinDepth++;
+  try {
+    if (t.type === 'line') return e.t != null ? atFrac(linePts(t), e.t) : null;
+    if (e.u == null) return null;
+    const F = pinFrame(t), u = t.fx ? 1 - e.u : e.u, v = t.fy ? 1 - e.v : e.v;
+    return rotOut(t, { x: F.x + u * F.w, y: F.y + v * F.h });
+  } finally { pinDepth--; }
+}
+function makePin(t, p) {
+  const end = { id: t.id, x: rd(p.x), y: rd(p.y) };
+  if (t.type === 'line') { end.t = r5(fracAt(linePts(t), p)); return end; }
+  const F = pinFrame(t), q = t.type === 'shape' ? toLocal(t, p) : p;
+  let u = F.w ? (q.x - F.x) / F.w : 0.5, v = F.h ? (q.y - F.y) / F.h : 0.5;
+  if (t.fx) u = 1 - u; if (t.fy) v = 1 - v;
+  end.u = r5(u); end.v = r5(v); return end;
+}
+const pinnable = it => (it.type === 'stroke' && !it.hl) || it.type === 'line' || (it.type === 'shape' && it.kind !== 'tape');
+function pinTarget(wp, ptype, skip) { // the outline (shape edge, pen stroke or line) right under the pointer, if any
+  const tol = (ptype === 'touch' ? 16 : ptype === 'pen' ? 10 : 8) / cam.z;
+  let best = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (skip.has(it.id) || it.locked || !visible(it) || !pinnable(it)) continue;
+    const half = (it.type === 'stroke' ? it.size : it.sw || 2) / 2;
+    if (!contains(bbox(it), wp, tol + half)) continue;
+    if (it.type === 'line' && [it.a, it.b].some(e => e.id && skip.has(e.id))) continue; // already hangs off the line being moved
+    const n = nearestOn(outlinePolys(it) || [], wp); if (!n) continue;
+    const d = Math.max(0, n.d - half);
+    if (d <= tol && (!best || d < best.d)) best = { it, p: n.p, d };
+  }
+  return best;
+}
+// where a dragged line end lands: a flowchart box (connectors only), an exact spot on an outline, or free
+function endTarget(w, ptype, line, otherId) {
+  if (line.noPin) return { end: { x: rd(w.x), y: rd(w.y) } };
+  if (!line.free) { const t = attachTarget(w, otherId); if (t) return { end: { id: t.id }, whole: t }; }
+  const pn = pinTarget(w, ptype, new Set([line.id]));
+  if (pn) return { end: makePin(pn.it, pn.p), pin: pn.p };
+  return { end: { x: rd(w.x), y: rd(w.y) } };
 }
 function linePts(it) {
   const A = endInfo(it.a), B = endInfo(it.b);
@@ -841,7 +997,7 @@ function drawLine(c, it) {
   if (it.dash) c.setLineDash(it.dash === 'dot' ? dashFor('dot', it.sw || 2) : [8, 6]);
   c.beginPath(); c.moveTo(P[0].x, P[0].y); for (let i = 1; i < P.length; i++) c.lineTo(P[i].x, P[i].y); c.stroke();
   c.setLineDash([]);
-  const as = 9 + (it.sw || 2) * 2;
+  const as = (9 + (it.sw || 2) * 2) * (it.hs || 1);
   if (it.arrow === 'end' || it.arrow === 'both') arrowHead(c, P[P.length - 2], P[P.length - 1], as);
   if (it.arrow === 'both') arrowHead(c, P[1], P[0], as);
   const lab = lineLabel(it);
@@ -1365,6 +1521,7 @@ function drawOverlay() {
     c.strokeRect(x, y, Math.abs(marquee.x1 - marquee.x0), Math.abs(marquee.y1 - marquee.y0));
   }
   if (hoverTarget) { const b = bbox(hoverTarget); c.save(); c.globalAlpha = 0.45; c.lineWidth = 4 / z; c.strokeRect(b.x - 4 / z, b.y - 4 / z, b.w + 8 / z, b.h + 8 / z); c.restore(); }
+  if (hoverPin) { c.save(); c.globalAlpha = 0.8; c.lineWidth = 2 / z; c.beginPath(); c.arc(hoverPin.x, hoverPin.y, 7 / z, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(hoverPin.x, hoverPin.y, 2.5 / z, 0, Math.PI * 2); c.fill(); c.restore(); } // the exact spot a line end will pin to
   // screen-space handles
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.lineWidth = 1.5;
@@ -1647,7 +1804,14 @@ function hitItem(wp, ptype) {
 function attachTarget(wp, exclude) {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (it.type === 'line' || it.type === 'stroke' || it.id === exclude || it.locked) continue;
+    if (it.type === 'line' || it.type === 'stroke' || it.type === 'image' || it.kind === 'tape' || it.id === exclude || it.locked || !visible(it)) continue;
+    if (it.type === 'shape' && it.plain) { // a drawn circle, triangle…: inside it, not just inside its box
+      const L = localBox(it), c = { x: L.x + L.w / 2, y: L.y + L.h / 2 }, d = { x: wp.x - c.x, y: wp.y - c.y };
+      if (!d.x && !d.y) return it;
+      const r = rayHit(outlinePolys(it), c, d);
+      if (r && Math.hypot(d.x, d.y) <= Math.hypot(r.x - c.x, r.y - c.y) + 4 / cam.z) return it;
+      continue;
+    }
     if (contains(bbox(it), wp, 4 / cam.z)) return it;
   }
   return null;
@@ -1774,7 +1938,8 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
     if (r.kind === 'line' && !hl) { // a held straight pen line becomes a real line with handles at both ends
       const A = { x: r.pts[0][0], y: r.pts[0][1] }, B = { x: r.pts.at(-1)[0], y: r.pts.at(-1)[1] };
       it.sw = it.size; delete it.pts; delete it.size; delete it.pr; delete it.nib;
-      Object.assign(it, { type: 'line', a: { x: rd(A.x), y: rd(A.y) }, b: { x: rd(B.x), y: rd(B.y) }, route: 'straight', arrow: 'none', text: '' });
+      Object.assign(it, { type: 'line', free: 1, a: { x: rd(A.x), y: rd(A.y) }, b: { x: rd(B.x), y: rd(B.y) }, route: 'straight', arrow: 'none', text: '' });
+      for (const k of ['a', 'b']) { const pn = pinTarget(it[k], e.pointerType, new Set([it.id])); if (pn) it[k] = makePin(pn.it, pn.p); } // an end drawn onto a curve or edge stays on it
     } else if (!hl && (r.corners || r.box)) { // a held closed shape becomes a shape object: handles, resize, fill, eraser
       const sh = shapeFromSnap(r, it);
       for (const k of Object.keys(it)) delete it[k];
@@ -1954,7 +2119,7 @@ function scribbleOut(s, zs) {
 
 // ---------- tape ----------
 // A strip you tap to peel back and tap again to cover: for testing yourself. Picked from the ⋯ menu.
-const TAPE_TAP = new Set(['pen', 'highlighter', 'tape', 'hand', 'text', 'sticky', 'shape', 'connector']);
+const TAPE_TAP = new Set(['pen', 'highlighter', 'tape', 'hand', 'text', 'sticky', 'shape', 'connector', 'arrow']);
 function tapeAt(wp) {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
@@ -1994,7 +2159,7 @@ function mirrorSel(horiz) {
   const B = unionBBox(sel), cx = B.x + B.w / 2, cy = B.y + B.h / 2, mx = x => rd(2 * cx - x), my = y => rd(2 * cy - y);
   for (const it of sel) {
     if (it.type === 'stroke') it.pts = it.pts.map(p => horiz ? [mx(p[0]), p[1], p[2]] : [p[0], my(p[1]), p[2]]);
-    else if (it.type === 'line') { for (const k of ['a', 'b']) if (it[k].x != null) it[k] = horiz ? { x: mx(it[k].x), y: it[k].y } : { x: it[k].x, y: my(it[k].y) }; }
+    else if (it.type === 'line') { for (const k of ['a', 'b']) if (it[k].x != null && !it[k].id) it[k] = horiz ? { x: mx(it[k].x), y: it[k].y } : { x: it[k].x, y: my(it[k].y) }; }
     else if (it.w != null) {
       if (horiz) it.x = rd(2 * cx - it.x - it.w); else it.y = rd(2 * cy - it.y - it.h);
       if (it.ang) it.ang = (360 - it.ang) % 360;
@@ -2179,14 +2344,22 @@ function eraseGesture(e, map = evWorld, zs = cam.z) {
 
 function moveGesture(e, onTap) {
   const ids = [...selection], f0 = getFrame() && { ...getFrame() };
-  const orig = new Map(ids.map(id => [id, clone(byId.get(id))]));
+  const orig = new Map(ids.map(id => [id, clone(byId.get(id))])), keep = new Map(ids.map(id => [id, clone(byId.get(id))]));
   const s = { x: e.clientX, y: e.clientY }; let moved = false;
   const anchor = orig.get(ids.find(id => orig.get(id).x !== undefined));
   return {
     pid: e.pointerId, kind: 'move', touch: e.pointerType === 'touch',
     move(ev) {
       if (!moved && Math.hypot(ev.clientX - s.x, ev.clientY - s.y) < 4) return;
-      if (!moved) { pushUndo(); moved = true; }
+      if (!moved) {
+        pushUndo(); moved = true;
+        for (const id of ids) { // a line moved without what it's pinned to lets go of it
+          const it = byId.get(id); if (!it || it.type !== 'line') continue;
+          const P = linePts(it), o = orig.get(id);
+          if (it.a.id && (it.a.u != null || it.a.t != null) && !selection.has(it.a.id)) o.a = { x: rd(P[0].x), y: rd(P[0].y) };
+          if (it.b.id && (it.b.u != null || it.b.t != null) && !selection.has(it.b.id)) o.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) };
+        }
+      }
       let dx = (ev.clientX - s.x) / cam.z, dy = (ev.clientY - s.y) / cam.z;
       if (prefs.snap && anchor) { dx = snapV(anchor.x + dx) - anchor.x; dy = snapV(anchor.y + dy) - anchor.y; }
       for (const id of ids) { const it = byId.get(id); if (it) translateFrom(it, orig.get(id), dx, dy); }
@@ -2194,7 +2367,7 @@ function moveGesture(e, onTap) {
       requestRender();
     },
     up() { if (moved) keepFrame(frame, changed); else if (onTap) onTap(); else requestRender(); },
-    cancel() { for (const id of ids) { const it = byId.get(id); if (it) Object.assign(it, orig.get(id)); } if (moved) undoStack.pop(); requestRender(); },
+    cancel() { for (const id of ids) { const it = byId.get(id); if (it) Object.assign(it, keep.get(id)); } if (moved) undoStack.pop(); requestRender(); },
   };
 }
 
@@ -2492,26 +2665,48 @@ function textToolDown(e, wp) {
 }
 
 function connectorGesture(e, wp, from) {
-  from = from || attachTarget(wp);
-  const it = { id: uid(), type: 'line', a: from ? { id: from.id } : { x: rd(wp.x), y: rd(wp.y) }, b: { x: rd(wp.x), y: rd(wp.y) }, color: INK[0], sw: 2, arrow: prefs.arrow, route: prefs.route, text: '' };
+  const it = { id: uid(), type: 'line', a: null, b: { x: rd(wp.x), y: rd(wp.y) }, color: INK[0], sw: 2, arrow: prefs.arrow, route: prefs.route, text: '' };
+  it.a = from ? { id: from.id } : endTarget(wp, e.pointerType, it, null).end;
   live = it;
   return {
     pid: e.pointerId, kind: 'connector', touch: e.pointerType === 'touch',
     move(ev) {
-      const w = evWorld(ev), t = attachTarget(w, from && from.id);
-      hoverTarget = t;
-      it.b = t ? { id: t.id } : { x: rd(w.x), y: rd(w.y) };
+      const r = endTarget(evWorld(ev), ev.pointerType, it, it.a.id);
+      hoverTarget = r.whole || null; hoverPin = r.pin || null; it.b = r.end;
       requestRender();
     },
     up() {
-      live = null; hoverTarget = null;
+      live = null; hoverTarget = hoverPin = null;
       const P = linePts(it);
       const len = Math.hypot(P[P.length - 1].x - P[0].x, P[P.length - 1].y - P[0].y);
       if (len * cam.z < 12 && !(it.a.id && it.b.id)) { requestRender(); return; }
       pushUndo(); items.push(it); byId.set(it.id, it);
       selection = new Set([it.id]); changed();
     },
-    cancel() { live = null; hoverTarget = null; requestRender(); },
+    cancel() { live = null; hoverTarget = hoverPin = null; requestRender(); },
+  };
+}
+// Arrow tool: a plain arrow from where you press to where you let go. It never sticks to anything.
+function arrowGesture(e, wp) {
+  const a = { x: rd(wp.x), y: rd(wp.y) };
+  const it = { id: uid(), type: 'line', free: 1, noPin: 1, a, b: { ...a }, color: prefs.arrowColor || INK[0], sw: prefs.arrowSize || 2, arrow: prefs.arrowEnds || 'end', hs: +prefs.arrowHead || 0.6, route: 'straight', text: '' };
+  live = it;
+  return {
+    pid: e.pointerId, kind: 'arrow', touch: e.pointerType === 'touch',
+    move(ev) {
+      const w = evWorld(ev);
+      if (ev.shiftKey) { // Shift: straight across, up/down or 45°
+        const ang = Math.round(Math.atan2(w.y - a.y, w.x - a.x) / (Math.PI / 4)) * (Math.PI / 4), d = Math.hypot(w.x - a.x, w.y - a.y);
+        w.x = a.x + Math.cos(ang) * d; w.y = a.y + Math.sin(ang) * d;
+      }
+      it.b = { x: rd(w.x), y: rd(w.y) }; requestRender();
+    },
+    up() {
+      live = null;
+      if (Math.hypot(it.b.x - a.x, it.b.y - a.y) * cam.z < 8) { requestRender(); return; }
+      pushUndo(); items.push(it); byId.set(it.id, it); changed();
+    },
+    cancel() { live = null; requestRender(); },
   };
 }
 
@@ -2550,12 +2745,12 @@ function endpointGesture(e, h) {
     move(ev) {
       if (!moved) { pushUndo(); moved = true; }
       const w = evWorld(ev), other = h.end === 'a' ? it.b : it.a;
-      const t = attachTarget(w, other.id); hoverTarget = t;
-      it[h.end] = t ? { id: t.id } : { x: rd(w.x), y: rd(w.y) };
+      const r = endTarget(w, ev.pointerType, it, other.id);
+      hoverTarget = r.whole || null; hoverPin = r.pin || null; it[h.end] = r.end;
       requestRender();
     },
-    up() { hoverTarget = null; if (moved) changed(); },
-    cancel() { hoverTarget = null; Object.assign(it, orig); if (moved) undoStack.pop(); requestRender(); },
+    up() { hoverTarget = hoverPin = null; if (moved) changed(); },
+    cancel() { hoverTarget = hoverPin = null; Object.assign(it, orig); if (moved) undoStack.pop(); requestRender(); },
   };
 }
 
@@ -2725,6 +2920,11 @@ cv.addEventListener('pointerdown', e => {
   if (TAPE_TAP.has(tool)) { const tp = tapeAt(wp); if (tp) { gesture = tapeTapGesture(e, tp); return; } }
   const fingerPans = e.pointerType === 'touch' && penMode() && tool !== 'select';
   if (e.button === 1 || spaceDown || tool === 'hand' || fingerPans) { gesture = fingerPans ? fingerPanOrSelect(e, wp) : tapAware(panGesture(e), e, wp); return; }
+  if (painter && (tool === 'select' || tool === 'lasso')) { // copy style is on: a tap pastes it
+    const hit = hitItem(wp, e.pointerType);
+    if (hit) { pasteStyle([...expandGroups(new Set([hit.id]))].map(id => byId.get(id))); return; }
+    stopPainter();
+  }
   switch (tool) {
     case 'pen': gesture = strokeGesture(e, false); break;
     case 'highlighter': gesture = strokeGesture(e, true); break;
@@ -2734,6 +2934,7 @@ cv.addEventListener('pointerdown', e => {
     case 'sticky': gesture = shapeGesture(e, wp, true); break;
     case 'text': gesture = textToolDown(e, wp); break;
     case 'connector': gesture = connectorGesture(e, wp, null); break;
+    case 'arrow': gesture = arrowGesture(e, wp); break;
     case 'lasso': gesture = lassoToolDown(e, wp); break;
     case 'laser': gesture = laserGesture(e); break;
     default: gesture = selectGesture(e, wp);
@@ -2775,7 +2976,7 @@ function openZoom() {
   let x = toWorld(90, 0).x, y = top + Math.max(0, (bottom - top) * 0.2);
   if (G) { const r = pageRect(pageOf(G, y), G); x = r.x + 40; y = Math.max(y, r.y + 60); }
   zb = { x: rd(x), y: rd(y), w, h, lineX: rd(x) };
-  if (['select', 'lasso', 'hand', 'text', 'shape', 'sticky', 'connector'].includes(tool)) setTool('pen');
+  if (['select', 'lasso', 'hand', 'text', 'shape', 'sticky', 'connector', 'arrow'].includes(tool)) setTool('pen');
   ensureZoomVisible(); requestRender();
   if (!prefs.zoomSeen) { prefs.zoomSeen = true; savePrefs(); toast('Write in the panel below — it lands in the dashed box. Drag the box by its tab to move it.', 4500); }
 }
@@ -2924,7 +3125,7 @@ function unlockItem(it) {
 // A quick finger tap with a drawing tool switches to Select (selecting what's under the finger, if
 // anything) — like other note apps. The pen touching down again goes back to the tool you had.
 // Text, shapes and sticky notes keep tap-to-place. Pressing and holding opens a small menu.
-const TAP_TOOLS = new Set(['pen', 'highlighter', 'eraser', 'lasso', 'tape', 'laser', 'connector', 'hand']);
+const TAP_TOOLS = new Set(['pen', 'highlighter', 'eraser', 'lasso', 'tape', 'laser', 'connector', 'arrow', 'hand']);
 const LP_SHOW = 150; // the ring appears after LP_SHOW so ordinary taps don't flash it
 const holdMs = () => [400, 500, 800].includes(prefs.holdMs) ? prefs.holdMs : 500; // Settings → Pen & touch
 let longPress = null, lastTouchTime = 0;
@@ -3085,8 +3286,8 @@ function updateHover(e) {
     if (spaceDown) cls = 'c-hand';
     if (cv.className !== cls) cv.className = cls;
   } else if (tool === 'connector') {
-    const t = attachTarget(toWorld(sp.x, sp.y));
-    if (t !== hoverTarget) { hoverTarget = t; requestRender(); }
+    const r = endTarget(toWorld(sp.x, sp.y), e.pointerType, { id: '' }, null), t = r.whole || null, pn = r.pin || null;
+    if (t !== hoverTarget || pn || hoverPin) { hoverTarget = t; hoverPin = pn; requestRender(); }
   }
 }
 
@@ -3712,6 +3913,7 @@ function applyProp(prop, v) {
       case 'kind': if (it.type === 'shape' && it.kind !== 'sticky') it.kind = v; break;
       case 'arrow': if (it.type === 'line') { it.arrow = v; prefs.arrow = v; } break;
       case 'route': if (it.type === 'line') { it.route = v; prefs.route = v; } break;
+      case 'hs': if (it.type === 'line') { if (+v === 1) delete it.hs; else it.hs = +v; } break;
       case 'dash': if (it.type === 'line' || (it.type === 'stroke' && !it.hl) || (it.type === 'shape' && it.kind !== 'sticky' && it.kind !== 'tape')) { if (v) it.dash = v; else delete it.dash; } break;
       case 'fs': if (['text', 'shape', 'table', 'line'].includes(it.type)) { it.fs = stepFs(it.fs || (it.type === 'line' ? 14 : 16), +v); autoGrow(it); } break;
       case 'ff': if (['text', 'shape', 'table', 'line'].includes(it.type)) { if (v && v !== 'sans') it.ff = v; else delete it.ff; autoGrow(it); } break;
@@ -3720,6 +3922,53 @@ function applyProp(prop, v) {
   }
   savePrefs(); changed();
   if (editing) layoutEditor();
+}
+// ---------- copy style (format painter) ----------
+// Copy style takes one thing's colour, fill, line, dash, opacity, text and arrow style. While it's on,
+// each tap pastes that style onto what you tap (its whole group); Esc or a tap on empty space stops.
+let styleClip = null, painter = false;
+const isSticky = it => it.type === 'shape' && it.kind === 'sticky';
+const dashOK = it => it.type === 'line' || (it.type === 'stroke' && !it.hl) || (it.type === 'shape' && it.kind !== 'sticky' && it.kind !== 'tape');
+const textOK = it => ['text', 'shape', 'table', 'line'].includes(it.type);
+function styleOf(it) {
+  const st = { op: it.op ?? 1 };
+  if (it.color && it.type !== 'image' && !isSticky(it)) st.color = it.color;
+  if (isSticky(it)) st.sticky = it.fill;
+  else if (it.type === 'shape' && it.kind !== 'tape') st.fill = it.fill || 'none';
+  if (it.type === 'stroke' && !it.hl) st.w = it.size;
+  else if (it.type === 'line' || (it.type === 'shape' && !isSticky(it) && it.kind !== 'tape')) st.w = it.sw || 2;
+  if (dashOK(it)) st.dash = it.dash || '';
+  if (textOK(it)) { if (it.fs) st.fs = it.fs; st.ff = it.ff || ''; }
+  if (it.type === 'line') { st.arrow = it.arrow; st.hs = it.hs || 1; }
+  return st;
+}
+function applyStyle(it, st) {
+  if (st.color && it.type !== 'image' && !isSticky(it)) it.color = st.color;
+  if (isSticky(it)) { if (st.sticky) it.fill = st.sticky; }
+  else if (it.type === 'shape' && it.kind !== 'tape' && st.fill) it.fill = st.fill;
+  if (st.w) { if (it.type === 'line' || (it.type === 'shape' && !isSticky(it) && it.kind !== 'tape')) it.sw = st.w; else if (it.type === 'stroke' && !it.hl) it.size = st.w; }
+  if (st.dash != null && dashOK(it)) { if (st.dash) it.dash = st.dash; else delete it.dash; }
+  if (st.op >= 0.999) delete it.op; else if (st.op != null) it.op = st.op;
+  if (textOK(it) && (st.fs || st.ff != null)) { if (st.fs) it.fs = st.fs; if (st.ff) it.ff = st.ff; else if (st.ff === '') delete it.ff; autoGrow(it); }
+  if (it.type === 'line' && st.arrow) { it.arrow = st.arrow; if (st.hs === 1) delete it.hs; else it.hs = st.hs; }
+}
+function copyStyle() {
+  const sel = selItems(); if (!sel.length) return toast('Select something to copy its style', 1400);
+  styleClip = styleOf(sel[0]); painter = true; updateSubbar();
+  toast('Style copied: tap things to paste it · Esc to stop', 2600);
+}
+function pasteStyle(list) {
+  if (!styleClip) return toast('Copy a style first', 1200);
+  list = list.filter(it => it && !it.locked); if (!list.length) return toast('Select something to paste the style onto', 1400);
+  pushUndo(); for (const it of list) applyStyle(it, styleClip); changed();
+}
+function stopPainter() { if (!painter) return; painter = false; updateSubbar(); toast('Done pasting style', 900); }
+function useColour() { // the selected thing's colour becomes your pen, text and arrow colour
+  const it = selItems()[0]; if (!it) return;
+  const c = isSticky(it) ? it.fill : it.type === 'shape' && it.fill && it.fill !== 'none' && !it.color ? it.fill : it.color;
+  if (!c || c === 'none') return toast('That has no colour to copy', 1200);
+  prefs.penColor = prefs.textColor = prefs.arrowColor = c; noteColor('penColor', c); savePrefs(); updateDots(); updateSubbar();
+  toast('Pen colour set', 1000);
 }
 // crop rectangles are stored in source-image fractions; the crop dialog works in the rotated view
 function srcToView(c, rot) {
@@ -3833,9 +4082,10 @@ function setTool(t) {
   if (t === 'table') return toggleTablePop();
   if (t === 'image') { closePopups(); $('#fileInput').click(); return; }
   commitEdit();
+  if (t !== 'select' && t !== 'lasso') painter = false;
   tempFrom = null; penReturn = null; editingPal = null; tool = t; prefs.lastTool = t; savePrefs();
   if (t !== 'select' && t !== 'lasso') selection.clear();
-  hoverTarget = null;
+  hoverTarget = hoverPin = null;
   $$('#toolbar .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   syncInsertBtn(); syncTray();
   cv.className = { hand: 'c-hand', text: 'c-text', select: '', laser: 'c-none' }[t] ?? 'c-cross';
@@ -3843,7 +4093,7 @@ function setTool(t) {
   if (t === 'lasso' && !prefs.lassoSeen) { prefs.lassoSeen = true; savePrefs(); toast('Draw a loop around things to select them, then drag inside the selection to move it', 3500); }
 }
 // ---------- Insert menu (sticky note, connector, table, picture, PDF, tape, laser) ----------
-const INSERT_TOOLS = ['sticky', 'connector', 'table', 'image', 'tape', 'laser'];
+const INSERT_TOOLS = ['sticky', 'connector', 'arrow', 'table', 'image', 'tape', 'laser'];
 const PLUS_ICON = '<svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
 function syncInsertBtn() { // while an inserted tool is in use the button wears its icon
   const btn = $('#toolInsert'), on = INSERT_TOOLS.includes(tool), src = on && $(`#insertPop [data-tool="${tool}"] svg`);
@@ -3952,7 +4202,7 @@ function contrast(a, b) { // WCAG contrast ratio of two #rrggbb colours
 const section = (label, inner) => `<div class="lbl">${label}</div><div class="row">${inner}</div>`;
 // Favourite colours: one editable palette per kind of colour.
 const PALETTES = { ink: INK, hl: HL, fill: FILLS.slice(1), sticky: STICKY, tape: TAPE };
-const PAL_OF = { penColor: 'ink', textColor: 'ink', color: 'ink', hlColor: 'hl', shapeFill: 'fill', fill: 'fill', stickyColor: 'sticky', stickyfill: 'sticky', tapeColor: 'tape', basicFill: 'fill' };
+const PAL_OF = { penColor: 'ink', textColor: 'ink', color: 'ink', hlColor: 'hl', shapeFill: 'fill', fill: 'fill', stickyColor: 'sticky', stickyfill: 'sticky', tapeColor: 'tape', basicFill: 'fill', arrowColor: 'ink' };
 const pal = g => (prefs.palettes && Array.isArray(prefs.palettes[g]) ? prefs.palettes[g] : PALETTES[g]);
 function setPal(g, list) { prefs.palettes = Object.assign({}, prefs.palettes, { [g]: list.slice(0, 16) }); savePrefs(); }
 let editingPal = null;
@@ -3983,6 +4233,7 @@ const chip = (label, attrs, on, extra = '') => `<button class="chip${on ? ' on' 
 const shapeBtn = (attr, k, cur, name, icon) => `<button class="shapebtn${k === cur ? ' on' : ''}" ${attr}="kind" data-v="${k}" title="${name}"><svg viewBox="0 0 38 26">${icon}</svg></button>`;
 
 const FLOW_SHAPES = SHAPES.filter(([k]) => k !== 'ellipse');
+const HEADS = [['0.6', 'Small'], ['1', 'Medium'], ['1.5', 'Large']];
 const shapeTab = () => prefs.shapeTab || (BASIC_SHAPES.some(([k]) => k === prefs.shapeKind) ? 'basic' : 'flow');
 // The options panel: the tool's name, its 4 most recent colours and its size, always; the rest behind ˅.
 const textTarget = () => { const it = editing && byId.get(editing.id); return it && ['text', 'shape', 'table', 'line'].includes(it.type) ? it : null; };
@@ -4049,11 +4300,17 @@ function toolPanel() { // [name, always shown, behind ˅]
     case 'connector':
       return ['Connector', chip('None', 'data-set="arrow" data-v="none"', prefs.arrow === 'none') + chip('→', 'data-set="arrow" data-v="end"', prefs.arrow === 'end') + chip('↔', 'data-set="arrow" data-v="both"', prefs.arrow === 'both'),
         section('Path', chip('Elbow', 'data-set="route" data-v="elbow"', prefs.route === 'elbow') + chip('Straight', 'data-set="route" data-v="straight"', prefs.route === 'straight'))];
+    case 'arrow':
+      return ['Arrow', quickColors('data-set', 'arrowColor', prefs.arrowColor) + sizes('arrowSize', [1.5, 2, 3], v => Math.max(3, v * 2))
+        + chip('→', 'data-set="arrowEnds" data-v="end" aria-label="Arrow at the end"', prefs.arrowEnds !== 'both') + chip('↔', 'data-set="arrowEnds" data-v="both" aria-label="Arrows at both ends"', prefs.arrowEnds === 'both'),
+        section('All colours', colorRow('data-set', 'arrowColor', prefs.arrowColor))
+        + section('Arrow head', HEADS.map(([v, n]) => chip(n, `data-set="arrowHead" data-v="${v}"`, String(prefs.arrowHead || '0.6') === v)).join('') + '<span class="hint">Drag to draw · Shift keeps it straight · never sticks to shapes</span>')];
     case 'select': case 'lasso': {
       if (!selection.size) return null;
       const sel = selItems(), colored = sel.filter(i => i.type !== 'image' && !(i.type === 'shape' && i.kind === 'sticky')), texty = sel.find(i => ['text', 'shape', 'table', 'line'].includes(i.type));
       const quick = (colored.length ? quickColors('data-prop', 'color', colored[0].color) : '')
-        + (texty ? fsChips('fs', texty.fs || (texty.type === 'line' ? 14 : 16)) + fontSel('data-font="prop"', texty.ff) : '');
+        + (texty ? fsChips('fs', texty.fs || (texty.type === 'line' ? 14 : 16)) + fontSel('data-font="prop"', texty.ff) : '')
+        + chip('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v5H4z"/><path d="M16 6.5h3V12h-8v3"/><path d="M10 15h2v6h-2z"/></svg>', `data-act="copystyle" aria-label="Copy style" title="${painter ? 'Stop pasting style (Esc)' : 'Copy style, then tap things to paste it (Ctrl/⌘ Alt C)'}"`, painter, ' pchip');
       return [sel.length > 1 ? `${sel.length} selected` : 'Selected', quick, selectionProps(colored.length ? colorRow('data-prop', 'color', colored[0].color) : '')];
     }
   }
@@ -4150,6 +4407,7 @@ function selectionProps(allColors = '') {
       chip('Elbow', 'data-prop="route" data-v="elbow"', l.route === 'elbow') + chip('Straight', 'data-prop="route" data-v="straight"', l.route !== 'elbow')
       + chip('None', 'data-prop="arrow" data-v="none"', l.arrow === 'none') + chip('→', 'data-prop="arrow" data-v="end"', l.arrow === 'end') + chip('↔', 'data-prop="arrow" data-v="both"', l.arrow === 'both')
       + chip('Label', 'data-act="label"'));
+    if (lines.some(i => i.arrow !== 'none')) h += section('Arrow head', HEADS.map(([v, n]) => chip(n, `data-prop="hs" data-v="${v}"`, String(l.hs || 1) === v)).join(''));
   }
   if (sel.length === 1 && first.type === 'table')
     h += section('Table', chip('+ Row', 'data-act="row+"') + chip('+ Column', 'data-act="col+"') + chip('− Row', 'data-act="row-"') + chip('− Column', 'data-act="col-"') + chip('Header', 'data-act="hdr"', !!first.hdr));
@@ -4158,6 +4416,9 @@ function selectionProps(allColors = '') {
     const pg0 = pageGeom(), tallPic = sel.length === 1 && isTall(sel[0].w, sel[0].h, pg0 ? pg0.h / pg0.w : 11 / 8.5);
     h += section('Picture', chip('⟲ Rotate', 'data-act="rotl"') + chip('⟳ Rotate', 'data-act="rotr"') + (sel.length === 1 ? chip('Crop', 'data-act="crop"') : '') + (tallPic ? chip('Split into pages', 'data-act="splitpages" title="Cut this long picture into page-sized pages"') : ''));
   }
+  h += section('Style', chip('Copy style', 'data-act="copystyle" title="Copy this style, then tap things to paste it (Ctrl/⌘ Alt C)"', painter)
+    + (styleClip ? chip('Paste style', 'data-act="pastestyle" title="Give the selection the copied style (Ctrl/⌘ Alt V)"') : '')
+    + (colored.length || sticky.length ? chip('Use colour for pen', 'data-act="usecolour" title="Write in this colour"') : ''));
   h += section('Arrange', chip('⇆', 'data-act="flipx" title="Mirror left-right" aria-label="Mirror left-right"') + chip('⇅', 'data-act="flipy" title="Mirror upside down" aria-label="Mirror upside down"') + chip('Copy', 'data-act="copy"') + chip('Cut', 'data-act="cut"') + chip('Duplicate', 'data-act="dup"') + chip('Front', 'data-act="front"') + chip('Back', 'data-act="back"') + chip('Lock', 'data-act="lock"') + chip('Delete', 'data-act="del"', false, ' danger'));
   return h;
 }
@@ -4336,6 +4597,9 @@ $('#subbar').addEventListener('click', e => {
     savePrefs(); return updateSubbar();
   }
   if (a === 'dup') return duplicate();
+  if (a === 'copystyle') return painter ? stopPainter() : copyStyle();
+  if (a === 'pastestyle') return pasteStyle(selItems());
+  if (a === 'usecolour') return useColour();
   if (a === 'copy') return copySel();
   if (a === 'cut') return cutSel();
   if (a === 'front' || a === 'back') return reorder(a === 'front');
@@ -4480,6 +4744,7 @@ document.addEventListener('keydown', e => {
   if (typing()) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (e.key === ' ') { if (!spaceDown) { spaceDown = true; cv.className = 'c-hand'; } e.preventDefault(); return; }
+  if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) { e.preventDefault(); if (e.code === 'KeyC') copyStyle(); else pasteStyle(selItems()); return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 'a') { e.preventDefault(); if (tool !== 'lasso') autoSelect(); selection = new Set(items.filter(i => !i.locked && visible(i)).map(i => i.id)); updateSubbar(); requestRender(); return; }
@@ -4491,7 +4756,7 @@ document.addEventListener('keydown', e => {
   if (mod && k === '-') { e.preventDefault(); zoomBy(0.8); return; }
   if (mod) return;
   if (k === 'delete' || k === 'backspace') { if (selection.size) { e.preventDefault(); deleteSelection(); } return; }
-  if (k === 'escape') { selection.clear(); closePopups(); updateSubbar(); requestRender(); return; }
+  if (k === 'escape') { if (painter) { stopPainter(); return; } selection.clear(); closePopups(); updateSubbar(); requestRender(); return; }
   if (k === 'enter' && selection.size === 1) { const it = selItems()[0]; if (editable(it)) { e.preventDefault(); startEdit(it, null); } return; }
   if (k.startsWith('arrow') && selection.size) {
     e.preventDefault();
@@ -4502,7 +4767,7 @@ document.addEventListener('keydown', e => {
   if (e.shiftKey && k === '!') { fitAll(); return; }
   if (k === 'd' && e.shiftKey) { toggleTheme(); return; }
   if (k === 'z' && !e.shiftKey) { zoomOn ? closeZoom() : openZoom(); return; }
-  const map = { v: 'select', o: 'lasso', h: 'hand', p: 'pen', m: 'highlighter', e: 'eraser', t: 'text', n: 'sticky', r: 'shape', l: 'connector', i: 'image', k: 'laser' };
+  const map = { v: 'select', o: 'lasso', h: 'hand', p: 'pen', m: 'highlighter', e: 'eraser', t: 'text', n: 'sticky', r: 'shape', l: 'connector', a: 'arrow', i: 'image', k: 'laser' };
   if (map[k]) { optsTucked = false; setTool(map[k]); }
   if (k === 'b') toggleDrawer();
 });
@@ -4789,7 +5054,7 @@ async function initShare(token) {
   }
   await openBoard(d.board.id);
   $('#boardName').title = readOnly ? `Shared by ${d.owner} · view only` : `Shared by ${d.owner}`;
-  setTool(readOnly ? 'hand' : ['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
+  setTool(readOnly ? 'hand' : ['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector', 'arrow'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
   toast(readOnly ? `View only — shared by ${d.owner}` : `You can edit this note with ${d.owner}`, 2600);
   if (d.expires) setTimeout(() => linkEnded(), Math.min(2 ** 31 - 1, Math.max(0, d.expires - Date.now())));
 }
@@ -5831,12 +6096,14 @@ function showHelp() {
     ['Erase with the pen', 'Hold the S-Pen side button, or flip a pen that has an eraser end.'],
     ['Two fingers', 'Pinch to zoom, drag to pan, quick two-finger tap to undo.'],
     ['Flowcharts', 'Pick a shape (R), tap to place it and type its label. Select a shape and tap a blue + to add the next connected step, or drag from + to another shape.'],
-    ['Connectors (L)', 'Drag from one shape to another — the arrow stays attached when you move shapes. Drag an arrow’s end dot to re-attach it.'],
+    ['Connectors (L)', 'Drag from one flowchart box to another — the arrow stays attached when you move them. Drag an end onto any outline (a circle, a pen curve, another line) and it pins to that exact spot.'],
+    ['Arrows (A)', 'Small arrows you drag anywhere. They never stick to shapes. Pick the head size and ends in the options.'],
+    ['Copy style', 'Select something, tap Copy style (Ctrl/⌘ Alt C), then tap other things to give them the same colour, fill, line and text style. Esc stops. Paste style (Ctrl/⌘ Alt V) does the whole selection.'],
     ['Tables', 'Insert from the toolbar, or paste cells copied from Excel / Google Sheets / a web page. Double-tap a cell to edit; Tab and Enter move between cells.'],
     ['Adding pictures', 'Insert, paste, or drag a picture onto the note. On page notes pictures and PDFs are scaled to fit the page.'],
     ['Text', 'Double-tap empty space (or use T) to start typing anywhere. Paste plain text to drop it on the note.'],
   ];
-  const keys = [['V', 'Select'], ['O', 'Lasso'], ['Z', 'Zoom writing box'], ['H / Space', 'Pan'], ['P', 'Pen'], ['M', 'Highlighter'], ['E', 'Eraser'], ['T', 'Text'], ['N', 'Sticky note'], ['R', 'Shapes'], ['L', 'Connector'], ['K', 'Laser pointer'], ['I', 'Picture'], ['B', 'Notes'], ['Shift D', 'Dark / light mode'], ['Ctrl/⌘ Z · Shift Z', 'Undo · Redo'], ['Ctrl/⌘ D', 'Duplicate'], ['Ctrl/⌘ 0', 'Zoom 100%'], ['Ctrl/⌘ Shift S', 'Screenshot to clipboard'], ['Shift 1', 'Zoom to fit'], ['Delete', 'Delete selection'], ['Enter', 'Edit selected text']];
+  const keys = [['V', 'Select'], ['O', 'Lasso'], ['Z', 'Zoom writing box'], ['H / Space', 'Pan'], ['P', 'Pen'], ['M', 'Highlighter'], ['E', 'Eraser'], ['T', 'Text'], ['N', 'Sticky note'], ['R', 'Shapes'], ['L', 'Connector'], ['A', 'Arrow'], ['K', 'Laser pointer'], ['I', 'Picture'], ['B', 'Notes'], ['Shift D', 'Dark / light mode'], ['Ctrl/⌘ Z · Shift Z', 'Undo · Redo'], ['Ctrl/⌘ D', 'Duplicate'], ['Ctrl/⌘ Alt C · V', 'Copy · paste style'], ['Ctrl/⌘ 0', 'Zoom 100%'], ['Ctrl/⌘ Shift S', 'Screenshot to clipboard'], ['Shift 1', 'Zoom to fit'], ['Delete', 'Delete selection'], ['Enter', 'Edit selected text']];
   openDialog(`<h2>Tips</h2><table>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="muted">${r[1]}</td></tr>`).join('')}</table><h2>Keyboard</h2><table>${keys.map(k => `<tr><td><kbd>${k[0]}</kbd></td><td>${k[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn primary" data-ok>Got it</button></div>`,
     (card, close) => { card.querySelector('[data-ok]').onclick = () => close(true); });
 }
@@ -5908,7 +6175,7 @@ async function init() {
   if (prefs.startup === 'files') openDrawer(); // opens on the notes list, the last note behind it
   renderBoardList();
   if (document.body.classList.contains('noserver')) $('#whoami').textContent = 'This copy has no JasNotes server — notes are saved in this browser only.';
-  setTool(['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
+  setTool(['select', 'lasso', 'hand', 'pen', 'highlighter', 'eraser', 'text', 'sticky', 'shape', 'connector', 'arrow'].includes(prefs.lastTool) ? prefs.lastTool : 'pen');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 init();

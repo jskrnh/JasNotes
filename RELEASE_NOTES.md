@@ -3,6 +3,25 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.31.0 — 3 December 2026
+
+### Lines no longer grab everything
+- **Lines you draw with the pen don't stick to boxes or pictures any more.** Before, dragging a line's end over a picture, a shape or a text box snapped it to that thing's outer box, so the end jumped to the edge of a square. Now a pen line's end stays exactly where you put it.
+- **Line ends pin to the exact spot on any outline.** Drag a line's end onto a circle, a curve you drew with the pen, a triangle or another line, and it pins to that exact point. A small ring shows where it'll land. Move, resize or rotate the shape and the end stays on the same spot.
+- **Moving a line on its own lets go of what it's pinned to.** Select it together with the shape to move them both.
+- **Connector arrows meet the real outline.** A connector to a circle, triangle, cloud, heart or turned shape now touches its actual edge, not the corner of an invisible box. Connectors still attach to flowchart boxes, sticky notes, text and tables. They don't attach to pictures any more.
+- Lines that were already stuck to a picture or a box stay as they are until you drag their end once.
+
+### New: Arrow tool (A)
+- **Small arrows you drag anywhere,** like the ones in flowcharts, but they never attach to anything. It's in Insert (+) and on the top bar, or press **A**.
+- Choose the colour, thickness, one or two heads, and the head size (Small, Medium or Large). Hold **Shift** while you drag to keep it straight across, up and down, or at 45°.
+- **Head size for any arrow:** select an arrow or connector and pick Small, Medium or Large under Arrow head.
+
+### New: Copy style
+- **Copy one thing's look onto others.** Select something and tap the paintbrush (or Copy style, or press **Ctrl/⌘ Alt C**). Then tap other things to give them the same colour, fill, line thickness, dash, opacity, font and arrow heads. Press **Esc** or tap empty space to stop.
+- **Paste style** (**Ctrl/⌘ Alt V**) gives the copied look to everything you've selected.
+- **Use colour for pen** makes the selected thing's colour your pen, text and arrow colour.
+
 ## v1.30.3 — 29 November 2026
 
 ### Security
