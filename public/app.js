@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.31.1'; // shown in Settings → About
+const APP_VERSION = '1.32.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -76,7 +76,7 @@ const LABEL_FIT = { triangle: [0.25, 0.18], rtriangle: [0.12, 0.2], pentagon: [0
 const SHAPE_SIZE = { decision: [160, 110], ellipse: [130, 90], terminator: [160, 64], database: [120, 110], triangle: [130, 115], rtriangle: [120, 120], pentagon: [125, 120], octagon: [120, 120], star: [130, 125], heart: [130, 120], cloud: [180, 115], arrow: [170, 90], plus: [110, 110], bubble: [180, 110], rect: [160, 100], rounded: [160, 100] };
 
 // ---------- prefs ----------
-let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', arrowColor: INK[0], arrowSize: 2, arrowEnds: 'end', arrowHead: '0.6', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, holdMs: 500, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, zoomH: 64, folderView: '' };
+let prefs = { basicFill: 'none', tapeColor: TAPE[0], penGlow: '', scribble: '1', fadeTime: 3, penDash: '', pagePanel: false, penColor: INK[0], penSize: 2.5, hlColor: HL[0], hlSize: 18, eraserSize: 28, shapeKind: 'process', shapeFill: '#ffffff', textColor: INK[0], textSize: 20, stickyColor: STICKY[0], route: 'elbow', arrow: 'end', arrowColor: INK[0], arrowSize: 2, arrowEnds: 'end', arrowHead: '0.6', snap: false, lastTool: 'pen', theme: 'auto', fingerMode: 'auto', penTimeout: 15, holdMs: 500, penSeen: false, penType: 'ball', penButton: 'erase', startup: 'files', customColors: [], eraserMode: 'stroke', dock: 'auto', shapeSnap: true, curveSmooth: true, arrowSnap: '', zoomH: 64, folderView: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('jn-prefs') || '{}')); } catch {}
 if (!prefs.startupV2) { prefs.startup = 'files'; prefs.startupV2 = 1; } // v1.17: open on the notes list (once; you can change it in Settings)
 if ('penOnly' in prefs) { if (prefs.penOnly) prefs.penSeen = true; delete prefs.penOnly; } // v1.0 setting -> new auto mode
@@ -1922,6 +1922,31 @@ function recognizeShape(raw, closedOK, z) {
   return { kind: rx === ry ? 'circle' : 'ellipse', pts: out, box: { x: cx - rx, y: cy - ry, w: 2 * rx, h: 2 * ry } };
 }
 
+// Hold still at the end of a wobbly freehand curve (one that isn't a line or shape) and it becomes a smooth curve.
+function smoothCurve(raw, z) {
+  const P = raw.map(p => ({ x: p[0], y: p[1] }));
+  if (P.length < 12) return null;
+  let L = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  P.forEach((p, i) => { if (i) L += Math.hypot(p.x - P[i - 1].x, p.y - P[i - 1].y); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
+  const diag = Math.hypot(x1 - x0, y1 - y0);
+  if (diag * z < 80 || L > 3.2 * diag) return null; // small or tangled: that's writing, leave it alone
+  const step = 2.5 / z, R = [P[0]]; let carry = 0; // even spacing first, so the smoothing is even too
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], d = Math.hypot(b.x - a.x, b.y - a.y); let t = step - carry;
+    while (t <= d) { R.push({ x: a.x + (b.x - a.x) * t / d, y: a.y + (b.y - a.y) * t / d }); t += step; }
+    carry = d - (t - step);
+  }
+  R.push(P[P.length - 1]);
+  const n = R.length, win = clamp(Math.round(n / 28), 2, 30); let A = R;
+  for (let pass = 0; pass < 3; pass++) { // moving average; the window shrinks near the ends so they stay put
+    A = A.map((p, i) => {
+      const k = Math.min(win, i, n - 1 - i); if (!k) return p;
+      let sx = 0, sy = 0; for (let j = i - k; j <= i + k; j++) { sx += A[j].x; sy += A[j].y; }
+      return { x: sx / (2 * k + 1), y: sy / (2 * k + 1) };
+    });
+  }
+  return A.map(p => [rd(p.x), rd(p.y), 0.5]);
+}
 // map: pointer event -> world point; zs: screen pixels per world unit (main canvas or zoom box)
 function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
   const pr = e.pointerType === 'pen' && !hl ? 1 : 0;
@@ -1939,7 +1964,9 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
   let last = null, lastP = 0.35, snapped = null, holdT = 0, anchor = { x: e.clientX, y: e.clientY };
   const tryShape = () => {
     if (snapped || fade || !prefs.shapeSnap || it.pts.length < 5) return;
-    const r = recognizeShape(it.pts, !hl, zs); if (!r) return;
+    let r = recognizeShape(it.pts, !hl, zs);
+    if (!r && prefs.curveSmooth !== false) { const sm = smoothCurve(it.pts, zs); if (sm) r = { kind: 'curve', pts: sm }; }
+    if (!r) return;
     snapped = r;
     if (r.kind === 'line' && !hl) { // a held straight pen line becomes a real line with handles at both ends
       const A = { x: r.pts[0][0], y: r.pts[0][1] }, B = { x: r.pts.at(-1)[0], y: r.pts.at(-1)[1] };
@@ -1950,7 +1977,7 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       const sh = shapeFromSnap(r, it);
       for (const k of Object.keys(it)) delete it[k];
       Object.assign(it, sh);
-    } else { it.pts = r.pts; delete it.pr; delete it.nib; }
+    } else { it.pts = r.pts; delete it.pr; if (r.kind !== 'curve') delete it.nib; }
     if (navigator.vibrate) navigator.vibrate(12);
     requestRender(); if (zoomOn) renderZoom();
   };
@@ -1986,7 +2013,7 @@ function strokeGesture(e, hl, map = evWorld, zs = cam.z) {
       if (fade) { addFading(it); return it; } // disappearing ink is never saved
       if (!hl && !snapped && prefs.scribble !== '0' && scribbleOut(it, zs)) return null;
       pushUndo(); items.push(it); byId.set(it.id, it); changed();
-      if (snapped) toast(it.type === 'line' ? 'Line — tap it later to move its ends' : it.kind === 'poly' ? 'Shape — select it to drag its corners or resize it' : it.type === 'shape' ? 'Shape — select it to resize it' : `Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 1600);
+      if (snapped) toast(it.type === 'line' ? 'Line — tap it later to move its ends' : it.kind === 'poly' ? 'Shape — select it to drag its corners or resize it' : it.type === 'shape' ? 'Shape — select it to resize it' : snapped.kind === 'curve' ? 'Smoothed curve' : `Snapped to a ${snapped.kind === 'quad' ? 'shape' : snapped.kind}`, 1600);
       return it;
     },
     cancel() { clearTimeout(holdT); live = null; endFastLive(); if (fade) { fadeWriting = false; fadeT = performance.now(); } requestRender(); },
@@ -2694,25 +2721,30 @@ function connectorGesture(e, wp, from) {
 }
 // Arrow tool: a plain arrow from where you press to where you let go. It never sticks to anything.
 function arrowGesture(e, wp) {
-  const a = { x: rd(wp.x), y: rd(wp.y) };
-  const it = { id: uid(), type: 'line', free: 1, noPin: 1, a, b: { ...a }, color: prefs.arrowColor || INK[0], sw: prefs.arrowSize || 2, arrow: prefs.arrowEnds || 'end', hs: +prefs.arrowHead || 0.6, route: 'straight', text: '' };
+  const a = { x: rd(wp.x), y: rd(wp.y) }, snap = !!prefs.arrowSnap;
+  const it = { id: uid(), type: 'line', free: 1, a, b: { ...a }, color: prefs.arrowColor || INK[0], sw: prefs.arrowSize || 2, arrow: prefs.arrowEnds || 'end', hs: +prefs.arrowHead || 0.6, route: 'straight', text: '' };
+  if (!snap) it.noPin = 1; // plain arrows never stick; with "Snap to shapes" the ends pin to outlines like pen lines
+  else { const pn = pinTarget(wp, e.pointerType, new Set([it.id])); if (pn) it.a = makePin(pn.it, pn.p); }
   live = it;
   return {
     pid: e.pointerId, kind: 'arrow', touch: e.pointerType === 'touch',
     move(ev) {
-      const w = evWorld(ev);
+      const w = evWorld(ev), s0 = endInfo(it.a).c;
+      if (snap) { const r = endTarget(w, ev.pointerType, it, null); if (r.pin) { it.b = r.end; hoverPin = r.pin; requestRender(); return; } }
+      hoverPin = null;
       if (ev.shiftKey) { // Shift: straight across, up/down or 45°
-        const ang = Math.round(Math.atan2(w.y - a.y, w.x - a.x) / (Math.PI / 4)) * (Math.PI / 4), d = Math.hypot(w.x - a.x, w.y - a.y);
-        w.x = a.x + Math.cos(ang) * d; w.y = a.y + Math.sin(ang) * d;
+        const ang = Math.round(Math.atan2(w.y - s0.y, w.x - s0.x) / (Math.PI / 4)) * (Math.PI / 4), d = Math.hypot(w.x - s0.x, w.y - s0.y);
+        w.x = s0.x + Math.cos(ang) * d; w.y = s0.y + Math.sin(ang) * d;
       }
       it.b = { x: rd(w.x), y: rd(w.y) }; requestRender();
     },
     up() {
-      live = null;
-      if (Math.hypot(it.b.x - a.x, it.b.y - a.y) * cam.z < 8) { requestRender(); return; }
+      live = null; hoverPin = null;
+      const P = linePts(it);
+      if (Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y) * cam.z < 8) { requestRender(); return; }
       pushUndo(); items.push(it); byId.set(it.id, it); changed();
     },
-    cancel() { live = null; requestRender(); },
+    cancel() { live = null; hoverPin = null; requestRender(); },
   };
 }
 
@@ -3919,6 +3951,10 @@ function applyProp(prop, v) {
       case 'kind': if (it.type === 'shape' && it.kind !== 'sticky') it.kind = v; break;
       case 'arrow': if (it.type === 'line') { it.arrow = v; prefs.arrow = v; } break;
       case 'route': if (it.type === 'line') { it.route = v; prefs.route = v; } break;
+      case 'pin': if (it.type === 'line' && it.free) {
+        if (v === '1') delete it.noPin;
+        else { const P = linePts(it); it.noPin = 1; it.a = { x: rd(P[0].x), y: rd(P[0].y) }; it.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) }; } // let go of anything pinned
+      } break;
       case 'hs': if (it.type === 'line') { if (+v === 1) delete it.hs; else it.hs = +v; } break;
       case 'dash': if (it.type === 'line' || (it.type === 'stroke' && !it.hl) || (it.type === 'shape' && it.kind !== 'sticky' && it.kind !== 'tape')) { if (v) it.dash = v; else delete it.dash; } break;
       case 'fs': if (['text', 'shape', 'table', 'line'].includes(it.type)) { it.fs = stepFs(it.fs || (it.type === 'line' ? 14 : 16), +v); autoGrow(it); } break;
@@ -4272,7 +4308,9 @@ function toolPanel() { // [name, always shown, behind ˅]
         + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
         + (ribbon() ? '' : section('Pen', penKindChips(pt)))
         + section('Style', dashChips('data-set="penDash"', prefs.penDash || '')
-          + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow))];
+          + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow))
+        + section('Hold to neaten', chip('Shapes', `data-set="shapeSnap" data-v="${prefs.shapeSnap !== false ? '' : '1'}" title="Hold still after drawing a line, circle, box or triangle to make it neat"`, prefs.shapeSnap !== false)
+          + chip('Smooth curves', `data-set="curveSmooth" data-v="${prefs.curveSmooth !== false ? '' : '1'}" title="Hold still at the end of a curve to smooth out the wobbles"`, prefs.curveSmooth !== false))];
     }
     case 'highlighter':
       return ['Highlighter', quickColors('data-set', 'hlColor', prefs.hlColor) + sizes('hlSize', HL_SIZES, v => v * 0.7),
@@ -4310,7 +4348,9 @@ function toolPanel() { // [name, always shown, behind ˅]
       return ['Arrow', quickColors('data-set', 'arrowColor', prefs.arrowColor) + sizes('arrowSize', [1.5, 2, 3], v => Math.max(3, v * 2))
         + chip('→', 'data-set="arrowEnds" data-v="end" aria-label="Arrow at the end"', prefs.arrowEnds !== 'both') + chip('↔', 'data-set="arrowEnds" data-v="both" aria-label="Arrows at both ends"', prefs.arrowEnds === 'both'),
         section('All colours', colorRow('data-set', 'arrowColor', prefs.arrowColor))
-        + section('Arrow head', HEADS.map(([v, n]) => chip(n, `data-set="arrowHead" data-v="${v}"`, String(prefs.arrowHead || '0.6') === v)).join('') + '<span class="hint">Drag to draw · Shift keeps it straight · never sticks to shapes</span>')];
+        + section('Arrow head', HEADS.map(([v, n]) => chip(n, `data-set="arrowHead" data-v="${v}"`, String(prefs.arrowHead || '0.6') === v)).join('') )
+        + section('Ends', chip('Snap to shapes', `data-set="arrowSnap" data-v="${prefs.arrowSnap ? '' : '1'}" title="Arrow ends pin to the exact spot on a shape, curve or line they land on"`, !!prefs.arrowSnap)
+          + `<span class="hint">${prefs.arrowSnap ? 'Ends pin to outlines they touch' : 'Arrows stay free · Shift keeps them straight'}</span>`)];
     case 'select': case 'lasso': {
       if (!selection.size) return null;
       const sel = selItems(), colored = sel.filter(i => i.type !== 'image' && !(i.type === 'shape' && i.kind === 'sticky')), texty = sel.find(i => ['text', 'shape', 'table', 'line'].includes(i.type));
@@ -4413,6 +4453,7 @@ function selectionProps(allColors = '') {
       chip('Elbow', 'data-prop="route" data-v="elbow"', l.route === 'elbow') + chip('Straight', 'data-prop="route" data-v="straight"', l.route !== 'elbow')
       + chip('None', 'data-prop="arrow" data-v="none"', l.arrow === 'none') + chip('→', 'data-prop="arrow" data-v="end"', l.arrow === 'end') + chip('↔', 'data-prop="arrow" data-v="both"', l.arrow === 'both')
       + chip('Label', 'data-act="label"'));
+    if (lines.every(i => i.free)) h += section('Ends', chip('Snap to shapes', `data-prop="pin" data-v="${lines.some(i => !i.noPin) ? '' : '1'}" title="Let the ends pin to outlines when you drag them"`, lines.some(i => !i.noPin)));
     if (lines.some(i => i.arrow !== 'none')) h += section('Arrow head', HEADS.map(([v, n]) => chip(n, `data-prop="hs" data-v="${v}"`, String(l.hs || 1) === v)).join(''));
   }
   if (sel.length === 1 && first.type === 'table')
@@ -4587,6 +4628,7 @@ $('#subbar').addEventListener('click', e => {
   if (b.dataset.pick) { openColorPicker(b, { kind: b.dataset.pick, key: b.dataset.key }); return; }
   if (b.dataset.set) {
     const key = b.dataset.set; let v = b.dataset.v; if (NUMERIC.has(key)) v = +v;
+    if (key === 'shapeSnap' || key === 'curveSmooth') v = v === '1';
     prefs[key] = v;
     noteColor(key, v);
     if ((key === 'textColor') && textTarget()) applyProp('color', v);
@@ -5871,6 +5913,7 @@ function fmtSecs(s) { return s >= 60 ? (s / 60) + ' min' : s + ' s'; }
 function syncMenu() {
   $('#snapGrid').checked = !!prefs.snap;
   $('#shapeSnapChk').checked = prefs.shapeSnap !== false;
+  $('#curveSmoothChk').checked = prefs.curveSmooth !== false;
   $('#scribbleChk').checked = prefs.scribble !== '0';
   const paged = !!(board && board.page.size !== 'infinite');
   if (board) $('#patSel').innerHTML = (paged ? Object.keys(PATTERN_NAMES) : FREE_PATTERNS).map(k => `<option value="${k}"${k === board.bg ? ' selected' : ''}>${PATTERN_NAMES[k]}</option>`).join('');
@@ -5925,6 +5968,7 @@ $('#orientSeg').addEventListener('click', e => {
 function toggleTheme() { prefs.theme = uiDark ? 'light' : (prefs.darkKind || 'dark'); savePrefs(); applyTheme(); syncMenu(); } // remembers Dark or OLED
 $('#snapGrid').addEventListener('change', e => { prefs.snap = e.target.checked; savePrefs(); });
 $('#shapeSnapChk').addEventListener('change', e => { prefs.shapeSnap = e.target.checked; savePrefs(); });
+$('#curveSmoothChk').addEventListener('change', e => { prefs.curveSmooth = e.target.checked; savePrefs(); });
 $('#scribbleChk').addEventListener('change', e => { prefs.scribble = e.target.checked ? '1' : '0'; savePrefs(); });
 $('#patSel').addEventListener('change', e => { if (!board) return; board.bg = e.target.value; syncMenu(); markDirty(); requestRender(); });
 $('#ppChk').addEventListener('change', e => { prefs.pagePanel = e.target.checked; savePrefs(); renderPagePanel(); });
@@ -6089,6 +6133,7 @@ function showHelp() {
     ['Dark mode', 'The moon button switches the app theme; ⋯ → Theme → Auto follows your device. Notes on Auto paper follow the theme; exports of Auto paper come out white.'],
     ['Lasso (O)', 'Draw a loop around strokes, text or shapes to select them, then drag inside the selection to move it or use the corner handles to resize.'],
     ['Neat shapes', 'Draw a line, circle, rectangle, triangle or diamond and keep the pen still for a moment — it snaps into a clean shape. Turn off in the ⋯ menu.'],
+    ['Smooth curves', 'Draw a curve and keep the pen still at the end — the wobbles smooth out. Turn off in the pen options or Settings.'],
     ['Zoom writing box (Z)', 'Write big in the panel at the bottom; it lands small in the dashed box on the page. Writing into the shaded right end moves the box along; ↵ starts a new line. Drag the box by its tab.'],
     ['Notes & folders', 'The grid button (top left, or B) opens all your notes. Make folders there, open a folder to add notes into it, and use a note’s ⋯ menu to rename, move or delete it.'],
     ['Fountain pen', 'Pen → Fountain: lines get thick and thin with the stroke direction (and pressure), like a real nib.'],

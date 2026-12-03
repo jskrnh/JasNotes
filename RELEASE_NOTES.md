@@ -3,6 +3,16 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.32.0 — 3 December 2026
+
+### Smooth curves
+- **Hold still at the end of a curve and its wobbles smooth out.** Draw a curve with the pen and keep the pen still for a moment before lifting. The shaky line becomes one smooth curve with the same ends and the same overall path. Small or tangled strokes, like handwriting, are left alone.
+- Turn it on or off in the pen options (**Hold to neaten → Smooth curves**) or in **Settings → Smooth curves**. The same spot in the pen options also switches **Shapes** (neat lines, circles and boxes) on or off.
+
+### Arrows can snap to shapes
+- **New "Snap to shapes" option for the Arrow tool.** When it's on, an arrow's ends pin to the exact spot on a shape, pen curve or line they land on, and follow it when it moves. When it's off (the default), arrows stay free as before.
+- **Change it for arrows you've already drawn:** select them and tap **Ends → Snap to shapes**. Turning it off lets go of anything they were pinned to.
+
 ## v1.31.1 — 3 December 2026
 
 ### Sharper arrows
