@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.31.0'; // shown in Settings → About
+const APP_VERSION = '1.31.1'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -995,9 +995,15 @@ function drawLine(c, it) {
   c.strokeStyle = c.fillStyle = tc(it.color || INK[0]);
   c.lineWidth = it.sw || 2; c.lineJoin = 'round'; c.lineCap = 'round';
   if (it.dash) c.setLineDash(it.dash === 'dot' ? dashFor('dot', it.sw || 2) : [8, 6]);
-  c.beginPath(); c.moveTo(P[0].x, P[0].y); for (let i = 1; i < P.length; i++) c.lineTo(P[i].x, P[i].y); c.stroke();
+  const sw = it.sw || 2, as = Math.max((9 + sw * 2) * (it.hs || 1), sw * 3.2); // the head always clearly wider than the line
+  // stop the line inside each arrow head, so its rounded end can't poke out past the sharp tip
+  const L = P.map(p => ({ ...p })), back = as * Math.cos(0.42) * 0.75;
+  const trim = (i, j) => { const d = Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y); if (!d) return; const t = Math.min(back, d * 0.9) / d; L[i] = { x: L[i].x + (L[j].x - L[i].x) * t, y: L[i].y + (L[j].y - L[i].y) * t }; };
+  if (it.arrow === 'end' || it.arrow === 'both') trim(L.length - 1, L.length - 2);
+  if (it.arrow === 'both') trim(0, 1);
+  c.beginPath(); c.moveTo(L[0].x, L[0].y); for (let i = 1; i < L.length; i++) c.lineTo(L[i].x, L[i].y); c.stroke();
   c.setLineDash([]);
-  const as = (9 + (it.sw || 2) * 2) * (it.hs || 1);
+  c.lineJoin = 'miter';
   if (it.arrow === 'end' || it.arrow === 'both') arrowHead(c, P[P.length - 2], P[P.length - 1], as);
   if (it.arrow === 'both') arrowHead(c, P[1], P[0], as);
   const lab = lineLabel(it);

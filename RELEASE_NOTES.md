@@ -3,6 +3,12 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.31.1 — 3 December 2026
+
+### Sharper arrows
+- **Arrow tips are sharp now.** The line used to run all the way to the tip, so its rounded end poked out past the point of the head. The line now stops inside the head.
+- **Heads on thick arrows are wider,** so they always stand out clearly from the line. This also fixes arrows and connectors you've already drawn.
+
 ## v1.31.0 — 3 December 2026
 
 ### Lines no longer grab everything
