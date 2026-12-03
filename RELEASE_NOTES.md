@@ -3,6 +3,16 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.33.0 — 3 December 2026
+
+### Fixed-length lines (mechanical links)
+- **Make any line a rigid link.** Select a line and tap **Length → Fixed length**. Small pin joints appear at its ends so you can tell it's a link.
+- **Swing it round its other end.** Dragging one end keeps the length the same, so the line rotates about its other end like a crank.
+- **Links follow what they're pinned to.** Pin one end to a shape, a pen curve or another line and leave the other end free. When the shape moves, the free end is pulled along at the same distance.
+- **Sliders:** pin one end to a straight line (the rail) and the other end to something that moves. The rail end slides along the rail and the length stays fixed, like a slider-crank or piston.
+- **Type an exact length:** tap the length chip (for example "200 px") and enter a number.
+- Fixed-length lines are always straight. Turn the option off to make the line stretchy again.
+
 ## v1.32.0 — 3 December 2026
 
 ### Smooth curves
