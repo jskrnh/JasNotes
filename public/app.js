@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.33.0'; // shown in Settings → About
+const APP_VERSION = '1.32.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -703,41 +703,8 @@ function endTarget(w, ptype, line, otherId) {
   if (pn) return { end: makePin(pn.it, pn.p), pin: pn.p };
   return { end: { x: rd(w.x), y: rd(w.y) } };
 }
-// Fixed-length lines are rigid links: when one end is pinned to something that moves, the free end
-// is pulled along behind it at the same distance (like a crank and its rod).
-function fixLen(it, A, B) {
-  if (A.b || B.b) return; // stuck to a whole box: the length can't be held
-  const aFree = !it.a.id, bFree = !it.b.id;
-  if (!aFree && !bFree) return slideLen(it, A, B); // both pinned: an end on a straight line slides along it (a slider)
-  if (aFree && bFree) return; // both free: the gestures keep the length
-  const [F, P, k] = aFree ? [A, B, 'a'] : [B, A, 'b'];
-  const dx = F.c.x - P.c.x, dy = F.c.y - P.c.y, d = Math.hypot(dx, dy); if (!d || Math.abs(d - it.len) < 0.01) return;
-  F.c = { x: P.c.x + dx / d * it.len, y: P.c.y + dy / d * it.len };
-  it[k] = { x: rd(F.c.x), y: rd(F.c.y) };
-}
-function slideLen(it, A, B) {
-  if (pinDepth > 3) return; pinDepth++;
-  try {
-    for (const k of ['b', 'a']) {
-      const e = it[k], t = e.t != null && byId.get(e.id); if (!t || t.type !== 'line') continue;
-      const R = linePts(t); if (R.length !== 2) continue; // only straight rails
-      const O = (k === 'b' ? A : B).c, Lr = Math.hypot(R[1].x - R[0].x, R[1].y - R[0].y); if (!Lr) continue;
-      const d = { x: (R[1].x - R[0].x) / Lr, y: (R[1].y - R[0].y) / Lr }, f = { x: R[0].x - O.x, y: R[0].y - O.y };
-      const fd = f.x * d.x + f.y * d.y, disc = fd * fd - (f.x * f.x + f.y * f.y - it.len * it.len); if (disc < 0) continue; // can't reach the rail
-      const cur = e.t * Lr, ok = [-fd - Math.sqrt(disc), -fd + Math.sqrt(disc)].filter(v => v >= 0 && v <= Lr);
-      if (!ok.length) continue;
-      const sv = ok.reduce((m, v) => Math.abs(v - cur) < Math.abs(m - cur) ? v : m);
-      const C = { x: R[0].x + d.x * sv, y: R[0].y + d.y * sv };
-      it[k] = { ...e, t: r5(sv / Lr), x: rd(C.x), y: rd(C.y) };
-      if (k === 'b') B.c = C; else A.c = C;
-      return;
-    }
-  } finally { pinDepth--; }
-}
-const towards = (o, w, len) => { const dx = w.x - o.x, dy = w.y - o.y, d = Math.hypot(dx, dy) || 1; return { x: o.x + dx / d * len, y: o.y + dy / d * len }; };
 function linePts(it) {
   const A = endInfo(it.a), B = endInfo(it.b);
-  if (it.len && it.route !== 'elbow') fixLen(it, A, B);
   if (it.route === 'elbow') {
     const dx = B.c.x - A.c.x, dy = B.c.y - A.c.y;
     if (Math.abs(dy) >= Math.abs(dx)) {
@@ -1039,12 +1006,6 @@ function drawLine(c, it) {
   c.lineJoin = 'miter';
   if (it.arrow === 'end' || it.arrow === 'both') arrowHead(c, P[P.length - 2], P[P.length - 1], as);
   if (it.arrow === 'both') arrowHead(c, P[1], P[0], as);
-  if (it.len) { // a rigid link: pin joints at the ends without arrow heads
-    const r = Math.max(3.5, sw * 1.5); c.lineWidth = Math.max(1.5, sw * 0.6);
-    const joint = p => { c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fillStyle = paper(); c.fill(); c.stroke(); };
-    if (it.arrow !== 'both') joint(P[0]);
-    if (it.arrow === 'none') joint(P[P.length - 1]);
-  }
   const lab = lineLabel(it);
   if (lab && !isEditing(it)) {
     c.fillStyle = paper(); c.fillRect(lab.b.x, lab.b.y, lab.b.w, lab.b.h);
@@ -1812,8 +1773,7 @@ function scaleFrom(it, o, ob, B, N, single) {
     case 'stroke': it.pts = o.pts.map(p => [fx(p[0]), fy(p[1]), p[2]]); it.size = rd(Math.max(0.5, o.size * s)); break;
     case 'line':
       it.a = o.a.id ? o.a : { x: fx(o.a.x), y: fy(o.a.y) };
-      it.b = o.b.id ? o.b : { x: fx(o.b.x), y: fy(o.b.y) };
-      if (it.len && !it.a.id && !it.b.id) it.len = rd(Math.hypot(it.b.x - it.a.x, it.b.y - it.a.y)); break;
+      it.b = o.b.id ? o.b : { x: fx(o.b.x), y: fy(o.b.y) }; break;
     case 'text':
       it.x = fx(o.x); it.y = fy(o.y);
       if (single) { it.auto = 0; it.w = rd(Math.max(30, ob.w * sx)); }
@@ -2822,8 +2782,7 @@ function endpointGesture(e, h) {
     pid: e.pointerId, kind: 'endpoint', touch: e.pointerType === 'touch',
     move(ev) {
       if (!moved) { pushUndo(); moved = true; }
-      let w = evWorld(ev); const other = h.end === 'a' ? it.b : it.a;
-      if (it.len && it.route !== 'elbow') w = towards(endInfo(other).c, w, it.len); // a rigid link swings round its other end
+      const w = evWorld(ev), other = h.end === 'a' ? it.b : it.a;
       const r = endTarget(w, ev.pointerType, it, other.id);
       hoverTarget = r.whole || null; hoverPin = r.pin || null; it[h.end] = r.end;
       requestRender();
@@ -3992,10 +3951,6 @@ function applyProp(prop, v) {
       case 'kind': if (it.type === 'shape' && it.kind !== 'sticky') it.kind = v; break;
       case 'arrow': if (it.type === 'line') { it.arrow = v; prefs.arrow = v; } break;
       case 'route': if (it.type === 'line') { it.route = v; prefs.route = v; } break;
-      case 'len': if (it.type === 'line') {
-        if (v === '1') { it.route = 'straight'; const P = linePts(it); it.len = rd(Math.max(1, Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y))); }
-        else delete it.len;
-      } break;
       case 'pin': if (it.type === 'line' && it.free) {
         if (v === '1') delete it.noPin;
         else { const P = linePts(it); it.noPin = 1; it.a = { x: rd(P[0].x), y: rd(P[0].y) }; it.b = { x: rd(P[P.length - 1].x), y: rd(P[P.length - 1].y) }; } // let go of anything pinned
@@ -4048,18 +4003,6 @@ function pasteStyle(list) {
   if (!styleClip) return toast('Copy a style first', 1200);
   list = list.filter(it => it && !it.locked); if (!list.length) return toast('Select something to paste the style onto', 1400);
   pushUndo(); for (const it of list) applyStyle(it, styleClip); changed();
-}
-async function setLineLength() {
-  const ls = selItems().filter(i => i.type === 'line' && i.len); if (!ls.length) return;
-  const v = await promptDialog('Line length (px)', String(Math.round(ls[0].len)), 'Set');
-  const n = parseFloat(v); if (!(n > 0)) return;
-  pushUndo();
-  for (const it of ls) {
-    const P = linePts(it), A = P[0], B = P[P.length - 1]; it.len = rd(n);
-    if (!it.b.id) it.b = (q => ({ x: rd(q.x), y: rd(q.y) }))(towards(A, B, n)); // the far end moves; a pinned end stays put
-    else if (!it.a.id) it.a = (q => ({ x: rd(q.x), y: rd(q.y) }))(towards(B, A, n));
-  }
-  changed();
 }
 function stopPainter() { if (!painter) return; painter = false; updateSubbar(); toast('Done pasting style', 900); }
 function useColour() { // the selected thing's colour becomes your pen, text and arrow colour
@@ -4510,9 +4453,6 @@ function selectionProps(allColors = '') {
       chip('Elbow', 'data-prop="route" data-v="elbow"', l.route === 'elbow') + chip('Straight', 'data-prop="route" data-v="straight"', l.route !== 'elbow')
       + chip('None', 'data-prop="arrow" data-v="none"', l.arrow === 'none') + chip('→', 'data-prop="arrow" data-v="end"', l.arrow === 'end') + chip('↔', 'data-prop="arrow" data-v="both"', l.arrow === 'both')
       + chip('Label', 'data-act="label"'));
-    const fixed = lines.some(i => i.len);
-    h += section('Length', chip('Fixed length', `data-prop="len" data-v="${fixed ? '' : '1'}" title="Make it a rigid link: dragging an end swings it round the other end, and a free end follows what the other end is pinned to"`, fixed)
-      + (fixed ? chip(`${Math.round(lines.find(i => i.len).len)} px`, 'data-act="setlen" title="Type an exact length"') : ''));
     if (lines.every(i => i.free)) h += section('Ends', chip('Snap to shapes', `data-prop="pin" data-v="${lines.some(i => !i.noPin) ? '' : '1'}" title="Let the ends pin to outlines when you drag them"`, lines.some(i => !i.noPin)));
     if (lines.some(i => i.arrow !== 'none')) h += section('Arrow head', HEADS.map(([v, n]) => chip(n, `data-prop="hs" data-v="${v}"`, String(l.hs || 1) === v)).join(''));
   }
@@ -4707,7 +4647,6 @@ $('#subbar').addEventListener('click', e => {
   if (a === 'dup') return duplicate();
   if (a === 'copystyle') return painter ? stopPainter() : copyStyle();
   if (a === 'pastestyle') return pasteStyle(selItems());
-  if (a === 'setlen') return setLineLength();
   if (a === 'usecolour') return useColour();
   if (a === 'copy') return copySel();
   if (a === 'cut') return cutSel();
@@ -6210,7 +6149,6 @@ function showHelp() {
     ['Flowcharts', 'Pick a shape (R), tap to place it and type its label. Select a shape and tap a blue + to add the next connected step, or drag from + to another shape.'],
     ['Connectors (L)', 'Drag from one flowchart box to another — the arrow stays attached when you move them. Drag an end onto any outline (a circle, a pen curve, another line) and it pins to that exact spot.'],
     ['Arrows (A)', 'Small arrows you drag anywhere. They never stick to shapes. Pick the head size and ends in the options.'],
-    ['Fixed length', 'Select a line and tap Fixed length to make it a rigid link. Dragging an end swings it round the other end. Pin one end to a shape or another line and the free end follows when that moves — handy for linkages and joints.'],
     ['Copy style', 'Select something, tap Copy style (Ctrl/⌘ Alt C), then tap other things to give them the same colour, fill, line and text style. Esc stops. Paste style (Ctrl/⌘ Alt V) does the whole selection.'],
     ['Tables', 'Insert from the toolbar, or paste cells copied from Excel / Google Sheets / a web page. Double-tap a cell to edit; Tab and Enter move between cells.'],
     ['Adding pictures', 'Insert, paste, or drag a picture onto the note. On page notes pictures and PDFs are scaled to fit the page.'],
