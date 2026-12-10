@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.32.0'; // shown in Settings → About
+const APP_VERSION = '1.34.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -330,13 +330,14 @@ function maxLineW(lines, fs, bold, ff) { mctx.font = font(fs, bold, ff); let m =
 const MD_HINT = /(^|\n)\s*(#{1,3}\s|[-*+]\s|\d+[.)]\s|>)|\*\*|__|~~|`|(^|[\s(])\*[^*\s]|(^|[\s(])_[^_\s]/;
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 // fonts for text boxes, shapes, tables and connector labels (served from /fonts, so they work offline)
-const FAMS = { sans: FONT, serif: '"Fraunces", Georgia, serif', mono: MONO, hand: '"Caveat", "Segoe Print", "Comic Sans MS", cursive' };
-const FONT_NAMES = [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono'], ['hand', 'Handwriting']];
+const FAMS = { sans: FONT, serif: '"Fraunces", Georgia, serif', mono: MONO, hand: '"Caveat", "Segoe Print", "Comic Sans MS", cursive',
+  mine: '"MyCustomFont", "Caveat", "Segoe Print", cursive' }; // the user's own handwriting (letters and numbers only; punctuation falls back to Caveat)
+const FONT_NAMES = [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono'], ['hand', 'Handwriting'], ['mine', 'My handwriting']];
 const mdFont = (r, fs, bold, ff) => `${r.i ? 'italic ' : ''}${r.b || bold ? '600 ' : ''}${fs}px ${r.code ? MONO : (ff && FAMS[ff]) || FONT}`;
 // the canvas measures text, so re-measure once a font file arrives
 if (document.fonts) {
   document.fonts.addEventListener('loadingdone', () => { wrapCache.clear(); mdCache.clear(); requestRender(); if (editing) layoutEditor(); });
-  for (const f of ['Caveat', 'Fraunces']) document.fonts.load(`16px "${f}"`).catch(() => {});
+  for (const f of ['Caveat', 'Fraunces', 'MyCustomFont']) document.fonts.load(`16px "${f}"`).catch(() => {});
 }
 function mdInline(text) {
   const out = [], re = /\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*\s][^*]*?)\*|(?<!\w)_([^_\s][^_]*?)_(?!\w)/g;
