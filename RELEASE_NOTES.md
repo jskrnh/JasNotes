@@ -3,6 +3,13 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.34.0 — 10 December 2026
+
+### Your own handwriting as a font
+- **New font: My handwriting.** It's made from letters you drew yourself. Pick it from the font menu for text boxes, sticky notes, shapes, tables and arrow labels, just like Sans, Serif, Mono and Handwriting.
+- It has capital letters, small letters and numbers. Punctuation like . , ! ? isn't drawn yet, so those characters show in the Handwriting font (Caveat) so they still look hand-written.
+- It works offline and looks the same on every device, including shared links.
+
 ## v1.32.0 — 3 December 2026
 
 ### Smooth curves
