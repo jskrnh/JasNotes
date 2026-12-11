@@ -3,6 +3,31 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.35.0 — 11 December 2026
+
+### A calmer JasNotes
+Less on screen at once, more room for your page. Nothing was removed: every tool is still one tap away.
+
+**Tool row**
+- **Rarely used tools sit behind Insert (⊕).** Table, connector arrow, arrow, Import PDF, screenshot, tape and laser pointer moved into the Insert menu at the end of the row. Their keys still work (L, A, K, Ctrl/⌘ Shift S). Text, shapes, sticky notes and pictures keep their own buttons.
+- **A shorter pen tray.** It shows the ballpoint, fountain pen and pencil, plus the highlighter and eraser. The rainbow and fading pens show only while you use them. Tap your pen again to choose any of the five pens.
+- **Phones and tablets in portrait show just the pen in your hand,** plus the highlighter and eraser. That brings the colours into view without scrolling. Tap the pen to switch to another one.
+- **No hand tool on phones.** Two fingers already move and zoom the page, so the button steps aside. It's still there on tablets and computers, and H still works.
+- On a computer the whole row now fits with room to spare, even at 1024 px.
+
+**Top bar**
+- **One place to export:** the ⋯ menu (Picture, PDF, Screenshot, JasNotes file). The separate export button is gone.
+- **No Paste button with a keyboard and mouse.** Ctrl/⌘ V does the same. On touch screens the button stays.
+- **Share appears once you're signed in.** Before, it only showed a message saying you needed to sign in.
+
+**Notes page**
+- **The Continue card shows only when you have more than 4 notes.** With fewer, the open note is right there in the grid.
+- **Trash on phones shows once something is in it.** It's still in the sidebar on bigger screens.
+- **One main button.** Sign in in the sidebar is now a plain button, so **New** is the only blue one. The open note's thumbnail has a thin outline instead of a glow.
+
+**Settings**
+- The small grey section title (GENERAL, PEN & TOUCH…) repeated the menu item you'd just tapped, so it's hidden. Screen readers still read it.
+
 ## v1.34.1 — 11 December 2026
 
 ### Interface polish (compared against Excalidraw)
