@@ -16,6 +16,11 @@
 </head>
 <body>
 <canvas id="cv" role="img" aria-label="Note canvas"></canvas>
+<div id="emptyHint" role="note" hidden>
+  <div class="eh-title">A blank page. Start anywhere.</div>
+  <ul class="eh-keys eh-fine"><li><kbd>P</kbd>Pen</li><li><kbd>T</kbd>Text, or double-click</li><li><kbd>R</kbd>Shapes</li><li><kbd>Space</kbd>Hold and drag to move</li></ul>
+  <ul class="eh-keys eh-touch"><li>Write with your pen</li><li>Double-tap to type</li><li>Two fingers to move and zoom</li></ul>
+</div>
 <textarea id="editor" spellcheck="true" aria-label="Text" hidden></textarea>
 
 <!-- Top bar -->
