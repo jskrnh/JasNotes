@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.34.1'; // shown in Settings → About
+const APP_VERSION = '1.35.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -4143,9 +4143,10 @@ function setTool(t) {
 }
 // ---------- Insert menu (sticky note, connector, table, picture, PDF, tape, laser) ----------
 const INSERT_TOOLS = ['sticky', 'connector', 'arrow', 'table', 'image', 'tape', 'laser'];
+const RIB_VISIBLE = ['sticky', 'image']; // in the top bar these keep their own buttons; the rest sit behind Insert
 const PLUS_ICON = '<svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
 function syncInsertBtn() { // while an inserted tool is in use the button wears its icon
-  const btn = $('#toolInsert'), on = INSERT_TOOLS.includes(tool), src = on && $(`#insertPop [data-tool="${tool}"] svg`);
+  const btn = $('#toolInsert'), on = INSERT_TOOLS.includes(tool) && !(ribbon() && RIB_VISIBLE.includes(tool)), src = on && $(`#insertPop [data-tool="${tool}"] svg`);
   btn.classList.toggle('on', !!src); btn.innerHTML = src ? src.outerHTML + '<i class="ins-badge">+</i>' : PLUS_ICON;
   $$('#insertPop [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
 }
@@ -4173,9 +4174,9 @@ const TRAY_EXTRA = {
   eraser: '<svg viewBox="0 0 24 48"><path d="M7 8q0-5 5-5t5 5v12H7z" fill="#f2a7b5"/><path d="M8.6 7q.4-2.6 2.6-3" stroke="#fff" stroke-width="1" opacity=".6" fill="none"/><rect x="6.4" y="20" width="11.2" height="5" fill="url(#pkSil)"/><rect x="6.4" y="25" width="11.2" height="26" rx="1.5" fill="#5b6270"/><rect x="7.8" y="26" width="1.2" height="24" rx=".6" fill="#fff" opacity=".22"/></svg>',
 };
 const PK_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="pkSil" x1="0" x2="1"><stop offset="0" stop-color="#7d838c"/><stop offset=".5" stop-color="#eef0f2"/><stop offset="1" stop-color="#666c75"/></linearGradient><linearGradient id="pkPearl" x1="0" x2="1"><stop offset="0" stop-color="#cfd4db"/><stop offset=".42" stop-color="#ffffff"/><stop offset="1" stop-color="#a3aab4"/></linearGradient></defs></svg>';
+const inkOnBar = c => (uiDark && DARK_MAP[c.toLowerCase()]) || c; // pen icons sit on the bar: in dark mode show the ink as it looks there
 function renderTray() {
-  const shown = c => (uiDark && DARK_MAP[c.toLowerCase()]) || c; // the tray sits on the dark bar: show the ink as it looks there
-  const ink = esc(shown(prefs.penColor || '#1f2328')), hl = esc(prefs.hlColor || '#ffd43b');
+  const ink = esc(inkOnBar(prefs.penColor || '#1f2328')), hl = esc(prefs.hlColor || '#ffd43b');
   const pens = [['ball', 'Ballpoint'], ['fountain', 'Fountain pen'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow pen'], ['fade', 'Fading pen']]
     .map(([k, n]) => `<button class="ptray" data-pen="${k}" title="${n} (P)" aria-label="${n}">${PEN_ICONS[k].replaceAll('INK', ink).replace(/id="pk(\w+)"/g, 'id="tr$1"').replace(/url\(#pk(\w+)\)/g, 'url(#tr$1)')}</button>`).join('');
   $('#penTray').innerHTML = PK_DEFS + pens
@@ -4184,7 +4185,14 @@ function renderTray() {
   syncTray();
 }
 function syncTray() {
-  $$('#penTray .ptray').forEach(b => { const on = b.dataset.ptool ? tool === b.dataset.ptool : tool === 'pen' && (prefs.penType || 'ball') === b.dataset.pen; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const cur = prefs.penType || 'ball';
+  $$('#penTray .ptray').forEach(b => {
+    const on = b.dataset.ptool ? tool === b.dataset.ptool : tool === 'pen' && cur === b.dataset.pen; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    if (b.dataset.pen) { // the pen you last chose always shows; the novelty pens hide until picked (tap your pen again for all five)
+      b.classList.toggle('pt-mine', b.dataset.pen === cur);
+      b.classList.toggle('pt-extra', ['rainbow', 'fade'].includes(b.dataset.pen) && b.dataset.pen !== cur);
+    }
+  });
 }
 // Tabs: the notes you have open, across the top
 function tabName(id) { if (board && board.id === id) return board.name; const b = boardsList.find(x => x.id === id); return b ? b.name : null; }
@@ -4313,20 +4321,20 @@ const quickColors = (attr, key, cur) => {
 const sizes = (key, list, d) => `<span class="grp">${list.map(v => sizeBtn(key, v, prefs[key], d(v))).join('')}</span>`;
 const fontSel = (attr, cur) => `<select class="select fontsel" ${attr} aria-label="Font">${FONT_NAMES.map(([k, n]) => `<option value="${k}"${k === (cur || 'sans') ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
 const fsChips = (act, v) => `<span class="grp">${chip('A−', `data-act="${act}-" aria-label="Smaller text"`)}<span class="chip num">${Math.round(v)}</span>${chip('A+', `data-act="${act}+" aria-label="Bigger text"`)}</span>`;
-const penKindChips = pt => [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(PEN_ICONS[k].replaceAll('INK', esc(prefs.penColor || '#1f2328')), `data-set="penType" data-v="${k}" aria-label="${n}" title="${k === 'fade' ? 'Fading — disappearing ink for presenting: fades away after a moment and is never saved' : n}"`, pt === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(pt)), ' ichip')).join('');
+const penKindChips = pt => [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow'], ['fade', 'Fading']].map(([k, n]) => chip(PEN_ICONS[k].replaceAll('INK', esc(inkOnBar(prefs.penColor || '#1f2328'))), `data-set="penType" data-v="${k}" aria-label="${n}" title="${k === 'fade' ? 'Fading — disappearing ink for presenting: fades away after a moment and is never saved' : n}"`, pt === k || (k === 'ball' && !['fountain', 'pencil', 'rainbow', 'fade'].includes(pt)), ' ichip')).join('');
 function toolPanel() { // [name, always shown, behind ˅]
   switch (tool) {
     case 'pen': {
       const pt = prefs.penType || 'ball';
-      if (pt === 'rainbow') return ribbon() ? null : ['Pen · Rainbow', '', section('Pen', penKindChips(pt))]; // no settings of its own (the floating bar keeps its pen chooser)
+      if (pt === 'rainbow') return ['Pen · Rainbow', '', section('Pen', penKindChips(pt))]; // no settings of its own, just the pen chooser
       if (pt === 'fade') return ['Pen · Fading', quickColors('data-set', 'penColor', prefs.penColor),
         section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
-        + (ribbon() ? '' : section('Pen', penKindChips(pt)))
+        + section('Pen', penKindChips(pt))
         + section('Fades after', '<span class="hint">Fades after</span>' + [1, 3].map(n => chip(n + ' s', `data-set="fadeTime" data-v="${n}" title="Ink fades away ${n} second${n > 1 ? 's' : ''} after you stop writing"`, fadeSecs() === n)).join(''))];
       return ['Pen · ' + ({ fountain: 'Fountain', pencil: 'Pencil' }[pt] || 'Ballpoint'), quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
         section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
         + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
-        + (ribbon() ? '' : section('Pen', penKindChips(pt)))
+        + section('Pen', penKindChips(pt))
         + section('Style', dashChips('data-set="penDash"', prefs.penDash || '')
           + chip('Glow', `data-set="penGlow" data-v="${prefs.penGlow ? '' : '1'}" title="Neon glow"`, !!prefs.penGlow))
         + section('Hold to neaten', chip('Shapes', `data-set="shapeSnap" data-v="${prefs.shapeSnap !== false ? '' : '1'}" title="Hold still after drawing a line, circle, box or triangle to make it neat"`, prefs.shapeSnap !== false)
@@ -4784,7 +4792,7 @@ function toggleTablePop() {
   const pop = $('#tablePop');
   if (!pop.hidden) { pop.hidden = true; return; }
   closePopups();
-  const r = (ribbon() ? $('#toolbar .rb-only[data-tool="table"]') : $('#toolInsert')).getBoundingClientRect();
+  const r = $('#toolInsert').getBoundingClientRect(); // the table picker opens from Insert in both layouts
   pop.hidden = false;
   const pr = pop.getBoundingClientRect();
   const tb = $('#toolbar').getBoundingClientRect(), vertical = tb.height > tb.width;
@@ -5262,7 +5270,7 @@ function renderBoardList() {
   $('#btnFolderMenu').hidden = !fv;
   $('#fileSort').value = SORTS[prefs.fileSort] ? prefs.fileSort : 'recent';
   $('#folderGrid').innerHTML = q || fv ? '' : folders.map(f => `<li class="fl-folder" data-drop="${esc(f)}"><button data-folder="${esc(f)}"><span class="ficon">${ICON_FOLDER}</span><span class="ftext"><span class="fname">${esc(f)}</span><span class="fcount">${plural(boardsList.filter(b => b.folder === f).length, 'note')}</span></span></button><button class="ib fmore" data-fmore="${esc(f)}" title="Folder options" aria-label="Options for folder ${esc(f)}">${ICON_DOTS}</button></li>`).join('')
-    + (store.local ? '' : `<li class="fl-trash fl-trash-sm"><button data-trash><span class="ficon">${ICON_TRASH}</span><span class="ftext"><span class="fname">Trash</span><span class="fcount">${trashList.length ? plural(trashList.length, 'note') : 'Empty'}</span></span></button></li>`); // phones: no sidebar
+    + (store.local || !trashList.length ? '' : `<li class="fl-trash fl-trash-sm"><button data-trash><span class="ficon">${ICON_TRASH}</span><span class="ftext"><span class="fname">Trash</span><span class="fcount">${trashList.length ? plural(trashList.length, 'note') : 'Empty'}</span></span></button></li>`); // phones: no sidebar, so Trash shows here, once something is in it
   // sidebar: All notes, each folder (also drop targets), Trash
   $('#sideFolders').innerHTML = folders.map(f => `<button data-nav="folder" data-folder="${esc(f)}" data-drop="${esc(f)}" class="${fv === f ? 'on' : ''}">${ICON_FOLDER}<span>${esc(f)}</span><em>${boardsList.filter(b => b.folder === f).length || ''}</em></button>`).join('') || '<div class="fl-navnone">No folders yet</div>';
   $('.fl-nav [data-nav="all"]').classList.toggle('on', !fv && !q);
@@ -5270,7 +5278,7 @@ function renderBoardList() {
   $('#navTrash').hidden = !!store.local;
   // "Continue" card back to the open note
   const cur = board && boardsList.find(b => b.id === board.id);
-  $('#btnCloseDrawer').hidden = !board || !!q;
+  $('#btnCloseDrawer').hidden = !board || !!q || boardsList.length <= 4; // with a few notes the open one is right there in the grid
   $('#contName').textContent = board ? board.name : '';
   if (cur) thumbSrc(cur).then(u => { const el = $('#contThumb'); el.innerHTML = u ? `<img src="${u}" alt="">` : ''; el.dataset.bg = board.bg || 'dots'; });
   $('#boardList').classList.toggle('list', prefs.fileView === 'list');
