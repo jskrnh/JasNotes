@@ -3,6 +3,15 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.34.1 — 11 December 2026
+
+### Interface polish (compared against Excalidraw)
+- **A blank note now tells you where to start.** A new, empty note shows a short hint in the middle: on a laptop the keys for Pen, Text, Shapes and moving around; on a phone or tablet how to write, type and zoom. It disappears as soon as you draw or type anything.
+- **Tool keys on the buttons.** With a mouse and keyboard, each tool shows its shortcut letter in the corner (V, O, H, T, R, N, I, L, A, K), like Excalidraw. Hidden on touch screens.
+- **The whole tool row fits at 1440 px.** The last tool (Import PDF) used to be cut off and faded at the right edge on common laptop screens. The spacing between groups is a bit tighter, so it fits now.
+- **The fade at the edge of the tool row only shows when there are more tools.** On phones it fades on the right while there's more to scroll to, and on the left once you've scrolled, so you can tell which way to swipe. When everything fits, nothing fades.
+- **Pens show up in dark mode.** The fading pen and the fountain pen's tip used the dark ink colour, so they nearly vanished on the dark top bar. They now use the ink colour as it looks on dark paper.
+
 ## v1.34.0 — 10 December 2026
 
 ### Your own handwriting as a font

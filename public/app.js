@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.34.0'; // shown in Settings → About
+const APP_VERSION = '1.34.1'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -1610,9 +1610,15 @@ function updatePagesBtn() {
   if (span.textContent !== label) span.textContent = label;
   markPagePanel();
 }
+let hintShown = null;
+function updateEmptyHint() { // a quiet "start here" on a note with nothing on it, gone with the first stroke
+  const show = !!board && !items.length && !live && !editing;
+  if (show !== hintShown) { hintShown = show; $('#emptyHint').hidden = !show; }
+}
 function render() {
   raf = 0;
   updatePagesBtn();
+  updateEmptyHint();
   if (fastSnap && (live || laserDown)) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fastSnap, 0, 0);
     setWorld(ctx); if (live) drawItem(ctx, live); drawFading(ctx); drawLaser(ctx); drawPressRing(ctx);
@@ -4168,7 +4174,8 @@ const TRAY_EXTRA = {
 };
 const PK_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="pkSil" x1="0" x2="1"><stop offset="0" stop-color="#7d838c"/><stop offset=".5" stop-color="#eef0f2"/><stop offset="1" stop-color="#666c75"/></linearGradient><linearGradient id="pkPearl" x1="0" x2="1"><stop offset="0" stop-color="#cfd4db"/><stop offset=".42" stop-color="#ffffff"/><stop offset="1" stop-color="#a3aab4"/></linearGradient></defs></svg>';
 function renderTray() {
-  const ink = esc(prefs.penColor || '#1f2328'), hl = esc(prefs.hlColor || '#ffd43b');
+  const shown = c => (uiDark && DARK_MAP[c.toLowerCase()]) || c; // the tray sits on the dark bar: show the ink as it looks there
+  const ink = esc(shown(prefs.penColor || '#1f2328')), hl = esc(prefs.hlColor || '#ffd43b');
   const pens = [['ball', 'Ballpoint'], ['fountain', 'Fountain pen'], ['pencil', 'Pencil'], ['rainbow', 'Rainbow pen'], ['fade', 'Fading pen']]
     .map(([k, n]) => `<button class="ptray" data-pen="${k}" title="${n} (P)" aria-label="${n}">${PEN_ICONS[k].replaceAll('INK', ink).replace(/id="pk(\w+)"/g, 'id="tr$1"').replace(/url\(#pk(\w+)\)/g, 'url(#tr$1)')}</button>`).join('');
   $('#penTray').innerHTML = PK_DEFS + pens
@@ -4217,6 +4224,17 @@ $('#ribColors').addEventListener('click', e => { // same buttons as the options 
   t.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;opacity:0;pointer-events:none`;
   $('#subbar').appendChild(t); t.click(); t.remove();
 });
+// top bar: fade an edge only while more tools sit past it
+function updateRibbonFade() {
+  const bar = $('#toolbar'), on = ribbon(), max = bar.scrollWidth - bar.clientWidth;
+  bar.classList.toggle('ovf-r', on && bar.scrollLeft < max - 2);
+  bar.classList.toggle('ovf-l', on && bar.scrollLeft > 2);
+}
+$('#toolbar').addEventListener('scroll', updateRibbonFade, { passive: true });
+new ResizeObserver(updateRibbonFade).observe($('#toolbar'));
+addEventListener('resize', updateRibbonFade);
+// each tool shows its key in the corner (mouse and keyboard only; see .kh in app.css)
+$$('#toolbar .tool[title]').forEach(b => { const m = b.title.match(/\(([A-Z])\b/); if (m && !b.querySelector('.kh')) b.insertAdjacentHTML('beforeend', `<span class="kh" aria-hidden="true">${m[1]}</span>`); });
 function applyUI() { // the top bar or the floating toolbar
   const on = ribbon();
   document.body.classList.toggle('ribbon', on);
@@ -4224,6 +4242,7 @@ function applyUI() { // the top bar or the floating toolbar
   if (on) renderTray();
   $$('#uiSeg [data-ui]').forEach(b => b.classList.toggle('on', b.dataset.ui === (on ? 'ribbon' : 'float')));
   applyDock(); updateSubbar(); try { renderTabs(); } catch { /* before the notes list exists */ }
+  updateRibbonFade();
 }
 new ResizeObserver(() => document.body.style.setProperty('--actw', $('#actions').offsetWidth + 'px')).observe($('#actions')); // tabs stop short of the buttons on the right, however many show
 $('#uiSeg').addEventListener('click', e => { const b = e.target.closest('[data-ui]'); if (!b) return; prefs.ui = b.dataset.ui; savePrefs(); applyUI(); });
@@ -4235,7 +4254,7 @@ function updateDots() {
     b.classList.toggle('low', contrast(col, uiDark ? '#202227' : '#fbfaf7') < 2.2); // outline pale/dark inks so the icon still shows
   }
   const b = $('#insertPop [data-tool="sticky"] svg'); if (b) b.style.fill = prefs.stickyColor;
-  if (ribbon() && ($('#penTray').dataset.ink !== prefs.penColor + prefs.hlColor)) { $('#penTray').dataset.ink = prefs.penColor + prefs.hlColor; renderTray(); }
+  { const key = prefs.penColor + prefs.hlColor + uiDark; if (ribbon() && $('#penTray').dataset.ink !== key) { $('#penTray').dataset.ink = key; renderTray(); } }
 }
 function contrast(a, b) { // WCAG contrast ratio of two #rrggbb colours
   const lum = h => { const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
