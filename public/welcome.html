@@ -56,6 +56,10 @@ img { max-width: 100%; height: auto; display: block; }
 .btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn.small { min-height: 40px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
 .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Transitions.dev — Learn more hover (adapted): the arrow on "Start writing" steps forward on hover */
+.btn svg { transition: transform 350ms cubic-bezier(.22, 1, .36, 1); }
+@media (hover: hover) and (pointer: fine) { .btn:hover svg { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .btn svg { transition: none; } .btn:hover svg { transform: none; } }
 
 /* hero */
 .hero { padding: clamp(48px, 9vw, 110px) 0 0; }

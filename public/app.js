@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.35.0'; // shown in Settings → About
+const APP_VERSION = '1.36.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -4147,7 +4147,9 @@ const RIB_VISIBLE = ['sticky', 'image']; // in the top bar these keep their own 
 const PLUS_ICON = '<svg viewBox="0 0 24 24" class="ins-plus"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
 function syncInsertBtn() { // while an inserted tool is in use the button wears its icon
   const btn = $('#toolInsert'), on = INSERT_TOOLS.includes(tool) && !(ribbon() && RIB_VISIBLE.includes(tool)), src = on && $(`#insertPop [data-tool="${tool}"] svg`);
-  btn.classList.toggle('on', !!src); btn.innerHTML = src ? src.outerHTML + '<i class="ins-badge">+</i>' : PLUS_ICON;
+  btn.classList.toggle('on', !!src);
+  const html = src ? src.outerHTML + '<i class="ins-badge">+</i>' : PLUS_ICON;
+  if (btn._html !== html) { const first = btn._html === undefined; btn._html = html; btn.innerHTML = html; if (!first) btn.querySelector('svg')?.classList.add('t-swap-in'); } // Transitions.dev — Icon swap
   $$('#insertPop [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
 }
 function placeBeside(pop, anchor) { // next to a toolbar button, on the open side
@@ -4156,6 +4158,14 @@ function placeBeside(pop, anchor) { // next to a toolbar button, on the open sid
   const onRight = tb.left > W / 2, onTop = tb.top < H / 2;
   pop.style.left = (vertical ? (onRight ? r.left - pr.width - 10 : r.right + 10) : clamp(r.left + r.width / 2 - pr.width / 2, 8, W - pr.width - 8)) + 'px';
   pop.style.top = (vertical ? clamp(r.top + r.height / 2 - pr.height / 2, 8, H - pr.height - 8) : (onTop ? r.bottom + 10 : r.top - pr.height - 10)) + 'px';
+  growFrom(pop, r, vertical ? 0 : onTop ? -1 : 1);
+}
+/* Transitions.dev — Plus to menu morph (adapted): the menu's scale starts from the button that opened it.
+   dir: -1 slides down from above, 1 rises from below, 0 none */
+function growFrom(pop, r, dir = -1) {
+  const left = parseFloat(pop.style.left) || 0, top = parseFloat(pop.style.top) || 0;
+  pop.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${Math.round(r.top + r.height / 2 - top)}px`;
+  pop.style.setProperty('--pop-dir', dir);
 }
 $('#toolInsert').addEventListener('click', e => {
   e.stopPropagation(); const pop = $('#insertPop'), show = pop.hidden;
@@ -4799,6 +4809,7 @@ function toggleTablePop() {
   const onRight = tb.left > W / 2, onTop = tb.top < H / 2;
   pop.style.left = (vertical ? (onRight ? r.left - pr.width - 10 : r.right + 10) : clamp(r.left + r.width / 2 - pr.width / 2, 8, W - pr.width - 8)) + 'px';
   pop.style.top = (vertical ? clamp(r.top - pr.height / 2, 8, H - pr.height - 8) : (onTop ? r.bottom + 10 : r.top - pr.height - 10)) + 'px';
+  growFrom(pop, r, vertical ? 0 : onTop ? -1 : 1);
 }
 function closePopups() { $('#tablePop').hidden = true; $('#moreMenu').hidden = true; $('#colorPop').hidden = true; $('#insertPop').hidden = true; $('#toolInsert').setAttribute('aria-expanded', 'false'); }
 
@@ -4872,11 +4883,22 @@ function confirmDialog(title, text, ok = 'OK', danger = false) {
     card.querySelector('[data-x]').onclick = () => close(false);
   });
 }
+/* Transitions.dev — Toast open/close: rises in on the slower clock, drops away on the faster one.
+   Transitions.dev — Shimmer text: a message that ends in "…" (still working) gets a soft sweep. */
+const cssMs = (name, fb) => { const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)); return Number.isFinite(v) ? v : fb; };
+let toastHideT = 0;
 function toast(msg, ms = 2600) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  const t = $('#toast'); clearTimeout(toastHideT);
+  if (/…$/.test(msg)) { const s = document.createElement('span'); s.className = 't-shimmer'; s.dataset.text = msg; s.textContent = msg; t.replaceChildren(s); }
+  else t.textContent = msg;
+  if (t.hidden) { t.hidden = false; void t.offsetWidth; }
+  t.classList.add('is-open');
+  clearTimeout(toastTimer); if (ms > 0) toastTimer = setTimeout(hideToast, ms);
 }
-function hideToast() { $('#toast').hidden = true; }
+function hideToast() {
+  const t = $('#toast'); clearTimeout(toastTimer); t.classList.remove('is-open'); clearTimeout(toastHideT);
+  toastHideT = setTimeout(() => { if (!t.classList.contains('is-open')) t.hidden = true; }, cssMs('--toast-close', 250));
+}
 
 // ---------- saving ----------
 let saveTimer = 0, saving = false, again = false, forceNext = false;
@@ -5280,18 +5302,26 @@ function renderBoardList() {
   const cur = board && boardsList.find(b => b.id === board.id);
   $('#btnCloseDrawer').hidden = !board || !!q || boardsList.length <= 4; // with a few notes the open one is right there in the grid
   $('#contName').textContent = board ? board.name : '';
-  if (cur) thumbSrc(cur).then(u => { const el = $('#contThumb'); el.innerHTML = u ? `<img src="${u}" alt="">` : ''; el.dataset.bg = board.bg || 'dots'; });
+  if (cur) { $('#contThumb').classList.add('t-loading'); thumbSrc(cur).then(u => { const el = $('#contThumb'); el.dataset.bg = board.bg || 'dots'; revealThumb(el, u); }); }
   $('#boardList').classList.toggle('list', prefs.fileView === 'list');
   $$('.vseg [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === (prefs.fileView || 'grid')));
   const sorter = SORTS[$('#fileSort').value];
   const list = boardsList.filter(b => q ? b.name.toLowerCase().includes(q) || contentHits.has(b.id) : (folderList.includes(b.folder) ? b.folder : '') === fv) // a note whose folder is gone shows at the top level.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || sorter(a, b));
   $('#boardList').innerHTML = list.map(b => `<li class="${board && b.id === board.id ? 'on' : ''}" data-id="${b.id}"><button class="bopen"><span class="bthumb" data-thumb="${b.id}" data-bg="${esc(b.bg || '')}"></span><span class="btext"><span class="bname">${b.pinned ? `<span class="bpin" title="Pinned">${ICON_PIN}</span>` : ''}${esc(b.name)}</span><span class="bdate">${fmtDate(b.updatedAt)}${q && b.folder ? ' · ' + esc(b.folder) : ''}</span>${q && contentHits.has(b.id) ? `<span class="bsnip">${esc(contentHits.get(b.id))}</span>` : ''}</span></button><button class="ib bmore" data-more title="More" aria-label="More options for ${esc(b.name)}">${ICON_DOTS}</button></li>`).join('')
     || `<li class="fl-empty">${q ? '<b>Nothing found</b>No note has that in its name or its typed text.' : fv ? '<b>This folder is empty</b>Make a new note here, or move one in from its ⋯ menu.' : folders.length ? '<b>No loose notes</b>Everything is tidied into folders.' : '<b>No notes yet</b>Tap “New note” to start writing.'}</li>`;
-  for (const b of list) thumbSrc(b).then(u => {
-    if (!u) return;
-    const el = document.querySelector(`.bthumb[data-thumb="${b.id}"]`);
-    if (el) el.innerHTML = `<img src="${u}" alt="" loading="lazy">`;
-  });
+  for (const b of list) {
+    document.querySelector(`.bthumb[data-thumb="${b.id}"]`)?.classList.add('t-loading');
+    thumbSrc(b).then(u => revealThumb(document.querySelector(`.bthumb[data-thumb="${b.id}"]`), u, true), () => revealThumb(document.querySelector(`.bthumb[data-thumb="${b.id}"]`), null));
+  }
+}
+/* Transitions.dev — Skeleton loader and reveal: the thumbnail breathes until its picture has loaded, then blurs into view */
+function revealThumb(el, url, lazy) {
+  if (!el) return;
+  if (!url) { el.classList.remove('t-loading'); el.innerHTML = ''; return; }
+  const img = new Image(); img.alt = ''; if (lazy) img.loading = 'lazy';
+  const done = () => { el.classList.remove('t-loading'); requestAnimationFrame(() => img.classList.add('t-in')); };
+  img.addEventListener('load', done, { once: true }); img.addEventListener('error', () => { el.classList.remove('t-loading'); el.innerHTML = ''; }, { once: true });
+  img.src = url; el.replaceChildren(img);
 }
 // small pop-up menu used by note cards and the folder button
 function popMenu(anchor, entries) {
@@ -5303,10 +5333,14 @@ function popMenu(anchor, entries) {
   if (anchor.getBoundingClientRect) {
     const r = anchor.getBoundingClientRect();
     m.style.left = clamp(r.right - mr.width, 8, innerWidth - mr.width - 8) + 'px';
-    m.style.top = (r.bottom + mr.height + 8 > innerHeight ? Math.max(8, r.top - mr.height - 4) : r.bottom + 4) + 'px';
+    const up = r.bottom + mr.height + 8 > innerHeight;
+    m.style.top = (up ? Math.max(8, r.top - mr.height - 4) : r.bottom + 4) + 'px';
+    growFrom(m, r, up ? 1 : -1);
   } else { // a point on the page (press and hold): above the finger so it isn't covered, else below
+    const up = anchor.y - mr.height - 28 >= 8;
     m.style.left = clamp(anchor.x - mr.width / 2, 8, innerWidth - mr.width - 8) + 'px';
-    m.style.top = (anchor.y - mr.height - 28 >= 8 ? anchor.y - mr.height - 28 : Math.min(anchor.y + 28, innerHeight - mr.height - 8)) + 'px';
+    m.style.top = (up ? anchor.y - mr.height - 28 : Math.min(anchor.y + 28, innerHeight - mr.height - 8)) + 'px';
+    growFrom(m, { left: anchor.x, top: anchor.y, width: 0, height: 0 }, up ? 1 : -1);
   }
   m.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { closePopMenu(); entries[b.dataset.i][1](); } };
   m.querySelector('button').focus();
