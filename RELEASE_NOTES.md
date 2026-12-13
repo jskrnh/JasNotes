@@ -3,6 +3,30 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.36.0 — 13 December 2026
+
+### Smoother menus, messages and saving
+Small motions on the controls around your page, never on the page itself. Nothing you write or draw moves.
+If your device is set to reduce motion, they become a short fade.
+
+- **Menus grow out of the button you tapped.** Insert, ⋯, the colour and table pickers, and the press-and-hold
+  menu now open with a quick scale and fade from that button, instead of popping in. They still close at once.
+- **Dialogs settle in.** Rename, confirm and the other dialogs fade and scale into place while the shade fades in.
+- **Messages rise in and drop away.** The little message at the bottom slides up with a soft blur and leaves
+  quicker than it came, instead of blinking on and off.
+- **Waiting messages shimmer.** "Adding picture…", "Splitting into pages…" and other messages that end in "…"
+  get a soft sweep, so you can tell JasNotes is still working.
+- **"Splitting into pages…" stays up while it works.** Before, it vanished straight away.
+- **The save cloud changes smoothly.** The dots, tick and ! now cross-fade, and the tick draws itself each time a
+  save lands.
+- **The Insert button changes icon smoothly** when you pick a tool from it.
+- **Note thumbnails fade in.** On the notes page, each thumbnail pulses gently while it loads, then blurs into view.
+- **Sign-in shakes the field to fix.** A wrong password, or passwords that don't match, shakes that box and
+  outlines it in red until you type.
+- **The arrow on "Start writing"** on the welcome page steps forward when you point at it.
+
+Transitions adapted from [Transitions.dev](https://transitions.dev).
+
 ## v1.35.0 — 11 December 2026
 
 ### A calmer JasNotes

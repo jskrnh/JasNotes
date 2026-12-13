@@ -26,6 +26,13 @@
     $('toggle').textContent = m === 'signup' ? 'I already have an account' : 'Create an account';
     $('err').textContent = '';
   }
+  /* Transitions.dev — Error state shake: the field to fix shakes, each swing smaller than the last; typing clears the red edge */
+  function shake(input) {
+    input.classList.add('t-input', 'is-error'); input.classList.remove('is-shaking'); void input.offsetWidth; input.classList.add('is-shaking');
+    setTimeout(() => input.classList.remove('is-shaking'), 300);
+    if (!input._clears) { input._clears = true; input.addEventListener('input', () => input.classList.remove('is-error')); }
+    input.focus();
+  }
   setMode(st.setupNeeded ? 'setup' : 'login');
   $('toggle').onclick = e => { e.preventDefault(); setMode(mode === 'signup' ? 'login' : 'signup'); };
 
@@ -33,7 +40,7 @@
     e.preventDefault();
     $('err').textContent = '';
     const username = $('u').value.trim(), password = $('p').value;
-    if (mode !== 'login' && password !== $('p2').value) { $('err').textContent = 'Passwords don’t match'; return; }
+    if (mode !== 'login' && password !== $('p2').value) { $('err').textContent = 'Passwords don’t match'; shake($('p2')); return; }
     $('go').disabled = true;
     try {
       const url = mode === 'login' ? '/api/login' : mode === 'setup' ? '/api/setup' : '/api/signup';
@@ -42,7 +49,7 @@
       if (!r.ok) throw new Error(d.error || 'Something went wrong');
       location.replace('/');
     } catch (err) {
-      $('err').textContent = err.message;
+      $('err').textContent = err.message; shake($('p'));
     } finally { $('go').disabled = false; }
   };
 })();

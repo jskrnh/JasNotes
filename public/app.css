@@ -814,3 +814,88 @@ body.guest #btnCollab { display: none !important; }
 .st-main h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* phones: two fingers already move the page, so the hand tool steps aside and the colours come into view */
 @media (max-width: 720px) and (pointer: coarse) { body.ribbon #toolbar [data-tool="hand"] { display: none; } }
+
+/* ============================================================
+   v1.36.0: high-craft transitions, adapted from Transitions.dev
+   (toast open/close, shimmer text, plus-to-menu morph, icon swap,
+   success check, skeleton reveal, error state shake).
+   Only on the controls around the page, never on the canvas.
+   ============================================================ */
+:root {
+  --toast-open: 350ms; --toast-close: 250ms; --toast-distance: 16px; --toast-blur: 2px; --toast-scale: .97; --toast-ease: cubic-bezier(.22, 1, .36, 1);
+  --shimmer-dur: 2000ms; --shimmer-band: 400%;
+  --morph-open-dur: 300ms; --morph-ease: cubic-bezier(.34, 1.25, .64, 1); --morph-close-ease: cubic-bezier(.22, 1, .36, 1);
+  --morph-fade-dur: 180ms; --morph-scale: .95; --morph-blur: 2px; --morph-slide: 6px;
+  --icon-swap-dur: 250ms; --icon-swap-blur: 1.5px; --icon-swap-start-scale: .25; --icon-swap-ease: ease-in-out;
+  --check-draw-dur: 420ms; --check-ease: cubic-bezier(.22, 1, .36, 1);
+  --reveal-dur: 400ms; --reveal-blur: 2px; --reveal-ease: ease-in-out; --pulse-dur: 1000ms; --pulse-min: .55;
+  --shake-distance: 6px; --shake-overshoot: 4px; --shake-dur-a: 80ms; --shake-dur-b: 60ms; --shake-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Transitions.dev — Toast open/close: rises in, leaves faster than it came.
+   The toast is centred with transform, so the motion rides on translate / scale. */
+.toast { translate: 0 var(--toast-distance); scale: var(--toast-scale); opacity: 0; filter: blur(var(--toast-blur));
+  transition: opacity var(--toast-close) var(--toast-ease), translate var(--toast-close) var(--toast-ease), scale var(--toast-close) var(--toast-ease), filter var(--toast-close) var(--toast-ease); }
+.toast.is-open { translate: 0 0; scale: 1; opacity: 1; filter: blur(0); transition-duration: var(--toast-open); }
+
+/* Transitions.dev — Shimmer text: "Adding picture…", "Splitting into pages…" and other waits */
+.t-shimmer { position: relative; display: inline-block; color: color-mix(in srgb, var(--paper) 62%, transparent); }
+.t-shimmer::before { content: attr(data-text); position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(90deg, transparent 0%, transparent 40%, var(--paper) 50%, transparent 60%, transparent 100%);
+  background-size: var(--shimmer-band) 100%; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent; animation: t-shimmer var(--shimmer-dur) linear infinite; }
+@keyframes t-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
+
+/* Transitions.dev — Plus to menu morph (adapted): menus grow out of the button that opened them.
+   JS sets transform-origin to that button; closing stays instant so the page is back at once. */
+.menu:not([hidden]), .pop:not([hidden]) { opacity: 1; scale: 1; translate: 0 0; filter: blur(0);
+  transition: opacity var(--morph-fade-dur) var(--morph-close-ease), scale var(--morph-open-dur) var(--morph-ease),
+    translate var(--morph-open-dur) var(--morph-ease), filter var(--morph-fade-dur) var(--morph-close-ease); }
+@starting-style { .menu:not([hidden]), .pop:not([hidden]) { opacity: 0; scale: var(--morph-scale); translate: 0 calc(var(--morph-slide) * var(--pop-dir, -1)); filter: blur(var(--morph-blur)); } }
+#moreMenu { transform-origin: top right; }
+/* dialogs: the card settles in while the shade fades */
+.dialog:not([hidden]) { transition: background-color var(--morph-fade-dur) ease-out; }
+.dialog:not([hidden]) .dialog-card { transition: opacity var(--morph-fade-dur) var(--morph-close-ease), scale var(--morph-open-dur) var(--morph-ease), filter var(--morph-fade-dur) var(--morph-close-ease); }
+@starting-style {
+  .dialog:not([hidden]) { background-color: transparent; }
+  .dialog:not([hidden]) .dialog-card { opacity: 0; scale: var(--morph-scale); filter: blur(var(--morph-blur)); }
+}
+
+/* Transitions.dev — Icon swap: the save cloud's tick / dots / ! cross-fade with a quick scale and blur.
+   Transitions.dev — Success check: the tick draws itself each time a save lands. */
+.save .cloud .ok, .save .cloud .busy, .save .cloud .bad { display: inline; opacity: 0; scale: var(--icon-swap-start-scale); filter: blur(var(--icon-swap-blur));
+  transform-box: fill-box; transform-origin: center;
+  transition: opacity var(--icon-swap-dur) var(--icon-swap-ease), scale var(--icon-swap-dur) var(--icon-swap-ease), filter var(--icon-swap-dur) var(--icon-swap-ease); }
+.save[data-state="ok"] .ok, .save[data-state="busy"] .busy, .save[data-state="bad"] .bad { opacity: 1; scale: 1; filter: blur(0); }
+.save .cloud .ok { stroke-dasharray: 10; stroke-dashoffset: 10; transition-property: opacity, scale, filter, stroke-dashoffset; transition-duration: var(--icon-swap-dur), var(--icon-swap-dur), var(--icon-swap-dur), var(--check-draw-dur); transition-delay: 0s, 0s, 0s, 60ms; }
+.save[data-state="ok"] .ok { stroke-dashoffset: 0; }
+.save:not([data-state="ok"]) .ok { transition-duration: 120ms; }
+
+/* Transitions.dev — Icon swap: the Insert button takes on the icon of the tool you picked from it */
+#toolInsert > svg.t-swap-in { animation: t-icon-in var(--icon-swap-dur) var(--icon-swap-ease) both; }
+@keyframes t-icon-in { from { opacity: 0; scale: var(--icon-swap-start-scale); filter: blur(var(--icon-swap-blur)); } to { opacity: 1; scale: 1; filter: blur(0); } }
+
+/* Transitions.dev — Skeleton loader and reveal: note thumbnails breathe while they load, then blur into view */
+.bthumb.t-loading, .cthumb.t-loading { animation: t-skel-pulse var(--pulse-dur) ease-in-out infinite; }
+@keyframes t-skel-pulse { 0%, 100% { opacity: 1; } 50% { opacity: var(--pulse-min); } }
+.bthumb img, .cthumb img { opacity: 0; filter: blur(var(--reveal-blur)); transition: opacity var(--reveal-dur) var(--reveal-ease), filter var(--reveal-dur) var(--reveal-ease); }
+.bthumb img.t-in, .cthumb img.t-in { opacity: 1; filter: blur(0); }
+
+/* Transitions.dev — Error state shake: sign-in fields shake, each swing smaller than the last */
+.t-input { transition: border-color 150ms ease-out; }
+.t-input.is-error { border-color: var(--danger) !important; }
+.t-input.is-shaking { animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear; }
+@keyframes t-input-shake {
+  0% { transform: translateX(0); animation-timing-function: var(--shake-ease); }
+  28.57% { transform: translateX(var(--shake-distance)); animation-timing-function: var(--shake-ease); }
+  57.14% { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
+  78.57% { transform: translateX(var(--shake-overshoot)); animation-timing-function: var(--shake-ease); }
+  100% { transform: translateX(0); } }
+
+/* less motion: the global rule above keeps fades and drops movement; settle everything at rest */
+@media (prefers-reduced-motion: reduce) {
+  .toast, .toast.is-open { translate: 0 0; scale: 1; filter: none; }
+  .save .cloud .ok, .save .cloud .busy, .save .cloud .bad { scale: 1; filter: none; stroke-dashoffset: 0; }
+  .bthumb img, .cthumb img { filter: none; }
+  .t-shimmer { color: var(--paper); } .t-shimmer::before { display: none; }
+}
