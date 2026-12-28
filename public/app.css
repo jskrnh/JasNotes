@@ -802,8 +802,7 @@ body.viewonly #emptyHint, body.share-gone #emptyHint { display: none !important;
 body.ribbon #toolbar .rb-tuck { display: none !important; }
 body.ribbon #insertPop [data-tool="sticky"], body.ribbon #insertPop [data-tool="image"] { display: none; }
 /* pen tray: ballpoint, fountain and pencil; rainbow and fading only while you use them */
-.ptray.pt-extra { display: none; }
-@media (max-width: 1100px) { body.ribbon #penTray .ptray[data-pen]:not(.pt-mine) { display: none; } } /* phones and tablets in portrait: just the pen in hand */
+#penTray .ptray[data-pen]:not(.pt-mine) { display: none; } /* one pen in the bar; its options pick the kind */
 /* top-right: one way to export (⋯ menu), paste with Ctrl/⌘ V on a keyboard, share once you're signed in */
 #btnShare { display: none !important; }
 @media (hover: hover) and (pointer: fine) { #btnPaste { display: none !important; } }
@@ -899,3 +898,6 @@ body.guest #btnCollab { display: none !important; }
   .bthumb img, .cthumb img { filter: none; }
   .t-shimmer { color: var(--paper); } .t-shimmer::before { display: none; }
 }
+
+/* top bar: the tools sit in the middle; growing spacers (not justify-content) so a row wider than the screen still scrolls from its first tool */
+body.ribbon #toolbar::before, body.ribbon #toolbar::after { content: ''; flex: 1 1 0; min-width: 0; }

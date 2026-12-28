@@ -24,7 +24,7 @@ const HL_SIZES = [12, 18, 28];
 const ER_SIZES = [14, 28, 56];
 const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96];
 const ZMIN = 0.05, ZMAX = 12;
-const APP_VERSION = '1.36.0'; // shown in Settings → About
+const APP_VERSION = '1.37.0'; // shown in Settings → About
 const NUMERIC = new Set(['penSize', 'hlSize', 'eraserSize', 'textSize', 'fadeTime', 'arrowSize']);
 const textFF = () => (prefs.textFont && prefs.textFont !== 'sans' ? { ff: prefs.textFont } : {});
 const SHAPES = [
@@ -4198,10 +4198,7 @@ function syncTray() {
   const cur = prefs.penType || 'ball';
   $$('#penTray .ptray').forEach(b => {
     const on = b.dataset.ptool ? tool === b.dataset.ptool : tool === 'pen' && cur === b.dataset.pen; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-    if (b.dataset.pen) { // the pen you last chose always shows; the novelty pens hide until picked (tap your pen again for all five)
-      b.classList.toggle('pt-mine', b.dataset.pen === cur);
-      b.classList.toggle('pt-extra', ['rainbow', 'fade'].includes(b.dataset.pen) && b.dataset.pen !== cur);
-    }
+    if (b.dataset.pen) b.classList.toggle('pt-mine', b.dataset.pen === cur); // only the pen you're using shows; tap it again to pick another kind
   });
 }
 // Tabs: the notes you have open, across the top
@@ -4287,15 +4284,15 @@ const pal = g => (prefs.palettes && Array.isArray(prefs.palettes[g]) ? prefs.pal
 function setPal(g, list) { prefs.palettes = Object.assign({}, prefs.palettes, { [g]: list.slice(0, 16) }); savePrefs(); }
 let editingPal = null;
 // colour row = favourites (+ the current colour if it isn't one) + any-colour button + edit button
-const colorRow = (attr, key, cur) => {
+const colorRow = (attr, key, cur, skip = 0) => { // skip: favourites the top bar already shows
   const g = PAL_OF[key], list = pal(g);
   if (editingPal === g) return list.map((v, i) => `<button class="sw edit" data-palidx="${i}" data-pal="${g}" data-cur="${v}" style="background:${v}" title="Change or remove" aria-label="Edit ${v}"></button>`).join('')
     + `<button class="sw add" data-paladd="${g}" title="Add a favourite" aria-label="Add a favourite colour">+</button>`
     + chip('Reset', `data-palreset="${g}"`, false) + chip('Done', 'data-paledit=""', true);
   const off = g === 'fill' ? 1 : 0, shown = (off ? ['none'] : []).concat(list);
   if (cur && !shown.includes(cur)) shown.push(cur);
-  return shown.map((v, i) => swatch(attr, key, v, cur, i - off < list.length ? i - off : -1)).join('')
-    + `<button class="sw spectrum picker" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`
+  return shown.map((v, i) => i - off >= skip || i - off >= list.length ? swatch(attr, key, v, cur, i - off < list.length ? i - off : -1) : '').join('')
+    + (skip ? '' : `<button class="sw spectrum picker" data-pick="${attr === 'data-prop' ? 'prop' : 'set'}" data-key="${key}" data-cur="${cur && cur !== 'none' ? cur : '#3157d5'}" title="Any colour…" aria-label="Pick any colour"></button>`) // the bar has its own
     + `<button class="sw editpal" data-paledit="${g}" title="Edit favourite colours" aria-label="Edit favourite colours"><svg viewBox="0 0 24 24"><path d="M16 3l5 5L8 21H3v-5z"/></svg></button>`;
 };
 const swatch = (attr, key, v, cur, slot = -1) => `<button class="sw${v === cur ? ' on' : ''}${v === 'none' ? ' none' : ''}" ${attr}="${key}" data-v="${v}"${slot >= 0 ? ` data-slot="${slot}" data-pal="${PAL_OF[key]}"` : ''} ${v !== 'none' ? `style="background:${key === 'hlColor' || key === 'stickyColor' || key === 'stickyfill' ? v : tc(v)}"` : ''} title="${v === 'none' ? 'No fill' : v + (slot >= 0 ? ' — hold to change' : '')}" aria-label="${v}"></button>`;
@@ -4335,14 +4332,14 @@ const penKindChips = pt => [['ball', 'Ballpoint'], ['fountain', 'Fountain'], ['p
 function toolPanel() { // [name, always shown, behind ˅]
   switch (tool) {
     case 'pen': {
-      const pt = prefs.penType || 'ball';
+      const pt = prefs.penType || 'ball', inBar = ribbon(), allCols = section(inBar ? 'More colours' : 'All colours', colorRow('data-set', 'penColor', prefs.penColor, inBar ? QUICK_N : 0));
       if (pt === 'rainbow') return ['Pen · Rainbow', '', section('Pen', penKindChips(pt))]; // no settings of its own, just the pen chooser
       if (pt === 'fade') return ['Pen · Fading', quickColors('data-set', 'penColor', prefs.penColor),
-        section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
+        allCols
         + section('Pen', penKindChips(pt))
         + section('Fades after', '<span class="hint">Fades after</span>' + [1, 3].map(n => chip(n + ' s', `data-set="fadeTime" data-v="${n}" title="Ink fades away ${n} second${n > 1 ? 's' : ''} after you stop writing"`, fadeSecs() === n)).join(''))];
       return ['Pen · ' + ({ fountain: 'Fountain', pencil: 'Pencil' }[pt] || 'Ballpoint'), quickColors('data-set', 'penColor', prefs.penColor) + sizes('penSize', PEN_SIZES, v => Math.max(3, v * 2)),
-        section('All colours', colorRow('data-set', 'penColor', prefs.penColor))
+        allCols
         + section('Thickness', slider('data-slide="penSize"', 0.5, 24, 0.5, prefs.penSize))
         + section('Pen', penKindChips(pt))
         + section('Style', dashChips('data-set="penDash"', prefs.penDash || '')
@@ -4352,7 +4349,7 @@ function toolPanel() { // [name, always shown, behind ˅]
     }
     case 'highlighter':
       return ['Highlighter', quickColors('data-set', 'hlColor', prefs.hlColor) + sizes('hlSize', HL_SIZES, v => v * 0.7),
-        section('All colours', colorRow('data-set', 'hlColor', prefs.hlColor)) + section('Thickness', slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize))];
+        section(ribbon() ? 'More colours' : 'All colours', colorRow('data-set', 'hlColor', prefs.hlColor, ribbon() ? QUICK_N : 0)) + section('Thickness', slider('data-slide="hlSize"', 4, 60, 1, prefs.hlSize))];
     case 'eraser':
       return ['Eraser', chip('Whole', 'data-set="eraserMode" data-v="stroke" title="Erase whole strokes"', prefs.eraserMode !== 'partial') + chip('Partial', 'data-set="eraserMode" data-v="partial" title="Erase only what you rub, shapes too"', prefs.eraserMode === 'partial')
         + sizes('eraserSize', ER_SIZES, v => v * 0.45),

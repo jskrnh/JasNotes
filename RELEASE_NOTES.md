@@ -3,6 +3,13 @@
 **Website:** https://note.jskrnh.xyz  
 **Test site:** https://jasnotes.jskrnh.workers.dev
 
+## v1.37.0 — 28 December 2026
+
+### A tidier top bar
+- **The tools sit in the middle of the bar** instead of starting at the left edge. On a narrow screen the row still scrolls from its first tool.
+- **One pen in the bar.** The bar used to show the ballpoint, fountain pen and pencil side by side, and the same pens again in the pen's options. Now it shows only the pen you're using, then the highlighter and eraser. Tap the pen again to pick another kind (ballpoint, fountain, pencil, rainbow or fading), and the bar switches to it.
+- **No repeated colours.** The pen's and highlighter's options now show only the extra colours ("More colours"). The five in the bar, and the any-colour (+) button, aren't repeated there.
+
 ## v1.36.0 — 13 December 2026
 
 ### Smoother menus, messages and saving
